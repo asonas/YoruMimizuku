@@ -8,7 +8,7 @@
             <sparkle:version>38</sparkle:version>
             <sparkle:shortVersionString>2.0.0-dev.6</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/asonas/YoruMimizuku/releases/download/v2.0.0-dev.6/YoruMimizuku-2.0.0-dev.6.zip" length="4361280" type="application/octet-stream" sparkle:edSignature="4vK7pw5hGcMP2ypTsi1+Lvp1xnudeFbiNoXdybk2iJ5clehIaJtye58GJIDcmdCO12DMNgQELTSsA6ZwaKteBQ=="/>
+            <enclosure url="https://github.com/asonas/YoruMimizuku/releases/download/v2.0.0-dev.6/YoruMimizuku-2.0.0-dev.6.zip" length="4271758" type="application/octet-stream" sparkle:edSignature="iOFI84UowfMuREzHBW124E0K0wg5kbVRCYriOFXqkUMct08R9CjbBg+bMCmjteODGwFHq7fS9rgVzctUtUvFBg=="/>
         </item>
     </channel>
 </rss>
