@@ -31,7 +31,13 @@ struct QuoteCardView: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let video = quote.video {
+                if let summary = quote.heldBackMediaSummary {
+                    // Labeled media is named, not shown; the quoted post opens behind
+                    // its curtain.
+                    Text(summary)
+                        .font(.app(.caption))
+                        .foregroundStyle(theme.secondaryText)
+                } else if let video = quote.video {
                     VideoPosterView(video: video, maxWidth: maxWidth - 20)
                 } else if !quote.images.isEmpty {
                     thumbnails
@@ -47,7 +53,7 @@ struct QuoteCardView: View {
         }
         .buttonStyle(.plain)
         .help("@\(quote.authorHandle) の会話を開く")
-        .accessibilityLabel("引用: \(quote.authorDisplayName) \(quote.body)")
+        .accessibilityLabel(["引用: \(quote.authorDisplayName) \(quote.body)", quote.heldBackMediaSummary].compactMap { $0 }.joined(separator: "、"))
     }
 
     private var authorLine: some View {

@@ -44,7 +44,7 @@ struct LiveNotificationsLoader: NotificationsLoading {
         }
         return groups.map { group in
             guard let uri = group.subjectURI, let post = subjects[uri] else { return group }
-            return group.withSubject(text: post.record.text, imageURL: post.embed?.images.first.flatMap { URL(string: $0.thumb) })
+            return group.withSubject(post)
         }
     }
 

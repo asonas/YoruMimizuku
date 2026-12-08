@@ -378,6 +378,23 @@ final class PostDisplayMappingTests: XCTestCase {
         XCTAssertEqual(video?.aspectRatio, 1280.0 / 720.0)
     }
 
+    func testQuotedPostCarriesTheQuotedPostsMediaWarning() {
+        let record = EmbedRecord(
+            uri: "at://did:plc:quoted/app.bsky.feed.post/qqq",
+            cid: "bafyquoted",
+            author: ProfileViewBasic(did: "did:plc:quoted", handle: "quoted.bsky.social", displayName: nil, avatar: nil),
+            value: PostRecord(text: "", createdAt: "2026-06-10T08:00:00.000Z"),
+            embeds: [PostEmbed(images: [EmbedImage(thumb: "https://cdn.example/t.jpg", fullsize: "https://cdn.example/f.jpg", alt: "")])],
+            labels: [Label(val: "porn")]
+        )
+
+        XCTAssertEqual(QuotedPost(record).mediaWarning, .adult)
+        XCTAssertEqual(QuotedPost(record).heldBackMediaSummary, "閲覧注意（センシティブ）・画像 1 枚")
+        let unlabeled = QuotedPost(EmbedRecord(uri: record.uri, cid: record.cid, author: record.author, value: record.value, embeds: record.embeds))
+        XCTAssertNil(unlabeled.mediaWarning)
+        XCTAssertNil(unlabeled.heldBackMediaSummary)
+    }
+
     func testMapsRecordEmbedToQuotedPost() {
         let postView = PostView(
             uri: "at://did:plc:alice/app.bsky.feed.post/aaa",

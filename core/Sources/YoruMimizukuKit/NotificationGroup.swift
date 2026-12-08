@@ -85,6 +85,19 @@ public struct NotificationGroup: Identifiable, Equatable, Sendable {
         )
     }
 
+    /// Return a copy with the snippet of the fetched target post attached: its
+    /// text and first image thumbnail. A post labeled sensitive gets no
+    /// thumbnail; when it has no text either, the snippet says so in words so
+    /// the row still leads to it.
+    public func withSubject(_ post: PostView) -> NotificationGroup {
+        let thumbnail = post.embed?.images.first.flatMap { URL(string: $0.thumb) }
+        guard MediaWarning.from(labels: post.labels) != nil else {
+            return withSubject(text: post.record.text, imageURL: thumbnail)
+        }
+        let text = post.record.text.isEmpty && post.embed?.images.isEmpty == false ? "閲覧注意の画像" : post.record.text
+        return withSubject(text: text, imageURL: nil)
+    }
+
     /// Whether this reason collapses multiple notifications on the same subject
     /// into one row. Only likes and reposts aggregate; replies/mentions/quotes
     /// carry distinct bodies and follows have no subject.

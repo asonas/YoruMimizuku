@@ -99,6 +99,37 @@ final class NotificationGroupTests: XCTestCase {
         XCTAssertEqual(updated.subjectImageURL, url)
     }
 
+    private func subjectPost(text: String, labels: [Label]) -> PostView {
+        PostView(
+            uri: "at://post/1", cid: "cid",
+            author: ProfileViewBasic(did: "did:plc:me", handle: "me.bsky.social", displayName: nil, avatar: nil),
+            record: PostRecord(text: text, createdAt: "2026-06-04T12:00:00.000Z"),
+            replyCount: nil, repostCount: nil, likeCount: nil,
+            indexedAt: "2026-06-04T12:00:01.000Z",
+            embed: PostEmbed(images: [EmbedImage(thumb: "https://cdn.example/thumb.jpg", fullsize: "https://cdn.example/full.jpg", alt: "")]),
+            labels: labels
+        )
+    }
+
+    func testWithSubjectPostShowsTheFirstThumbnail() {
+        let group = NotificationGroup.group([display(id: "1", reason: .like, handle: "a", subjectURI: "at://post/1")])[0]
+        let updated = group.withSubject(subjectPost(text: "hello", labels: []))
+        XCTAssertEqual(updated.subjectText, "hello")
+        XCTAssertEqual(updated.subjectImageURL, URL(string: "https://cdn.example/thumb.jpg"))
+    }
+
+    func testWithSubjectPostHidesALabeledPostsThumbnail() {
+        let group = NotificationGroup.group([display(id: "1", reason: .like, handle: "a", subjectURI: "at://post/1")])[0]
+
+        let withText = group.withSubject(subjectPost(text: "hello", labels: [Label(val: "graphic-media")]))
+        XCTAssertNil(withText.subjectImageURL)
+        XCTAssertEqual(withText.subjectText, "hello")
+
+        let imageOnly = group.withSubject(subjectPost(text: "", labels: [Label(val: "sexual")]))
+        XCTAssertNil(imageOnly.subjectImageURL)
+        XCTAssertEqual(imageOnly.subjectText, "閲覧注意の画像")
+    }
+
     func testActionSummarySingleLikeReadsBlueskyStyle() {
         let items = [display(id: "1", reason: .like, handle: "joker1007", subjectURI: "at://post/1")]
         let group = NotificationGroup.group(items)[0]

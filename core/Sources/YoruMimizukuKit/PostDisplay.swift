@@ -80,6 +80,9 @@ public struct QuotedPost: Identifiable, Equatable, Sendable {
     public let createdAt: Date
     public let images: [PostImage]
     public let video: PostVideo?
+    /// Set when the quoted post is labeled sensitive; the quote card then names
+    /// the media instead of showing it.
+    public let mediaWarning: MediaWarning?
 
     public init(
         id: String,
@@ -90,7 +93,8 @@ public struct QuotedPost: Identifiable, Equatable, Sendable {
         body: String,
         createdAt: Date,
         images: [PostImage] = [],
-        video: PostVideo? = nil
+        video: PostVideo? = nil,
+        mediaWarning: MediaWarning? = nil
     ) {
         self.id = id
         self.cid = cid
@@ -101,6 +105,17 @@ public struct QuotedPost: Identifiable, Equatable, Sendable {
         self.createdAt = createdAt
         self.images = images
         self.video = video
+        self.mediaWarning = mediaWarning
+    }
+
+    /// What a quote card shows in place of labeled media, such as
+    /// 「閲覧注意（センシティブ）・画像 3 枚」; nil when the media may be shown or
+    /// there is none. The quoted post, once opened, puts the media behind its
+    /// curtain.
+    public var heldBackMediaSummary: String? {
+        guard let mediaWarning, video != nil || !images.isEmpty else { return nil }
+        let label = mediaWarning == .graphic ? "閲覧注意（過激なメディア）" : "閲覧注意（センシティブ）"
+        return "\(label)・\(video != nil ? "動画" : "画像 \(images.count) 枚")"
     }
 }
 

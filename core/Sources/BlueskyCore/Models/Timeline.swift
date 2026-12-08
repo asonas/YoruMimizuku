@@ -148,7 +148,7 @@ public struct PostView: Decodable, Equatable, Sendable {
         self.indexedAt = try container.decode(String.self, forKey: .indexedAt)
         self.embed = try container.decodeIfPresent(PostEmbed.self, forKey: .embed)
         self.viewer = try container.decodeIfPresent(PostViewerState.self, forKey: .viewer)
-        self.labels = (try? container.decodeIfPresent([Label].self, forKey: .labels)) ?? []
+        self.labels = (try? container.decodeIfPresent([DroppingInvalid<Label>].self, forKey: .labels))?.compactMap(\.value) ?? []
     }
 }
 
@@ -207,6 +207,16 @@ public struct PostEmbed: Decodable, Equatable, Sendable {
     }
 }
 
+/// One array element that is nil when it does not decode, so a malformed label
+/// is dropped alone and the warnings beside it still apply.
+private struct DroppingInvalid<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        value = try? Value(from: decoder)
+    }
+}
+
 /// One entry of a gallery's `items` union. An entry that is not an image (a
 /// kind added to the union later) decodes to `nil` and is dropped, so the
 /// images around it still show. The `$type` decides, since a future kind may
@@ -249,16 +259,23 @@ public struct EmbedRecord: Decodable, Equatable, Sendable {
     /// The quoted post's own embeds (images / external / video), used for the
     /// quote card's thumbnails. A quote nested inside a quote is not rendered.
     public let embeds: [PostEmbed]
+    /// The quoted post's content labels, so its media can be held back like the
+    /// post's own.
+    public let labels: [Label]
 
-    public init(uri: String, cid: String, author: ProfileViewBasic, value: PostRecord, embeds: [PostEmbed] = []) {
+    public init(
+        uri: String, cid: String, author: ProfileViewBasic, value: PostRecord,
+        embeds: [PostEmbed] = [], labels: [Label] = []
+    ) {
         self.uri = uri
         self.cid = cid
         self.author = author
         self.value = value
         self.embeds = embeds
+        self.labels = labels
     }
 
-    enum CodingKeys: String, CodingKey { case uri, cid, author, value, embeds }
+    enum CodingKeys: String, CodingKey { case uri, cid, author, value, embeds, labels }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -267,6 +284,7 @@ public struct EmbedRecord: Decodable, Equatable, Sendable {
         self.author = try container.decode(ProfileViewBasic.self, forKey: .author)
         self.value = try container.decode(PostRecord.self, forKey: .value)
         self.embeds = (try? container.decode([PostEmbed].self, forKey: .embeds)) ?? []
+        self.labels = (try? container.decodeIfPresent([DroppingInvalid<Label>].self, forKey: .labels))?.compactMap(\.value) ?? []
     }
 }
 

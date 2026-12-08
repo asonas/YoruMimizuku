@@ -257,8 +257,8 @@ struct ConversationView: View {
         }
     }
 
-    /// The prototype's quote box. The quoted post's labels are not carried here,
-    /// so its media stays behind the quote's own page; the box says it has some.
+    /// The prototype's quote box. The media stays behind the quote's own page;
+    /// the box only says it has some, and names the warning when it is labeled.
     private func quoteBox(_ quote: QuotedPost) -> some View {
         Button { onOpenQuote(quote) } label: {
             VStack(alignment: .leading, spacing: 3) {
@@ -273,7 +273,7 @@ struct ConversationView: View {
                         .multilineTextAlignment(.leading)
                 }
                 if !quote.images.isEmpty || quote.video != nil {
-                    Label { Text(quote.video != nil ? "動画あり" : "画像 \(quote.images.count) 枚") } icon: { Image.icon(.image) }
+                    Label { Text(quote.heldBackMediaSummary ?? (quote.video != nil ? "動画あり" : "画像 \(quote.images.count) 枚")) } icon: { Image.icon(.image) }
                         .font(.appSize(11.5))
                         .foregroundStyle(theme.tertiaryText)
                 }

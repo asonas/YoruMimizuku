@@ -194,6 +194,26 @@ final class TimelineResponseTests: XCTestCase {
         XCTAssertEqual(post.labels[1].neg, true)
     }
 
+    func testPostLabelsDropOnlyTheLabelThatDoesNotDecode() throws {
+        let json = Data(##"""
+        {
+          "uri": "at://did:plc:alice/app.bsky.feed.post/lbl",
+          "cid": "cid",
+          "author": { "did": "did:plc:alice", "handle": "alice.bsky.social" },
+          "record": { "$type": "app.bsky.feed.post", "text": "nsfw", "createdAt": "2026-06-04T12:00:00Z" },
+          "indexedAt": "2026-06-04T12:00:01Z",
+          "labels": [
+            { "src": "did:plc:alice", "val": "porn" },
+            { "src": "did:plc:labeler" }
+          ]
+        }
+        """##.utf8)
+
+        let post = try JSONDecoder().decode(PostView.self, from: json)
+
+        XCTAssertEqual(post.labels.map(\.val), ["porn"])
+    }
+
     func testPostWithoutLabelsHasEmptyLabels() throws {
         let response = try JSONDecoder().decode(TimelineResponse.self, from: fixture)
         XCTAssertTrue(response.feed[0].post.labels.isEmpty)
@@ -512,6 +532,30 @@ final class TimelineResponseTests: XCTestCase {
         XCTAssertEqual(record.value.text, "the quoted text")
         XCTAssertEqual(record.value.createdAt, "2026-06-10T08:00:00.000Z")
         XCTAssertEqual(record.embeds, [])
+        XCTAssertEqual(record.labels, [])
+    }
+
+    func testDecodesTheQuotedPostsLabels() throws {
+        let json = Data(##"""
+        {
+          "$type": "app.bsky.embed.record#view",
+          "record": {
+            "$type": "app.bsky.embed.record#viewRecord",
+            "uri": "at://did:plc:quoted/app.bsky.feed.post/qqq",
+            "cid": "bafyquoted",
+            "author": { "did": "did:plc:quoted", "handle": "quoted.bsky.social" },
+            "value": { "$type": "app.bsky.feed.post", "text": "", "createdAt": "2026-06-10T08:00:00.000Z" },
+            "labels": [
+              { "src": "did:plc:labeler", "uri": "at://did:plc:quoted/app.bsky.feed.post/qqq", "val": "porn", "cts": "2026-06-10T08:00:02.000Z" },
+              { "src": "did:plc:labeler" }
+            ],
+            "indexedAt": "2026-06-10T08:00:01.000Z"
+          }
+        }
+        """##.utf8)
+        let embed = try JSONDecoder().decode(PostEmbed.self, from: json)
+
+        XCTAssertEqual(embed.record?.labels.map(\.val), ["porn"])
     }
 
     func testNotFoundQuotedRecordDecodesToNilRecord() throws {

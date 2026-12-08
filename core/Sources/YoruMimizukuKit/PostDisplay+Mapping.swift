@@ -46,7 +46,8 @@ extension QuotedPost {
             body: record.value.text,
             createdAt: PostDisplay.parseISO8601(record.value.createdAt) ?? Date(timeIntervalSince1970: 0),
             images: record.embeds.flatMap(\.images).map(PostImage.init),
-            video: record.embeds.compactMap(\.video).first.map(PostVideo.init)
+            video: record.embeds.compactMap(\.video).first.map(PostVideo.init),
+            mediaWarning: MediaWarning.from(labels: record.labels)
         )
     }
 }
