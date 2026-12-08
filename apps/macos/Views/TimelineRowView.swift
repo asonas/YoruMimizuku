@@ -172,7 +172,8 @@ struct TimelineRowView: View, @MainActor Equatable {
     private var thumbnails: some View {
         if post.mediaWarning == nil, !post.images.isEmpty || post.video != nil {
             HStack(spacing: 6) {
-                ForEach(Array(post.images.prefix(4).enumerated()), id: \.offset) { index, image in
+                ForEach(Array(post.images.prefix(Self.thumbnailLimit).enumerated()), id: \.offset) { index, image in
+                    let hiddenCount = index == Self.thumbnailLimit - 1 ? post.images.count - Self.thumbnailLimit : 0
                     Button {
                         onSelect()
                         // Position among the images actually handed over (those with
@@ -185,10 +186,16 @@ struct TimelineRowView: View, @MainActor Equatable {
                         }
                     } label: {
                         thumbnail(image.thumbURL, alt: image.alt.isEmpty ? nil : "ALT")
+                            .overlay {
+                                if hiddenCount > 0 { moreImagesBadge(hiddenCount) }
+                            }
                     }
                     .buttonStyle(.plain)
                     .help(image.alt.isEmpty ? "画像" : image.alt)
-                    .accessibilityLabel(image.alt.isEmpty ? "画像 \(index + 1)" : image.alt)
+                    .accessibilityLabel(
+                        (image.alt.isEmpty ? "画像 \(index + 1)" : image.alt)
+                            + (hiddenCount > 0 ? "、ほか \(hiddenCount) 枚" : "")
+                    )
                 }
                 if let video = post.video {
                     thumbnail(video.thumbURL, alt: nil)
@@ -202,6 +209,21 @@ struct TimelineRowView: View, @MainActor Equatable {
             }
             .padding(.top, 3)
         }
+    }
+
+    /// The row shows this many thumbnails; the last one counts the rest, which
+    /// the detail pane and the lightbox show in full.
+    private static let thumbnailLimit = 4
+
+    private func moreImagesBadge(_ count: Int) -> some View {
+        ZStack {
+            Color.black.opacity(0.5)
+            Text("+\(count)")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .allowsHitTesting(false)
     }
 
     private func thumbnail(_ url: URL?, alt: String?) -> some View {
