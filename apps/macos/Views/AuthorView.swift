@@ -52,7 +52,7 @@ struct AuthorView: View {
         VStack(spacing: 0) {
             profileHeader
             FeedView(
-                model: tab.model, title: nil, showsHeader: false, now: now,
+                model: tab.model, now: now,
                 onImageTap: onImageTap,
                 onOpenConversation: onOpenConversation,
                 onReply: onReply,

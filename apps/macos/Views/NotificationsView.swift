@@ -18,7 +18,6 @@ struct NotificationsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DetailHeader("通知") { EmptyView() }
             content
         }
         .background(theme.canvas)

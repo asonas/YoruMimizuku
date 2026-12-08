@@ -15,10 +15,6 @@ struct FeedView: View {
     @Environment(\.listMembership) private var listMembership
     @Environment(\.displayScale) private var displayScale
 
-    /// Shown in the header. Home passes nil (the sidebar already names the pane);
-    /// filter tabs pass the filter name.
-    var title: String?
-    var showsHeader: Bool = true
     let now: Date
     var onImageTap: ([URL], Int) -> Void
     var onOpenConversation: (PostDisplay) -> Void
@@ -82,8 +78,10 @@ struct FeedView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if showsHeader, let title {
-                DetailHeader(title) { headerAccessory }
+            // The sidebar and the toolbar already name the feed, so the header
+            // row is only for the feed's own controls.
+            if let headerAccessory {
+                DetailHeader { headerAccessory }
             }
             timeline
         }

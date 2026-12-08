@@ -222,7 +222,6 @@ struct MainWindowView: View {
             }
         }
         .navigationTitle(workspace.selectionTitle)
-        .navigationSubtitle(accountHandle.isEmpty ? "" : "@\(accountHandle)")
         // Tapping a hashtag opens a filter tab; tapping a mention opens the
         // author's page in the detail pane; every other link falls through to the
         // browser.
@@ -250,7 +249,7 @@ struct MainWindowView: View {
         switch workspace.selection {
         case .home:
             FeedView(
-                model: model, title: WorkspaceModel.homeTitle, now: now,
+                model: model, now: now,
                 onImageTap: { urls, index in lightbox = ImageGallery(urls: urls, index: index) },
                 onOpenConversation: { detailPane.openConversation($0) },
                 onCompose: { compose(refreshing: model) },
@@ -280,7 +279,7 @@ struct MainWindowView: View {
         case let .filter(id):
             if let tab = workspace.filter(id: id) {
                 FeedView(
-                    model: tab.model, title: tab.title, now: now,
+                    model: tab.model, now: now,
                     onImageTap: { urls, index in lightbox = ImageGallery(urls: urls, index: index) },
                     onOpenConversation: { detailPane.openConversation($0) },
                     onCompose: { compose(refreshing: tab.model) },
@@ -303,7 +302,7 @@ struct MainWindowView: View {
         case let .savedFeed(id):
             if let source = savedFeeds.source(id: id), let timeline = savedFeeds.timeline(for: id) {
                 FeedView(
-                    model: timeline, title: source.title, now: now,
+                    model: timeline, now: now,
                     onImageTap: { urls, index in lightbox = ImageGallery(urls: urls, index: index) },
                     onOpenConversation: { detailPane.openConversation($0) },
                     onCompose: { compose(refreshing: timeline) },
@@ -325,7 +324,7 @@ struct MainWindowView: View {
         case .search:
             if let search = workspace.search {
                 FeedView(
-                    model: search.model, title: "検索: \(search.query)", now: now,
+                    model: search.model, now: now,
                     onImageTap: { urls, index in lightbox = ImageGallery(urls: urls, index: index) },
                     onOpenConversation: { detailPane.openConversation($0) },
                     onCompose: { compose(refreshing: search.model) },
