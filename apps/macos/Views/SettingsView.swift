@@ -234,7 +234,7 @@ private struct FontSettingsContentView: View {
                         Button("デフォルトに戻す") { fontSettings.reset() }
                             .disabled(fontSettings.isDefault)
                     }
-                    Text("レコードの表示を除く、UI のテキストに適用されます。")
+                    Text("タイムラインや会話の文字に適用されます。")
                         .font(.app(.caption2))
                         .foregroundStyle(theme.secondaryText)
                 }
