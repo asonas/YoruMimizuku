@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import YoruMimizukuKit
 
-/// The detail pane's スレッド tab, as in the desktop prototype: the ancestors as
+/// The detail pane's 会話 tab, as in the desktop prototype: the ancestors as
 /// compact rows (each re-anchors the pane), the anchor post at full size with its
 /// media, link card, quote and counts, then the reply tree indented 20pt per
 /// level with a connector line and a fold control on replies that have replies.
@@ -67,7 +67,7 @@ struct ConversationView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(ancestors(of: focus)) { ancestor in
-                        compactRow(ancestor, depth: 0, hasReplies: true, help: "この投稿を中心に会話を開く")
+                        compactRow(ancestor, depth: 0, hasReplies: true, help: "この投稿から会話を開く")
                     }
                     anchor(focus).id(Self.anchorScrollID)
                     Rectangle().fill(theme.divider).frame(height: 1)
@@ -167,7 +167,9 @@ struct ConversationView: View {
                             .foregroundStyle(theme.primaryText)
                         verifiedMark(post)
                     }
-                    Text("@\(post.authorHandle) ・ \(Self.timeFormatter.string(for: post.createdAt, now: now))")
+                    Text([handleCaption(name: post.authorDisplayName, handle: post.authorHandle),
+                          Self.timeFormatter.string(for: post.createdAt, now: now)]
+                        .compactMap { $0 }.joined(separator: " ・ "))
                         .font(.appSize(12))
                         .foregroundStyle(theme.tertiaryText)
                 }
@@ -264,7 +266,9 @@ struct ConversationView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
                     Text(quote.authorDisplayName).font(.appSize(13, weight: .semibold)).foregroundStyle(theme.primaryText)
-                    Text("@\(quote.authorHandle)").font(.appSize(12)).foregroundStyle(theme.tertiaryText)
+                    if let handle = handleCaption(name: quote.authorDisplayName, handle: quote.authorHandle) {
+                        Text(handle).font(.appSize(12)).foregroundStyle(theme.tertiaryText)
+                    }
                 }
                 if !quote.body.isEmpty {
                     Text(quote.body)
@@ -337,7 +341,7 @@ struct ConversationView: View {
             ForEach(nodes) { node in
                 compactRow(
                     node.post, depth: node.depth, hasReplies: !node.replies.isEmpty && !folded.contains(node.id),
-                    help: "この返信を中心に会話を開く", fold: node.replies.isEmpty ? nil : foldControl(node)
+                    help: "この返信から会話を開く", fold: node.replies.isEmpty ? nil : foldControl(node)
                 )
                 if node.replies.isEmpty, node.post.replyCount > 0 {
                     // Cut at the depth limit: re-anchoring loads the rest.
@@ -394,10 +398,12 @@ struct ConversationView: View {
                             .foregroundStyle(theme.primaryText)
                             .lineLimit(1)
                         verifiedMark(post)
-                        Text("@\(post.authorHandle)")
-                            .font(.appSize(12))
-                            .foregroundStyle(theme.tertiaryText)
-                            .lineLimit(1)
+                        if let handle = handleCaption(name: post.authorDisplayName, handle: post.authorHandle) {
+                            Text(handle)
+                                .font(.appSize(12))
+                                .foregroundStyle(theme.tertiaryText)
+                                .lineLimit(1)
+                        }
                         Spacer(minLength: 4)
                         Text(Self.timeFormatter.string(for: post.createdAt, now: now))
                             .font(.appSize(12).monospacedDigit())

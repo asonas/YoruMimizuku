@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-08 ingest (macOS UI text review)
+
+- sources: apps/macos/Views/DetailPaneView.swift, apps/macos/Views/TimelineRowView.swift, apps/macos/Views/ConversationView.swift, apps/macos/Views/AuthorView.swift, apps/macos/Views/NotificationsView.swift, apps/macos/Views/SettingsView.swift, apps/macos/Views/UpdateSettingsView.swift, core/Sources/YoruMimizukuKit/HandleCaption.swift, core/Sources/YoruMimizukuKit/LoadFailure.swift, core/Sources/YoruMimizukuKit/WorkspaceModel.swift
+- updated: [[app-shell]]
+- note: at the user's request the macOS UI text was reviewed for repeats. The detail bar no longer names the author shown just below; an author without a display name shows the handle once (`handleCaption`); a threaded reply drops "@x への返信" when its parent is right above; settings pages drop the heading that repeats the selected category; the search title is 「検索」; load-failure messages no longer tell the viewer to retry above the 再試行 button; the detail switch reads 会話 / レコード; and several tooltips and labels were aligned. Windows keeps the older wording (LoadFailure.cs, the 「検索: 」 title, the detail bar title); not changed in this pass.
+
 ## 2026-12-08 ingest (filled heart for liked posts)
 
 - sources: design/icons/heart-filled.svg, tools/icons/lint.py, apps/macos/Views/AppIcon.swift, apps/macos/Views/TimelineRowView.swift, apps/macos/Views/ConversationView.swift, apps/macos/Views/PostRowView.swift, docs/adr/0025-macos-svg-icons.md

@@ -71,10 +71,12 @@ struct QuoteCardView: View {
                 .font(.app(.caption, weight: .semibold))
                 .foregroundStyle(theme.primaryText)
                 .lineLimit(1)
-            Text("@\(quote.authorHandle)")
-                .font(.app(.caption2))
-                .foregroundStyle(theme.secondaryText)
-                .lineLimit(1)
+            if let handle = handleCaption(name: quote.authorDisplayName, handle: quote.authorHandle) {
+                Text(handle)
+                    .font(.app(.caption2))
+                    .foregroundStyle(theme.secondaryText)
+                    .lineLimit(1)
+            }
             Text(timeFormatter.string(for: quote.createdAt, now: now))
                 .font(.app(.caption2))
                 .foregroundStyle(theme.tertiaryText)

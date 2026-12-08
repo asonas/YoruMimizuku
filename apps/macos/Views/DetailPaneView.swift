@@ -3,7 +3,7 @@ import BlueskyCore
 import YoruMimizukuKit
 
 /// The window's right-hand column, as in the desktop prototype: a 38pt bar with
-/// close, the page title and (for a conversation) the スレッド / レコード switch;
+/// close and (for a conversation) the 会話 / レコード switch;
 /// the page; and for a conversation a reply field at the bottom. Empty until
 /// something is opened.
 struct DetailPaneView: View {
@@ -65,22 +65,12 @@ struct DetailPaneView: View {
             .help("閉じる")
             .accessibilityLabel("閉じる")
 
-            Group {
-                switch entry {
-                case let .conversation(tab):
-                    ConversationTitle(model: tab.model, fallback: tab.title)
-                case let .author(tab):
-                    Text(tab.displayName.isEmpty ? "@\(tab.handle)" : tab.displayName)
-                }
-            }
-            .font(.appSize(13, weight: .semibold))
-            .foregroundStyle(theme.primaryText)
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // No name here: the anchor post and the author page both open with it.
+            Spacer(minLength: 0)
 
             if case .conversation = entry {
                 Picker("表示", selection: $pane.tab) {
-                    Text("スレッド").tag(DetailPaneModel.Tab.thread)
+                    Text("会話").tag(DetailPaneModel.Tab.thread)
                     Text("レコード").tag(DetailPaneModel.Tab.record)
                 }
                 .pickerStyle(.segmented)
@@ -233,8 +223,8 @@ private struct ReplyField: View {
             .buttonStyle(.borderless)
             .foregroundStyle(theme.secondaryText)
             .disabled(isSending)
-            .help("ウインドウで書く")
-            .accessibilityLabel("ウインドウで書く")
+            .help("投稿画面で書く")
+            .accessibilityLabel("投稿画面で書く")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -254,17 +244,3 @@ private struct ReplyField: View {
     }
 }
 
-/// A conversation's title: its anchor's author once loaded. Before that, the
-/// name it was opened with (for a notification, the actor's).
-private struct ConversationTitle: View {
-    @ObservedObject var model: ThreadViewModel
-    let fallback: String
-
-    var body: some View {
-        if let focus = model.focus {
-            Text(focus.authorDisplayName)
-        } else {
-            Text(fallback)
-        }
-    }
-}

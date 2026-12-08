@@ -279,6 +279,7 @@ struct FeedView: View {
                     post: post, now: now,
                     showsCounts: displaySettings.showsReactionCounts,
                     canDelete: isOwnPost(post),
+                    connectsToPrevious: item.connectsToPrevious,
                     onImageTap: { urls, index in onImageTap(urls, index) },
                     onSelect: {
                         focusedPostID = post.id

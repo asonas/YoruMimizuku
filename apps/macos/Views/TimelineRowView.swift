@@ -12,6 +12,8 @@ struct TimelineRowView: View, @MainActor Equatable {
     let now: Date
     var showsCounts: Bool = true
     var canDelete: Bool = false
+    /// The parent sits right above in the same thread group, so "@x への返信" would repeat it.
+    var connectsToPrevious: Bool = false
     var onImageTap: ([URL], Int) -> Void = { _, _ in }
     var onSelect: () -> Void = {}
     /// Selects the row and opens it in the detail pane (a click on its text).
@@ -54,6 +56,7 @@ struct TimelineRowView: View, @MainActor Equatable {
             && lhs.now == rhs.now
             && lhs.showsCounts == rhs.showsCounts
             && lhs.canDelete == rhs.canDelete
+            && lhs.connectsToPrevious == rhs.connectsToPrevious
     }
 
     var body: some View {
@@ -131,7 +134,7 @@ struct TimelineRowView: View, @MainActor Equatable {
     private var whyLine: some View {
         if let context = post.contextLabel {
             whyLabel(context, icon: .`repeat`)
-        } else if let parent = post.replyParent?.post {
+        } else if !connectsToPrevious, let parent = post.replyParent?.post {
             whyLabel("@\(parent.authorHandle) への返信", icon: .reply)
         }
     }
@@ -154,12 +157,14 @@ struct TimelineRowView: View, @MainActor Equatable {
                 Icon(.badgeCheck, size: 13.75, label: "認証済み")
                     .foregroundStyle(theme.proto)
             }
-            Text("@\(post.authorHandle)")
-                .font(.appSize(12))
-                .foregroundStyle(theme.tertiaryText)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .layoutPriority(-1)
+            if let handle = handleCaption(name: post.authorDisplayName, handle: post.authorHandle) {
+                Text(handle)
+                    .font(.appSize(12))
+                    .foregroundStyle(theme.tertiaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(-1)
+            }
             Spacer(minLength: 4)
             Text(Self.timeFormatter.string(for: post.createdAt, now: now))
                 .font(.appSize(12).monospacedDigit())
@@ -300,7 +305,7 @@ struct TimelineRowView: View, @MainActor Equatable {
             Button { onSelect(); showRepostOptions = true } label: {
                 reaction(.`repeat`, count: post.repostCount, color: post.isReposted ? theme.repost : nil)
             }
-            .help(post.isReposted ? "リポスト済み" : "リポスト / 引用")
+            .help(post.isReposted ? "リポストを取り消す / 引用" : "リポスト / 引用")
             .accessibilityLabel(spoken(post.isReposted ? "リポスト済み" : "リポスト", post.repostCount))
             .popover(isPresented: $showRepostOptions, arrowEdge: .bottom) { repostOptions }
 

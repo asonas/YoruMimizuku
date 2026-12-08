@@ -52,17 +52,17 @@ public struct LoadFailure: Equatable, Sendable {
         case .offline: return "オフラインのようです"
         case .rateLimited: return "リクエストが多すぎます"
         case .server: return "サーバーエラー"
-        case .unknown: return "読み込みに失敗しました"
+        case .unknown: return "読み込めませんでした"
         }
     }
 
-    /// A one-line explanation with a hint at what to do next.
+    /// A one-line explanation. The error screen has a 再試行 button, so the text does not name that action.
     public var message: String {
         switch kind {
         case .offline: return "インターネット接続を確認して、もう一度お試しください。"
-        case .rateLimited: return "しばらく時間をおいてから再試行してください。"
-        case .server: return "サーバー側で問題が発生しました。時間をおいて再試行してください。"
-        case .unknown: return "通信中に問題が発生しました。再試行してください。"
+        case .rateLimited: return "しばらく時間をおいてください。"
+        case .server: return "サーバー側で問題が起きています。"
+        case .unknown: return "通信中に問題が発生しました。"
         }
     }
 }

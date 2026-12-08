@@ -435,7 +435,7 @@ final class WorkspaceModelTests: XCTestCase {
 
         XCTAssertEqual(model.selection, .search)
         XCTAssertEqual(model.search?.query, "swift concurrency")
-        XCTAssertEqual(model.selectionTitle, "検索: swift concurrency")
+        XCTAssertEqual(model.selectionTitle, "検索")
         XCTAssertTrue(model.filters.isEmpty)
         XCTAssertFalse(model.orderedTabs.contains(.search))
     }

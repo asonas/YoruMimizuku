@@ -479,7 +479,7 @@ public final class WorkspaceModel: ObservableObject {
         case let .savedFeed(id):
             return savedFeeds.first { $0.id == id }?.title ?? Self.homeTitle
         case .search:
-            return search.map { "検索: \($0.query)" } ?? Self.homeTitle
+            return search == nil ? Self.homeTitle : "検索"
         }
     }
 

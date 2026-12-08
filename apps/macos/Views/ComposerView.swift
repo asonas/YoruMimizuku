@@ -16,7 +16,7 @@ struct ComposerView: View {
     @State private var confirmingDiscard = false
 
     private var headerTitle: String {
-        if model.quotedPost != nil { return "引用投稿" }
+        if model.quotedPost != nil { return "引用して投稿" }
         return model.replyParentURI == nil ? "新規投稿" : "返信"
     }
 
@@ -140,14 +140,17 @@ struct ComposerView: View {
             .clipShape(Circle())
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
-                    Text(post.authorDisplayName.isEmpty ? post.authorHandle : post.authorDisplayName)
+                    let name = post.authorDisplayName.isEmpty ? post.authorHandle : post.authorDisplayName
+                    Text(name)
                         .font(.app(.caption, weight: .semibold))
                         .foregroundStyle(theme.primaryText)
                         .lineLimit(1)
-                    Text("@\(post.authorHandle)")
-                        .font(.app(.caption2))
-                        .foregroundStyle(theme.tertiaryText)
-                        .lineLimit(1)
+                    if let handle = handleCaption(name: name, handle: post.authorHandle) {
+                        Text(handle)
+                            .font(.app(.caption2))
+                            .foregroundStyle(theme.tertiaryText)
+                            .lineLimit(1)
+                    }
                 }
                 Text(post.body)
                     .font(.app(.caption))

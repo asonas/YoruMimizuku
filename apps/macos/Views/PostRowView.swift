@@ -541,11 +541,13 @@ struct PostRowView: View, @MainActor Equatable {
                 .font(.app(density == .compact ? .caption : .subheadline, weight: .semibold))
                 .foregroundStyle(theme.primaryText)
                 .lineLimit(1)
-            Text("@\(post.authorHandle)")
-                .font(.app(density == .compact ? .caption2 : .caption))
-                .foregroundStyle(theme.tertiaryText)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            if let handle = handleCaption(name: post.authorDisplayName, handle: post.authorHandle) {
+                Text(handle)
+                    .font(.app(density == .compact ? .caption2 : .caption))
+                    .foregroundStyle(theme.tertiaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
             Spacer(minLength: 4)
             timestampView
         }

@@ -14,10 +14,6 @@ struct UpdateSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("アップデート")
-                    .font(.app(.headline))
-                    .foregroundStyle(theme.primaryText)
-
                 VStack(alignment: .leading, spacing: 6) {
                     Text("現在のバージョン")
                         .font(.app(.caption))
@@ -37,11 +33,12 @@ struct UpdateSettingsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .labelsHidden()
                     Text(updateController.channel.explanation)
                         .font(.app(.caption2))
                         .foregroundStyle(theme.secondaryText)
                     if updateController.channel == .development {
-                        Text("開発版からリリース版へ戻しても自動で downgrade はされません。次のリリース版の build number が現在の開発版より大きい場合に更新されます。すぐ戻す場合は手動で再インストールしてください。")
+                        Text("リリース版に戻しても、自動では前のバージョンに戻りません。すぐに戻すには再インストールしてください。")
                             .font(.app(.caption2))
                             .foregroundStyle(theme.star)
                     }
@@ -61,7 +58,7 @@ struct UpdateSettingsView: View {
                 .disabled(!updateController.canCheckForUpdates)
 
                 if updateController.updateAvailable {
-                    Label { Text("利用可能なアップデートがあります。今すぐ確認からインストールできます。") } icon: { Image.icon(.circleArrowDown) }
+                    Label { Text("アップデートがあります。") } icon: { Image.icon(.circleArrowDown) }
                         .font(.app(.callout))
                         .foregroundStyle(theme.accent)
                 }

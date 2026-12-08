@@ -117,7 +117,6 @@ private struct AppearanceSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                sectionTitle("配色")
                 urlField
                 if let errorMessage {
                     Text(errorMessage)
@@ -131,12 +130,6 @@ private struct AppearanceSettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear { urlInput = theme.sourceURL }
-    }
-
-    private func sectionTitle(_ text: String) -> some View {
-        Text(text)
-            .font(.app(.headline))
-            .foregroundStyle(theme.primaryText)
     }
 
     private var urlField: some View {
@@ -231,10 +224,6 @@ private struct FontSettingsContentView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("フォント")
-                    .font(.app(.headline))
-                    .foregroundStyle(theme.primaryText)
-
                 VStack(alignment: .leading, spacing: 6) {
                     Text("フォントファミリ")
                         .font(.app(.caption))
@@ -244,7 +233,7 @@ private struct FontSettingsContentView: View {
                         Button("デフォルトに戻す") { fontSettings.reset() }
                             .disabled(fontSettings.isDefault)
                     }
-                    Text("UI 全体のテキストに適用されます。等幅が必要な箇所(数値や @handle など)はシステムフォントのままです。")
+                    Text("UI 全体のテキストに適用されます。")
                         .font(.app(.caption2))
                         .foregroundStyle(theme.secondaryText)
                 }
@@ -291,7 +280,7 @@ private struct FontSettingsContentView: View {
                         .monospacedDigit()
                 }
             }
-            Text("本文の大きさを指定します。見出しや補助テキストはこれに比例して拡大・縮小します。")
+            Text("見出しや補助テキストも比例して変わります。")
                 .font(.app(.caption2))
                 .foregroundStyle(theme.secondaryText)
         }
@@ -330,10 +319,6 @@ private struct DisplaySettingsContentView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("表示")
-                    .font(.app(.headline))
-                    .foregroundStyle(theme.primaryText)
-
                 VStack(alignment: .leading, spacing: 6) {
                     Text("表示密度")
                         .font(.app(.caption))
@@ -367,10 +352,6 @@ private struct NotificationSettingsContentView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("通知")
-                    .font(.app(.headline))
-                    .foregroundStyle(theme.primaryText)
-
                 VStack(alignment: .leading, spacing: 6) {
                     Text("更新間隔")
                         .font(.app(.caption))

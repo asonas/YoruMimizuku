@@ -70,7 +70,9 @@ struct AuthorView: View {
 
     private var profileHeader: some View {
         let profile = header.profile
-        let name = profile?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = profile?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmedName.flatMap { $0.isEmpty ? nil : $0 }
+        let handle = profile?.handle ?? tab.handle
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 12) {
                 RemoteImage(url: profile?.avatarURL ?? tab.avatarURL, maxPointSize: 56) { phase in
@@ -85,15 +87,17 @@ struct AuthorView: View {
                 .overlay(Circle().strokeBorder(theme.hairline, lineWidth: 1))
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text((name?.isEmpty == false ? name! : "@\(tab.handle)"))
+                    Text(name ?? "@\(handle)")
                         .font(.app(.title3, weight: .semibold))
                         .foregroundStyle(theme.primaryText)
                         .lineLimit(1)
-                    Text("@\(profile?.handle ?? tab.handle)")
-                        .font(.app(.callout))
-                        .foregroundStyle(theme.tertiaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    if let name, let caption = handleCaption(name: name, handle: handle) {
+                        Text(caption)
+                            .font(.app(.callout))
+                            .foregroundStyle(theme.tertiaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                 }
                 Spacer(minLength: 0)
             }

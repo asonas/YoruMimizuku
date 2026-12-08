@@ -111,7 +111,7 @@ struct FilterEditorView: View {
 
     private func placeholder(for kind: FilterTermKind) -> String {
         switch kind {
-        case .keyword: return "キーワード"
+        case .keyword: return "SwiftUI"
         case .user: return "alice.bsky.social"
         case .hashtag: return "swift"
         case .mention: return "bob.bsky.social"

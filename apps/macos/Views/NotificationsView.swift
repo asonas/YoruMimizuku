@@ -66,7 +66,7 @@ struct NotificationsView: View {
     private func failedState(_ message: String) -> some View {
         VStack(spacing: 10) {
             Icon(.triangleExclamationPoint, size: 32.5).foregroundStyle(theme.star)
-            Text("通知の読み込みに失敗しました")
+            Text("通知を読み込めませんでした")
                 .font(.app(.callout)).foregroundStyle(theme.secondaryText)
             Text(message)
                 .font(.app(.caption)).foregroundStyle(theme.tertiaryText)
@@ -101,7 +101,7 @@ private struct NotificationRowView: View {
     @EnvironmentObject private var theme: ThemeStore
     @State private var isExpanded = false
 
-    private let timeFormatter = RelativeTimeFormatter()
+    private let timeFormatter = RelativeTimeFormatter(style: .japanese)
 
     private var leadName: String {
         guard let actor = item.actors.first else { return "" }
@@ -167,12 +167,15 @@ private struct NotificationRowView: View {
             ForEach(Array(item.actors.enumerated()), id: \.offset) { _, actor in
                 HStack(spacing: 8) {
                     avatarCircle(actor, size: 24)
-                    Text(actor.displayName.isEmpty ? actor.handle : actor.displayName)
+                    let name = actor.displayName.isEmpty ? actor.handle : actor.displayName
+                    Text(name)
                         .font(.app(.caption, weight: .semibold))
                         .foregroundStyle(theme.primaryText).lineLimit(1)
-                    Text("@\(actor.handle)")
-                        .font(.app(.caption2)).foregroundStyle(theme.tertiaryText)
-                        .lineLimit(1).truncationMode(.tail)
+                    if let handle = handleCaption(name: name, handle: actor.handle) {
+                        Text(handle)
+                            .font(.app(.caption2)).foregroundStyle(theme.tertiaryText)
+                            .lineLimit(1).truncationMode(.tail)
+                    }
                 }
             }
         }
@@ -186,7 +189,7 @@ private struct NotificationRowView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(isExpanded ? "非表示" : "すべて表示")
+        .help(isExpanded ? "たたむ" : "すべて表示")
         .accessibilityLabel(isExpanded ? "通知した人を折りたたむ" : "通知した人をすべて表示")
     }
 
@@ -232,9 +235,6 @@ private struct NotificationRowView: View {
                     Text(text)
                         .font(.app(.subheadline)).foregroundStyle(theme.tertiaryText)
                         .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text("画像")
-                        .font(.app(.subheadline)).foregroundStyle(theme.tertiaryText)
                 }
                 Spacer(minLength: 0)
             }
@@ -242,6 +242,8 @@ private struct NotificationRowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // The thumbnail alone has no text for VoiceOver to read.
+        .accessibilityLabel(text.isEmpty ? "画像" : text)
         .disabled(item.subjectURI == nil)
     }
 

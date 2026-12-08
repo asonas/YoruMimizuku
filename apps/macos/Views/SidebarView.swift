@@ -147,8 +147,8 @@ struct SidebarView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("フィルターを作る")
-                .accessibilityLabel("フィルターを作る")
+                .help("フィルターを追加")
+                .accessibilityLabel("フィルターを追加")
                 .padding(.trailing, 4)
             }
 
