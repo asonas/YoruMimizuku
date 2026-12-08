@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-08 ingest (gallery embeds, 本文をコピー, what a relaunch restores)
+
+- sources: core/Sources/BlueskyCore/Models/Timeline.swift, apps/windows/Core/Timeline.cs, apps/macos/Views/TimelineRowView.swift, core/Sources/YoruMimizukuKit/PostDisplay.swift, apps/macos/Views/WorkspaceCommands.swift, apps/macos/Views/ConversationView.swift, apps/windows/App/Views/FeedView.xaml, apps/windows/App/Views/ConversationView.xaml, apps/windows/App/Views/PostBody.cs, apps/ipados/Views/PostRowView.swift, core/Sources/YoruMimizukuKit/WorkspaceModel.swift, apps/ipados/Views/RootView.swift, apps/windows/App/Services/AppSettings.cs, https://raw.githubusercontent.com/bluesky-social/bsky/main/lexicons/app/bsky/feed/defs.json
+- updated: [[timeline-streaming]], [[timeline-media-layout]], [[app-shell]], [[compose-post]], [[macos]], [[windows]], [[ipados]]
+- note: both cores read `app.bsky.embed.gallery` items typed `#viewImage` as images; the macOS timeline row shows +N on its fourth thumbnail. macOS adds 本文をコピー (links as full URLs) to the row menu, the 投稿 menu and the conversation pane. New row "Copy post text": Windows `limited` (copies from a selection; bug: links copy as shortened text, conversation parent and reply rows cannot be copied), iPadOS `none` (bug: no way to copy the text); issues not filed yet. app-shell no longer claims tab composition persists per window: macOS and Windows restore no tabs, iPadOS restores conversation tabs per account. macos.md's persistence list now matches the code. compose-post no longer says atproto has no edit; the lexicon has `postView.editedAt`.
+
 ## 2026-12-08 ingest (full post body in macOS timeline rows)
 
 - sources: apps/macos/Views/TimelineRowView.swift, docs/adr/0023-macos-prototype-rows.md

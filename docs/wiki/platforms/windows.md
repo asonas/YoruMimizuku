@@ -1,9 +1,14 @@
 ---
 title: Platform — Windows
 type: platform
-updated: 2026-11-21
+updated: 2026-12-08
 sources:
   - docs/adr/0027-windows-csharp-core.md
+  - apps/windows/Core/Timeline.cs
+  - apps/windows/App/Views/FeedView.xaml
+  - apps/windows/App/Views/ConversationView.xaml
+  - apps/windows/App/Views/PostBody.cs
+  - apps/windows/App/Services/SavedFilterStore.cs
   - docs/adr/0004-windows-multiplatform-structure.md
   - apps/windows/README.md
   - core/Package.swift
@@ -231,8 +236,24 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
 - **Copy-link toast and mention links**: copying a permalink shows a
   「リンクをコピーしました」 pill in that window only (`Services/ToastCenter.cs`
   tags each message with its `XamlRoot`, since the shell is multi-window), and a
-  feed body's `@mention` opens the account in the detail pane; the conversation view
-  still renders bodies as plain text ([[timeline-streaming]]).
+  body's `@mention` opens the account in the detail pane; the feed and the
+  conversation view build their bodies through the same `Views/PostBody.cs`
+  ([[timeline-streaming]]).
+- **Gallery posts** (2026-12-08): the core reads an `app.bsky.embed.gallery` view's
+  `items` typed `app.bsky.embed.gallery#viewImage` as images and drops any other
+  item, as the Swift core does (`Core/Timeline.cs`). The feed row already lays out
+  every image, so it needs no "+N" like the macOS row ([[timeline-media-layout]]).
+- **Copying a post's text**: there is no 本文をコピー. The feed body and the
+  conversation anchor are selectable `RichTextBlock`s (`Views/FeedView.xaml`,
+  `Views/ConversationView.xaml`; the anchor keeps the control's default, which is
+  selectable), so text is copied from a selection. Unlike macOS, a link copies as
+  its displayed, possibly shortened text, and the conversation's parent and reply
+  rows turn selection off so a tap re-anchors, which leaves their text uncopyable;
+  both are bugs ([[app-shell]]).
+- **What a relaunch restores**: each window starts on ホーム with an empty detail
+  pane. `AppSettings` keeps the primary window's placement and the app settings,
+  and saved filters are a per-account `filters-<DID>.json` written by
+  `Services/SavedFilterStore.cs` ([[app-shell]]).
 - **Video posts and draft protection**: the composer attaches one video
   (`.mp4` / `.m4v` / `.mov`, exclusive with images, with alt text), which the C#
   `PostService` uploads through the Bluesky video service with a PDS service-auth

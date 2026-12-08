@@ -1,10 +1,11 @@
 ---
 title: Timeline Media Layout (Tall-Image Crop and Wide-Column Reflow)
 type: behavior
-updated: 2026-11-21
+updated: 2026-12-08
 sources:
   - docs/adr/0023-macos-prototype-rows.md
   - apps/macos/Views/TimelineRowView.swift
+  - apps/macos/Views/ConversationView.swift
   - docs/adr/0011-timeline-image-reflow.md
   - docs/adr/0012-ipados-parity.md
   - core/Sources/YoruMimizukuKit/TimelineLayout.swift
@@ -35,7 +36,7 @@ This page documents two related layout improvements to the timeline post row lan
 
 ## macOS lists since 2026-11-20
 
-On macOS the timeline lists no longer lay out full media: following the desktop prototype, a list row (`TimelineRowView`) shows up to four 64×44 thumbnails (an ALT badge when the image has alt text, a play mark on video) and hides sensitive media behind a warn-colored tag; full images, link cards and quoted posts are read in the detail pane, which follows the selected row. The reflow described below still applies to `PostRowView`, which the detail pane uses until its own rebuild ([[app-shell]], `docs/adr/0023-macos-prototype-rows.md`).
+On macOS the timeline lists no longer lay out full media: following the desktop prototype, a list row (`TimelineRowView`) shows up to four 64×44 thumbnails (an ALT badge when the image has alt text, a play mark on video) and hides sensitive media behind a warn-colored tag; full images, link cards and quoted posts are read in the detail pane, which follows the selected row. Since 2026-12-08 a post with more than four images, such as a gallery ([[timeline-streaming]]), shows "+N" for the rest over the fourth thumbnail, and that thumbnail's accessibility label adds 「ほか N 枚」. Clicking any thumbnail hands every image to the lightbox, and the detail pane shows every image (`apps/macos/Views/TimelineRowView.swift`, `apps/macos/Views/ConversationView.swift`). Windows and iPadOS rows still lay out every image in their grid, so they show no count. The reflow described below still applies to `PostRowView`, which the detail pane uses until its own rebuild ([[app-shell]], `docs/adr/0023-macos-prototype-rows.md`).
 
 ## Problem
 

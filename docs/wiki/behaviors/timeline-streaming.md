@@ -1,7 +1,7 @@
 ---
 title: Timeline Fetching and Streaming
 type: behavior
-updated: 2026-11-21
+updated: 2026-12-08
 sources:
   - docs/adr/0026-macos-three-pane.md
   - docs/adr/0002-overall-design.md
@@ -41,6 +41,10 @@ sources:
   - apps/windows/App/Views/FeedView.xaml.cs
   - apps/windows/App/Views/ConversationView.xaml
   - apps/windows/App/Views/ConversationView.xaml.cs
+  - apps/windows/Core/Timeline.cs
+  - apps/windows/App/Views/PostBody.cs
+  - apps/macos/Views/TimelineRowView.swift
+  - apps/macos/Views/WorkspaceCommands.swift
 features:
   - name: Timeline load / refresh / infinite scroll
     macos: full
@@ -58,6 +62,12 @@ features:
     windows: full
     ios: full
     android: planned
+  - name: Gallery embeds (app.bsky.embed.gallery) shown as images
+    macos: full
+    windows: full
+    ios: full
+    android: planned
+    note: "Both cores read a gallery's `app.bsky.embed.gallery#viewImage` items as images, also inside recordWithMedia and quoted posts (`Timeline.swift` for macOS and iPadOS, `apps/windows/Core/Timeline.cs`). The macOS row shows four thumbnails with +N on the fourth; Windows and iPadOS rows lay out every image ([[timeline-media-layout]])."
   - name: Keyboard navigation & post actions (j/k, n, f, o)
     macos: full
     windows: full
@@ -80,6 +90,12 @@ features:
     windows: full
     ios: full
     android: planned
+  - name: Copy post text (本文をコピー, links as full URLs)
+    macos: full
+    windows: limited
+    ios: none
+    android: planned
+    note: "macOS copies the text with each link as its full URL from the timeline row menu, the 投稿 menu and the conversation pane's menus ([[app-shell]]). Windows has no menu item: the feed body and the conversation anchor are selectable text, which WinUI allows alongside clickable links where macOS cannot ([[macos]]), so a selection is copied. bug: a Windows selection copies a link as its shortened displayed text (PostBody.cs), and the conversation's parent and reply rows turn selection off so a tap re-anchors and have no menu, so their text cannot be copied ([[windows]]). bug: iPadOS has neither selectable body text nor a copy-text menu item (PostRowView.swift) ([[ipados]])."
   - name: Delete own post
     macos: full
     windows: full
@@ -177,7 +193,7 @@ The 投稿 menu titles name these keys. While the image lightbox is open, neithe
 
 While a like or repost is being sent, the Swift core (macOS and iPadOS) ignores another toggle of the same kind on that post, and a refresh or thread reload whose copy may predate the change (it is still being sent, or the fetch started before it succeeded) shows the viewer's change on top. If the request fails, only that change is undone on the post as it is by then, so counts from a refresh in between are kept, a like or repost a newer copy already shows stays, and the result of an earlier successful request is not lost (`PendingInteractions` in `core/Sources/YoruMimizukuKit/PostInteractionController.swift`, 2026-11-21). A window's timelines and its conversation share one `SharedPostInteractions`, so a like or repost made in the timeline shows on the conversation's anchor in the detail pane (or on its preview until the thread loads) and the other way round, a change being sent from one is not sent again from the other, and a conversation opened while it is being sent shows it; each step leaves a copy already in its target state alone, and a failed unlike or unrepost is undone only on the copies it changed (`apps/macos/Views/RootView.swift`, `apps/ipados/Views/RootView.swift`). Windows does not share them yet (bug: https://github.com/asonas/YoruMimizuku/issues/40). The Windows `PostItem` also ignores a second change of the same kind while one is being sent, and undoes a failed unlike or unrepost as it does a failed like or repost. It needs no ledger for refreshes: the Windows refresh only inserts posts it does not already show and never replaces a shown row, so a refresh cannot bring back an older copy of a post the viewer just changed; only the first load and 再試行 rebuild the rows ([[windows]], `apps/windows/App/ViewModels/PostItem.cs`, `apps/windows/App/ViewModels/TimelineViewModel.cs`).
 
-Every interactive post row also carries a copy-link action: a `link` icon in the action bar copies the post's public permalink to the clipboard. The permalink is `https://bsky.app/profile/{handle-or-did}/post/{rkey}`, assembled by the pure, unit-tested `PostPermalink.url(for:)` helper in `YoruMimizukuKit` (backed by `ATURI.repo` / `ATURI.rkey` in `BlueskyCore`); it prefers the author handle and falls back to the author DID when the handle is empty or the sentinel `handle.invalid`. The icon appears only on interactive rows, so the non-interactive ancestor rows in the conversation view do not show it (`0010-timeline-ux-enhancements.md` §5.4).
+Every interactive post row also carries a copy-link action: a `link` icon in the action bar copies the post's public permalink to the clipboard. The permalink is `https://bsky.app/profile/{handle-or-did}/post/{rkey}`, assembled by the pure, unit-tested `PostPermalink.url(for:)` helper in `YoruMimizukuKit` (backed by `ATURI.repo` / `ATURI.rkey` in `BlueskyCore`); it prefers the author handle and falls back to the author DID when the handle is empty or the sentinel `handle.invalid`. The icon appears only on interactive rows, so the non-interactive ancestor rows in the conversation view do not show it (`0010-timeline-ux-enhancements.md` §5.4). Since 2026-12-08 the macOS menus also offer 本文をコピー, which copies the post's text with each link as its full URL; Windows copies from a text selection instead and iPadOS has no way to copy the text yet ([[app-shell]]).
 
 On [[windows]], `FeedView` binds the macOS keys on the selected row: `j` / `k` / `n` / `f` / `r` / `⇧R` / `l` / `s` / `o`. `f` toggles the like through the optimistic `PostItem.ToggleLikeAsync`; `r` asks 「リポストを取り消しますか？」 before undoing a repost and does nothing while one is being sent, and Ctrl+Shift+R and the post menus' リポスト go through the same path; `l` opens the links from the core's `PostDisplay.WebLinks` (at most `LinkOpenLimit`, with the same two toasts); `s` toggles the labeled media in the detail pane's conversation (`WorkspaceViewModel.ToggleMediaReveal`, `ConversationPage.RevealsMedia`); and `o` opens the post's permalink in the default browser. While the lightbox is open only its own keys (Esc, ←, →) work. The keys are focus-scoped, so they act in the timeline that has focus; the conversation pane takes `f` (like) and `o` for its anchor post (2026-11-21, #39). Feed rows and the conversation focus row both show the copy-link action; it calls `ICoreClient.PostPermalinkAsync` (the core's port of `PostPermalink.url(id:authorHandle:)`), then writes the URL to the WinUI clipboard (`apps/windows/App/Views/FeedView.xaml.cs`, `apps/windows/App/Views/ConversationView.xaml.cs`).
 
@@ -212,6 +228,10 @@ When a tab's *first* load fails, the feed shows a tailored error screen rather t
 A post row can carry a link card styled after X's full large summary card: one bordered, rounded container stacking a wide 1.91:1 hero image, the page title in bold (2 lines), the description in grey (2 lines, comfortable density only), and a link-icon host line; links without a thumbnail render the same text section alone. The card sits between the body / image grid and the action bar; clicking it opens the URL in the default browser. Two sources feed the card. When the post's embed is `app.bsky.embed.external#view`, the card renders directly from the hydrated data the posting client captured (`PostEmbed.external` → `PostDisplay.linkCard`, `Timeline.swift`, `PostDisplay+Mapping.swift`). When a text-only post has no embed but its body contains a link facet, the first link's OGP metadata is fetched on demand and the same card is built client-side: `LinkPreviewLoader` (an actor) caches one result per URL — including misses — and deduplicates concurrent fetches, and the pure `OGP` parser extracts `og:title` / `og:description` / `og:image` with `<title>` / `meta description` fallbacks (`LinkPreviewLoader.swift`, `OGP.swift`, `apps/macos/Views/LinkCardView.swift`).
 
 The fallback is intentionally skipped for posts that already attach images, keeping rows tight, and a page that yields no usable title renders nothing rather than an empty card. Note the privacy trade-off of the fallback path: resolving a bare link's preview fetches that page from the viewer's machine, so linked sites can observe the viewer's IP (the embed-provided path has no such fetch — its thumbnail comes from the Bluesky CDN). The card UI exists on [[macos]] only today; Windows and iPadOS rows render body text and images without link cards.
+
+## Gallery embeds
+
+The official app writes a post with five or more images as `app.bsky.embed.gallery`. Its view lists the images under `items`, each typed `app.bsky.embed.gallery#viewImage` with `thumbnail`, `fullsize`, `alt` and an optional `aspectRatio`, where an images view has `images` and `thumb`. Until 2026-12-08 only `images` was read, so these posts showed no images. `PostEmbed` now reads the gallery's image items into the same images list, so a gallery shows wherever images do: the row, the detail pane, the lightbox, and the media of a `recordWithMedia` post or a quoted post. Only items whose `$type` is `app.bsky.embed.gallery#viewImage` are read. Any other item is dropped on its own, even one with image-like fields, so a kind added to the union later neither hides the other images nor shows up as one (`core/Sources/BlueskyCore/Models/Timeline.swift`, for macOS and iPadOS). The Windows core reads galleries the same way (`apps/windows/Core/Timeline.cs`). Quote cards still show at most two thumbnails on every platform. How many images a timeline row shows is in [[timeline-media-layout]].
 
 ## Quote post cards and video posters
 

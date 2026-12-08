@@ -1,9 +1,10 @@
 ---
 title: Composing Posts
 type: behavior
-updated: 2026-11-21
+updated: 2026-12-08
 sources:
   - docs/adr/0005-compose-post.md
+  - https://raw.githubusercontent.com/bluesky-social/bsky/main/lexicons/app/bsky/feed/defs.json
   - docs/adr/0008-ipados.md
   - docs/adr/0013-compose-image-paste-drop.md
   - docs/adr/0014-compose-video-upload.md
@@ -56,7 +57,7 @@ The app posts to Bluesky. In addition to body text, it supports RichText posts w
 
 Included: top-level posts (`createRecord` / `app.bsky.feed.post`), replies (carrying the conversation root and parent refs), quote posts (`app.bsky.embed.record`, or `app.bsky.embed.recordWithMedia` when images accompany the quote), automatic facet detection (link / tag / mention), image posts (`uploadBlob` → `app.bsky.embed.images`), **video posts** (one video, exclusive with images, → `app.bsky.embed.video`), a 300-grapheme limit with a remaining counter, and submit-state management.
 
-Excluded: external embeds (OGP link cards) on the *write* side — a posted URL becomes a link facet, not an `app.bsky.embed.external` record (the display side does render link cards; see [[timeline-streaming]]) — plus client-side video transcoding (the original bytes are sent as-is) and strict client-side video limit checks (`getUploadLimits`), video captions, draft saving / scheduling / threads, post editing (atproto has no edit), and a `langs` UI input.
+Excluded: external embeds (OGP link cards) on the *write* side — a posted URL becomes a link facet, not an `app.bsky.embed.external` record (the display side does render link cards; see [[timeline-streaming]]) — plus client-side video transcoding (the original bytes are sent as-is) and strict client-side video limit checks (`getUploadLimits`), video captions, draft saving / scheduling / threads, post editing, and a `langs` UI input. YoruMimizuku does not support editing a post. The current `app.bsky.feed.defs` lexicon gives `postView` an `editedAt` timestamp for an edited post; neither core reads it, so the app shows no edited mark either ([app.bsky.feed.defs](https://raw.githubusercontent.com/bluesky-social/bsky/main/lexicons/app/bsky/feed/defs.json)).
 
 > Note: the design spec originally listed quote posts as out of scope (`0005-compose-post.md` §"含まないもの"). They have since been implemented in the core and both front ends, so this page documents the shipped behavior; the spec text predates that change.
 

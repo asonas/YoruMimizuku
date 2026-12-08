@@ -1,9 +1,11 @@
 ---
 title: Platform — iPadOS
 type: platform
-updated: 2026-11-21
+updated: 2026-12-08
 sources:
   - docs/adr/0008-ipados.md
+  - core/Sources/BlueskyCore/Models/Timeline.swift
+  - apps/ipados/Workspace/UserDefaultsConversationStore.swift
   - docs/adr/0012-ipados-parity.md
   - docs/adr/0015-post-interaction-affordances.md
   - project.yml
@@ -102,7 +104,8 @@ saved filters are keyed per account, not per scene, so whichever scene saves
 last overwrites the other's tab/filter changes on the next launch or scene
 restore. This is an accepted v1 gap, not a regression introduced by this
 change — multi-scening simply makes an existing shared-storage design
-reachable through a new OS entry point.
+reachable through a new OS entry point. What a relaunch restores on each
+platform is listed under "What a window restores" in [[app-shell]].
 
 The full device/simulator verification matrix for Split View, Slide Over, Stage Manager, two simultaneous scenes, rotation, and composer-sheet resizing is still pending — see [[manual-verification]] "P0-3".
 
@@ -210,6 +213,17 @@ measurement that drives the wide-column reflow (body-left / media-right). The ma
 hover-performance layer (`.equatable()` rows, hover highlight) is intentionally
 absent — iPad has no pointer hover and uses tap-to-focus.
 
+Gallery posts (`app.bsky.embed.gallery`, the official app's shape for five or
+more images) show their images on iPad too, since the shared `PostEmbed` reads
+them (2026-12-08, `core/Sources/BlueskyCore/Models/Timeline.swift`). The iPad
+row's grid lays out every image, so it needs no "+N" like the macOS timeline
+row ([[timeline-streaming]], [[timeline-media-layout]]).
+
+A post's text cannot be copied on iPad. The body `Text` is not selectable and
+the row's long-press menu offers only リンクをコピー, ブラウザで開く and 削除
+(`apps/ipados/Views/PostRowView.swift`), while macOS now has 本文をコピー. No
+reason is recorded for the gap, so the wiki treats it as a bug ([[app-shell]]).
+
 Compose is presented as a sheet. It supports top-level posts, replies, quote
 posts, up to four image attachments through `PhotosPicker`, and a single video
 attachment (mutually exclusive with images). Images are compressed to JPEG on the
@@ -285,6 +299,8 @@ are narrow:
   in-app poll interval and sidebar unread badges are configurable.
 - **Compose** does not yet mirror macOS file import / drag-and-drop attach (image
   and video attach via `PhotosPicker` is at parity).
+- **A post's text cannot be copied** (no selection, no 本文をコピー); a bug, see
+  "Timeline rendering parity" above and [[app-shell]].
 - **Two scenes on the same account race on persistence.** See "Multi-scene and
   Stage Manager" above — conversation-tab and filter state is last-writer-wins
   across scenes, with no cross-scene merge or live sync.

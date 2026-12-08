@@ -1,9 +1,15 @@
 ---
 title: Platform — macOS
 type: platform
-updated: 2026-11-21
+updated: 2026-12-08
 sources:
   - docs/adr/0002-overall-design.md
+  - apps/macos/Persistence/FilterFileStore.swift
+  - apps/macos/Views/RootView.swift
+  - apps/macos/Views/TimelineRowView.swift
+  - apps/macos/Views/ConversationView.swift
+  - apps/macos/Views/WorkspaceCommands.swift
+  - core/Sources/YoruMimizukuKit/PostDisplay.swift
   - docs/adr/0004-windows-multiplatform-structure.md
   - docs/adr/0027-windows-csharp-core.md
   - docs/adr/0008-ipados.md
@@ -52,7 +58,7 @@ OS touchpoints from the core's ports are implemented in `core/Sources/PlatformAp
 
 ## Persistence
 
-Secrets go to the Keychain; settings/state are Codable files under Application Support (account index, window/tab layout, display settings, Jetstream cursor, optional timeline snapshots). SwiftData is not used, to keep persistence reusable across all Swift platforms (`0002-overall-design.md` §10).
+Tokens, the DPoP key and the account index (`accounts.index`) go to the Keychain ([[accounts]]). Settings (theme, display density, font, notifications, update channel) are in `UserDefaults`. Application Support holds the saved filters, one `filters-<DID>.json` per account (`apps/macos/Persistence/FilterFileStore.swift`), and the image disk cache is under Caches ([[architecture]]). The window frame comes back through SwiftUI scene restoration. Nothing else is stored: no tab layout or selection (see "What a window restores" in [[app-shell]]), and no timeline cursor or snapshot. The design put the account index, window/tab layout, display settings, a Jetstream cursor and optional timeline snapshots in Application Support files (`0002-overall-design.md` §10); the account index and the settings live elsewhere as above, and the rest does not ship. SwiftData is not used, to keep persistence reusable across all Swift platforms (`0002-overall-design.md` §10).
 
 ## Timeline rendering: `List`, not `LazyVStack`
 
@@ -79,7 +85,7 @@ The remaining cost (NSTableView row layout, `AG::Graph` updates) is structural t
 
 ### Body links are not selectable text
 
-The post body `Text` does **not** use `.textSelection(.enabled)`. On macOS, a selectable `Text` and tappable `.link` runs are mutually incompatible: with both, the link spans render blank the moment the row re-lays-out (e.g. when j/k focus toggles the row background), so URLs vanish on focus and become unclickable. Tappable links win over body selection — sharing a post is covered by the copy-link action ([[timeline-streaming]]) (`apps/macos/Views/PostRowView.swift`).
+The post body `Text` does **not** use `.textSelection(.enabled)`. On macOS, a selectable `Text` and tappable `.link` runs are mutually incompatible: with both, the link spans render blank the moment the row re-lays-out (e.g. when j/k focus toggles the row background), so URLs vanish on focus and become unclickable. Tappable links win over body selection — sharing a post is covered by the copy-link action ([[timeline-streaming]]) (`apps/macos/Views/PostRowView.swift`). The timeline row and the conversation pane do the same (`TimelineRowView.swift`, `ConversationView.swift`). To copy a post's text, the timeline row menu, the 投稿 menu and the conversation pane's right-click menu offer 本文をコピー, which also puts each shortened link back as its full URL ([[app-shell]]).
 
 ### Inline images respect their aspect ratio
 
