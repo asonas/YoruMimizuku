@@ -13,26 +13,40 @@ struct NotificationsView: View {
     var onOpenAuthor: (NotificationGroup.Actor) -> Void = { _ in }
     var onOpenSubject: (NotificationGroup) -> Void = { _ in }
     var onDisplayUnread: (Date) -> Void = { _ in }
+    /// Off while the lightbox covers the window, as for `FeedView`: j/k are
+    /// window-wide plain-key shortcuts.
+    var registersKeyboardShortcuts: Bool = true
     @Environment(\.controlActiveState) private var windowState
     @Environment(\.scenePhase) private var scenePhase
+
+    @State private var focusedID: String?
+    /// Bumped only by j/k, so a keyboard move scrolls the row into view and a click does not.
+    @State private var scrollTick = 0
 
     var body: some View {
         VStack(spacing: 0) {
             content
         }
         .background(theme.canvas)
+        .background { if registersKeyboardShortcuts { navShortcuts } }
     }
 
     @ViewBuilder
     private var content: some View {
-        ScrollView {
-            switch model.state {
-            case .idle, .loading:
-                loadingState
-            case let .failed(message):
-                failedState(message)
-            case let .loaded(items):
-                if items.isEmpty { emptyState } else { list(items) }
+        ScrollViewReader { proxy in
+            ScrollView {
+                switch model.state {
+                case .idle, .loading:
+                    loadingState
+                case let .failed(message):
+                    failedState(message)
+                case let .loaded(items):
+                    if items.isEmpty { emptyState } else { list(items) }
+                }
+            }
+            .onChange(of: scrollTick) { _, _ in
+                guard let id = focusedID else { return }
+                withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
             }
         }
     }
@@ -40,7 +54,12 @@ struct NotificationsView: View {
     private func list(_ items: [NotificationGroup]) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(items) { item in
-                NotificationRowView(item: item, now: now, onOpenAuthor: onOpenAuthor, onOpenSubject: onOpenSubject)
+                NotificationRowView(
+                    item: item, now: now, isFocused: item.id == focusedID,
+                    onOpenAuthor: onOpenAuthor,
+                    onOpenSubject: { focusedID = $0.id; onOpenSubject($0) }
+                )
+                .id(item.id)
                 Divider().overlay(theme.divider)
             }
         }
@@ -52,6 +71,37 @@ struct NotificationsView: View {
     private func displayedBoundary(_ items: [NotificationGroup]) -> Date? {
         guard scenePhase == .active, windowState == .key, items.contains(where: { !$0.isRead }) else { return nil }
         return items.map(\.latestCreatedAt).max()
+    }
+
+    private var navShortcuts: some View {
+        ZStack {
+            Button("") { focusAdjacent(1) }
+                .keyboardShortcut("j", modifiers: [])
+            Button("") { focusAdjacent(-1) }
+                .keyboardShortcut("k", modifiers: [])
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+
+    /// Move the focus one row and show the row's target in the detail pane, as j/k
+    /// does in the feed: the liked or reposted post, or the follower's profile.
+    /// Other rows leave the detail pane as it is.
+    private func focusAdjacent(_ offset: Int) {
+        guard case let .loaded(items) = model.state, !items.isEmpty else { return }
+        let index = focusedID.flatMap { id in items.firstIndex { $0.id == id } }
+        let item = index.map { items[max(0, min(items.count - 1, $0 + offset))] } ?? items[0]
+        focusedID = item.id
+        scrollTick += 1
+        switch item.reason {
+        case .like, .repost:
+            onOpenSubject(item)
+        case .follow:
+            if let actor = item.actors.first { onOpenAuthor(actor) }
+        default:
+            break
+        }
     }
 
     private var loadingState: some View {
@@ -96,6 +146,8 @@ struct NotificationsView: View {
 private struct NotificationRowView: View {
     let item: NotificationGroup
     let now: Date
+    /// Whether this row holds the j/k focus.
+    var isFocused = false
     var onOpenAuthor: (NotificationGroup.Actor) -> Void = { _ in }
     var onOpenSubject: (NotificationGroup) -> Void = { _ in }
     @EnvironmentObject private var theme: ThemeStore
@@ -134,7 +186,14 @@ private struct NotificationRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 9)
         .padding(.horizontal, 16)
-        .background(item.isRead ? Color.clear : theme.accent.opacity(0.06))
+        .background(background)
+    }
+
+    /// The focus fill replaces the unread tint rather than stacking on it, so a
+    /// focused row looks the same whether it is read or not.
+    private var background: Color {
+        if isFocused { return theme.selection }
+        return item.isRead ? Color.clear : theme.accent.opacity(0.06)
     }
 
     /// The Bluesky-style sentence with the lead name in bold and the relative time
@@ -270,7 +329,7 @@ private struct NotificationRowView: View {
 
     private var icon: AppIcon {
         switch item.reason {
-        case .like: return .heart
+        case .like: return .heartFilled
         case .repost: return .`repeat`
         case .follow: return .userPlus
         case .mention: return .atSign

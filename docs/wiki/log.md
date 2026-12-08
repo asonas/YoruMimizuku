@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-08 ingest (notifications j/k and filled heart)
+
+- sources: apps/macos/Views/NotificationsView.swift, apps/macos/Views/MainWindowView.swift
+- updated: [[notifications]], [[design-system]]
+- note: at the user's request the macOS notifications tab moves its focus with j/k and shows each like with `heart-filled`. A move highlights the row, scrolls it into view, and opens the liked or reposted post or the follower's profile in the detail pane. Windows has no j/k there (bug: #41).
+
 ## 2026-12-08 ingest (macOS UI text review)
 
 - sources: apps/macos/Views/DetailPaneView.swift, apps/macos/Views/TimelineRowView.swift, apps/macos/Views/ConversationView.swift, apps/macos/Views/AuthorView.swift, apps/macos/Views/NotificationsView.swift, apps/macos/Views/SettingsView.swift, apps/macos/Views/UpdateSettingsView.swift, core/Sources/YoruMimizukuKit/HandleCaption.swift, core/Sources/YoruMimizukuKit/LoadFailure.swift, core/Sources/YoruMimizukuKit/WorkspaceModel.swift

@@ -282,7 +282,8 @@ struct MainWindowView: View {
                 },
                 onDisplayUnread: { date in
                     Task { await unread.markDisplayed(accountDID, through: date) }
-                }
+                },
+                registersKeyboardShortcuts: lightbox == nil
             )
         case let .filter(id):
             if let tab = workspace.filter(id: id) {

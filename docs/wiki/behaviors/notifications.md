@@ -1,7 +1,7 @@
 ---
 title: Notifications
 type: behavior
-updated: 2026-11-20
+updated: 2026-12-08
 sources:
   - docs/adr/0002-overall-design.md
   - core/Sources/BlueskyCore/XRPC/NotificationsService.swift
@@ -11,6 +11,7 @@ sources:
   - apps/macos/NotificationSettings.swift
   - apps/macos/Views/SettingsView.swift
   - apps/macos/Views/MainWindowView.swift
+  - apps/macos/Views/NotificationsView.swift
   - apps/windows/App/ViewModels/NotificationsViewModel.cs
   - apps/windows/App/MainWindow.xaml.cs
   - apps/ipados/Views/NotificationsListView.swift
@@ -33,6 +34,12 @@ features:
     ios: none
     android: planned
     note: "macOS and Windows expose a 通知 settings section to choose the poll interval (15/30/60/300s) and toggle the unread badge, persisted under the same keys (Windows in AppSettings, applied live to the notifications timer and tab badge); iPadOS has no such settings UI yet ([[windows]], [[ipados]])."
+  - name: Keyboard navigation (j/k)
+    macos: full
+    windows: none
+    ios: none
+    android: planned
+    note: "bug: https://github.com/asonas/YoruMimizuku/issues/41 (Windows). iPadOS: `NotificationsListView.swift` handles no keys yet; a feature not built, like its other keyboard gaps ([[ipados]])."
 ---
 
 # Notifications
@@ -87,6 +94,11 @@ window's detail pane when the target-post snippet is clicked (`docs/adr/0026-mac
 reposts and any other subject-backed notification group. `DetailPaneModel` (and `WorkspaceModel`, for iPadOS) has a
 URI-based `openConversation(anchorID:title:handle:subtitle:)` entry point for this
 case because notification groups carry a subject URI and snippet, not a full
-`PostDisplay`. Notifications without a `subjectURI`, such as follows, remain
-non-opening (plan `2026-06-08-macos-compose-notification-followups` (git history),
+`PostDisplay`. Notifications without a `subjectURI`, such as follows, open nothing on click (plan `2026-06-08-macos-compose-notification-followups` (git history),
 `WorkspaceModel.swift`, `apps/macos/Views/NotificationsView.swift`).
+
+## Keyboard navigation (macOS)
+
+j and k move a focus through the notifications tab, as they do in a feed ([[timeline-streaming]]). The focused row takes the selection fill in place of the unread tint and scrolls into view. Each move shows the row's target in the detail pane: the liked or reposted post, or the first follower's profile for a follow. Reply, mention and quote rows leave the detail pane as it is. The shortcuts are off while the image lightbox is open. Clicking a target-post snippet also moves the focus to its row (`apps/macos/Views/NotificationsView.swift`).
+
+A like row's icon is `heart-filled` in the like color, matching a liked post in the feed ([[design-system]]).
