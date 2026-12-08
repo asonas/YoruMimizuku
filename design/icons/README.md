@@ -39,8 +39,9 @@ the revision here and in `tools/icons/lint.py`.
 - **Metadata.** Each `<name>.json` has `$schema`, `contributors`, `tags`,
   `categories` (from Lucide's `icon.schema.json` list, or `$extends:<icon>`)
   and `use-cases`.
-- **States.** There are no filled variants: a liked or reposted post shows the
-  same outline in its reaction color.
+- **States.** A reposted post shows the same outline in its reaction color. A
+  liked post shows `heart-filled`, Lucide's heart with its outline filled, in
+  the like color (since 2026-12-08, at the user's request).
 - **Checking.** `mise run icons:lint` checks what can be checked mechanically:
   root attributes, elements and attributes, the safe zone for simple shapes,
   names and metadata.

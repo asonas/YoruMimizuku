@@ -31,7 +31,9 @@ reason, drawn to Lucide's conventions (<https://lucide.dev/contribute/icons/>).
 - **Set.** The icons cover every symbol the app used, including those of the
   Lenses prototype (branch `design-prototype-icons`, which is absorbed here and
   not merged on its own). Filled symbols map to the outline icon; liked and
-  reposted are shown by color. The Windows window controls are left for the
+  reposted are shown by color. (2026-12-08: a liked post now shows
+  `heart-filled`, the heart with its outline filled, at the user's request;
+  the lint allows `fill="currentColor"` on a `path` for it.) The Windows window controls are left for the
   Windows work.
 - **Checking.** `mise run icons:lint` (`tools/icons/lint.py`) checks the root
   attributes and their order, the allowed elements and attributes (plus `ry`

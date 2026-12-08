@@ -305,7 +305,7 @@ struct TimelineRowView: View, @MainActor Equatable {
             .popover(isPresented: $showRepostOptions, arrowEdge: .bottom) { repostOptions }
 
             Button { onSelect(); onLike() } label: {
-                reaction(.heart, count: post.likeCount, color: post.isLiked ? theme.like : nil)
+                reaction(post.isLiked ? .heartFilled : .heart, count: post.likeCount, color: post.isLiked ? theme.like : nil)
             }
             .help(post.isLiked ? "いいねを取り消す" : "いいね")
             .accessibilityLabel(spoken(post.isLiked ? "いいね済み" : "いいね", post.likeCount))

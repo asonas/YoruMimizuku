@@ -307,7 +307,7 @@ struct ConversationView: View {
             .accessibilityLabel("\(post.isReposted ? "リポスト済み" : "リポスト") \(post.repostCount)件")
             .disabled(!isThreadLoaded)
             Button { Task { await model.toggleLike(post) } } label: {
-                stat(.heart, post.likeCount, color: post.isLiked ? theme.like : nil)
+                stat(post.isLiked ? .heartFilled : .heart, post.likeCount, color: post.isLiked ? theme.like : nil)
             }
             .help(post.isLiked ? "いいねを取り消す" : "いいね")
             .accessibilityLabel("\(post.isLiked ? "いいね済み" : "いいね") \(post.likeCount)件")

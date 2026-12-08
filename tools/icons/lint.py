@@ -4,7 +4,7 @@ attributes, coordinates inside the 1px safe zone, kebab-case names, and a
 metadata file with the required keys and categories from Lucide's
 icon.schema.json. Two things Lucide's own icons use beyond the written
 conventions are allowed: `ry` on <rect> (image) and fill="currentColor" on a
-dot <circle> (palette).
+dot <circle> (palette). Our own heart-filled also fills its <path>.
 
 Usage: python3 tools/icons/lint.py [design/icons]
 """
@@ -25,8 +25,8 @@ ALLOWED = {
     "rect": {"x", "y", "width", "height", "rx", "ry"},
 }
 # Allowed only on these elements and only with this value: Lucide's palette
-# fills its dots.
-FIXED = {"circle": {"fill": "currentColor"}}
+# fills its dots, and heart-filled fills its outline.
+FIXED = {"circle": {"fill": "currentColor"}, "path": {"fill": "currentColor"}}
 CATEGORIES = {
     "accessibility", "account", "ai", "animals", "arrows", "buildings", "charts", "communication",
     "connectivity", "cursors", "design", "development", "devices", "education", "emoji", "files",

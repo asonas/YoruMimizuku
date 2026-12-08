@@ -28,6 +28,7 @@ enum AppIcon: String, CaseIterable, Sendable {
     case eyeOff = "eye-off"
     case globe = "globe"
     case heart = "heart"
+    case heartFilled = "heart-filled"
     case hourglass = "hourglass"
     case image = "image"
     case imagePlus = "image-plus"

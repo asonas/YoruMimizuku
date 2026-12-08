@@ -9,6 +9,18 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-08 ingest (filled heart for liked posts)
+
+- sources: design/icons/heart-filled.svg, tools/icons/lint.py, apps/macos/Views/AppIcon.swift, apps/macos/Views/TimelineRowView.swift, apps/macos/Views/ConversationView.swift, apps/macos/Views/PostRowView.swift, docs/adr/0025-macos-svg-icons.md
+- updated: [[design-system]]
+- note: at the user's request a liked post shows a filled heart (`heart-filled`, Lucide's heart with its outline filled) in the like color on macOS, in the timeline row, the conversation pane and PostRowView. Reposts keep the colored outline. The icon lint now allows `fill="currentColor"` on a path.
+
+## 2026-12-08 ingest (macOS drops repeated timeline names)
+
+- sources: apps/macos/Views/FeedView.swift, apps/macos/Views/NotificationsView.swift, apps/macos/Views/MainWindowView.swift, apps/macos/Views/AuthorView.swift
+- updated: [[app-shell]], [[macos]]
+- note: at the user's request the macOS window names a timeline once in the sidebar and once in the toolbar title. The timeline column's name header is gone (a header row stays only for a pinned feed's ⓘ and a search's フィルターとして保存), and the toolbar drops the `@handle` subtitle the sidebar's foot already shows. Windows timelines never had a name header.
+
 ## 2026-12-08 ingest (labeled media in quote cards and notification thumbnails)
 
 - sources: core/Sources/BlueskyCore/Models/Timeline.swift, core/Sources/YoruMimizukuKit/PostDisplay.swift, core/Sources/YoruMimizukuKit/NotificationGroup.swift, apps/macos/Views/QuoteCardView.swift, apps/ipados/Views/QuoteCardView.swift, apps/windows/Core/PostDisplay.cs, apps/windows/Core/NotificationSubjects.cs, apps/windows/App/Views/FeedView.xaml.cs

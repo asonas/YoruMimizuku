@@ -583,7 +583,7 @@ struct PostRowView: View, @MainActor Equatable {
                 onSelect()
                 onLike()
             } label: {
-                actionLabel("\(post.likeCount)", icon: .heart,
+                actionLabel("\(post.likeCount)", icon: post.isLiked ? .heartFilled : .heart,
                             active: post.isLiked, activeColor: theme.like,
                             accessibilityDescription: "いいね \(post.likeCount)件")
             }
@@ -641,7 +641,7 @@ struct PostRowView: View, @MainActor Equatable {
                         accessibilityDescription: "返信 \(post.replyCount)件")
             actionLabel("\(post.repostCount)", icon: .`repeat`, active: post.isReposted, activeColor: theme.repost,
                         accessibilityDescription: "リポスト \(post.repostCount)件")
-            actionLabel("\(post.likeCount)", icon: .heart, active: post.isLiked, activeColor: theme.like,
+            actionLabel("\(post.likeCount)", icon: post.isLiked ? .heartFilled : .heart, active: post.isLiked, activeColor: theme.like,
                         accessibilityDescription: "いいね \(post.likeCount)件")
         }
         .font(.app(.caption))
