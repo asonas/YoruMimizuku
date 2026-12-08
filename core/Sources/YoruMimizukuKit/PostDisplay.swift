@@ -188,6 +188,16 @@ public struct PostDisplay: Identifiable, Equatable, Sendable {
         return candidates.filter { $0.isWebLink && seen.insert($0.absoluteString).inserted }
     }
 
+    /// The body as the copy-text action puts it on the pasteboard. Posting clients
+    /// often shorten a link's visible text (`example.com/film/ng-inte...`), so each
+    /// link span is replaced by its full URL; mentions and tags stay as shown.
+    public var copyableBody: String {
+        bodySegments.map { segment in
+            if segment.kind == .link, let url = segment.url { return url.absoluteString }
+            return segment.text
+        }.joined()
+    }
+
     /// At most this many links open at once, so a post stuffed with links cannot
     /// flood the browser.
     public static let linkOpenLimit = 5

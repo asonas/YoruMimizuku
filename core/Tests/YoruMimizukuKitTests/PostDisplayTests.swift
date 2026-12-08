@@ -98,6 +98,33 @@ final class PostDisplayTests: XCTestCase {
         XCTAssertEqual(linkRuns.first?.link, url)
     }
 
+    func test_copyableBody_restoresShortenedLinksToTheirFullURL() {
+        let segments = [
+            RichTextSegment(id: 0, kind: .text, text: "watch ", url: nil),
+            RichTextSegment(id: 1, kind: .link, text: "example.com/film/ng-inte...",
+                            url: URL(string: "https://example.com/film/ng-interview?ref=bsky")),
+            RichTextSegment(id: 2, kind: .text, text: " with ", url: nil),
+            RichTextSegment(id: 3, kind: .mention, text: "@bob", url: URL(string: "https://bsky.app/profile/did:plc:bob")),
+            RichTextSegment(id: 4, kind: .text, text: " ", url: nil),
+            RichTextSegment(id: 5, kind: .tag, text: "#film", url: URL(string: "https://bsky.app/hashtag/film")),
+        ]
+        let post = PostDisplay(
+            id: "p", authorDisplayName: "a", authorHandle: "a",
+            body: "watch example.com/film/ng-inte... with @bob #film", bodySegments: segments, createdAt: Date()
+        )
+
+        XCTAssertEqual(post.copyableBody, "watch https://example.com/film/ng-interview?ref=bsky with @bob #film")
+    }
+
+    func test_copyableBody_isTheBodyWhenItHasNoLinks() {
+        let post = PostDisplay(
+            id: "p", authorDisplayName: "a", authorHandle: "a",
+            body: "改行も\nそのまま", createdAt: Date()
+        )
+
+        XCTAssertEqual(post.copyableBody, "改行も\nそのまま")
+    }
+
     func test_firstLinkURL_returnsFirstLinkSegmentURL() {
         let segments = [
             RichTextSegment(id: 0, kind: .text, text: "see ", url: nil),

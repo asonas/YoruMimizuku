@@ -295,6 +295,7 @@ struct FeedView: View {
                     },
                     onQuoteTap: { onOpenQuote($0) },
                     onCopyLink: { copyPermalink(post) },
+                    onCopyBody: { copyBody(post) },
                     onMute: { onMute(post) },
                     onDelete: { pendingDelete = post }
                 )
@@ -466,6 +467,13 @@ struct FeedView: View {
         toastCenter.show("リンクをコピーしました")
     }
 
+    private func copyBody(_ post: PostDisplay) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(post.copyableBody, forType: .string)
+        toastCenter.show("本文をコピーしました")
+    }
+
     private func actions(for post: PostDisplay) -> PostActions {
         PostActions(
             isLiked: post.viewerLikeURI != nil,
@@ -474,11 +482,13 @@ struct FeedView: View {
             authorHandle: post.authorHandle,
             listMembership: listMembership,
             isOwn: isOwnPost(post),
+            hasBody: !post.body.isEmpty,
             reply: { onReply(post) },
             repost: { repostOrConfirmUndo(post) },
             quote: { onQuote(post) },
             like: { Task { await model.toggleLike(post) } },
             copyLink: { copyPermalink(post) },
+            copyBody: { copyBody(post) },
             mute: { onMute(post) },
             openRecord: {
                 focusedPostID = post.id

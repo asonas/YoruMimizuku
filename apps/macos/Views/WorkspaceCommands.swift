@@ -48,6 +48,8 @@ struct WorkspaceCommands: Commands {
                 Button("引用して投稿（⇧R）") { post?.quote() }
                 Button(post?.isLiked == true ? "いいねを取り消す（F）" : "いいね（F）") { post?.like() }
                 Divider()
+                Button("本文をコピー") { post?.copyBody() }
+                    .disabled(post?.hasBody != true)
                 Button("リンクをコピー") { post?.copyLink() }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
                 Button("レコードを表示") { post?.openRecord() }
@@ -74,11 +76,13 @@ struct PostActions {
     /// For the "リストに追加" submenu; nil where lists are unavailable.
     let listMembership: ListMembershipContext?
     let isOwn: Bool
+    let hasBody: Bool
     let reply: @MainActor () -> Void
     let repost: @MainActor () -> Void
     let quote: @MainActor () -> Void
     let like: @MainActor () -> Void
     let copyLink: @MainActor () -> Void
+    let copyBody: @MainActor () -> Void
     let mute: @MainActor () -> Void
     let openRecord: @MainActor () -> Void
     let openInBrowser: @MainActor () -> Void

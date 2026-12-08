@@ -201,6 +201,7 @@ struct ConversationView: View {
         .padding(.horizontal, 24)
         .padding(.top, 18)
         .padding(.bottom, 14)
+        .contextMenu { copyMenu(post) }
     }
 
     private func contentWarning(_ warning: MediaWarning) -> some View {
@@ -431,6 +432,7 @@ struct ConversationView: View {
         .buttonStyle(.plain)
         .help(help)
         .rowHoverHighlight()
+        .contextMenu { copyMenu(post) }
     }
 
     // MARK: - Shared parts
@@ -455,12 +457,27 @@ struct ConversationView: View {
         }
     }
 
+    @ViewBuilder
+    private func copyMenu(_ post: PostDisplay) -> some View {
+        if !post.body.isEmpty {
+            Button("本文をコピー") { copyBody(post) }
+        }
+        Button("リンクをコピー") { copyPermalink(post) }
+    }
+
     private func copyPermalink(_ post: PostDisplay) {
         guard let url = PostPermalink.url(for: post) else { return }
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(url.absoluteString, forType: .string)
         toastCenter.show("リンクをコピーしました")
+    }
+
+    private func copyBody(_ post: PostDisplay) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(post.copyableBody, forType: .string)
+        toastCenter.show("本文をコピーしました")
     }
 
     private func stateMessage<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

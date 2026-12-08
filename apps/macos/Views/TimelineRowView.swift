@@ -23,6 +23,7 @@ struct TimelineRowView: View, @MainActor Equatable {
     var onAvatarTap: () -> Void = {}
     var onQuoteTap: (QuotedPost) -> Void = { _ in }
     var onCopyLink: () -> Void = {}
+    var onCopyBody: () -> Void = {}
     var onMute: () -> Void = {}
     var onDelete: () -> Void = {}
 
@@ -362,6 +363,9 @@ struct TimelineRowView: View, @MainActor Equatable {
         Button("引用して投稿") { onSelect(); onQuote() }
         Button(post.isLiked ? "いいねを取り消す" : "いいね") { onSelect(); onLike() }
         Divider()
+        if !post.body.isEmpty {
+            Button("本文をコピー") { onSelect(); onCopyBody() }
+        }
         Button("リンクをコピー") { onSelect(); onCopyLink() }
         Button("ブラウザで開く") {
             onSelect()
