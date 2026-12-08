@@ -17,6 +17,7 @@ struct TimelineListView: View {
     var onQuote: (PostDisplay) -> Void
     var onCopyPermalink: (PostDisplay) -> Void
     var onOpenPermalink: (PostDisplay) -> Void
+    var onOpenQuote: (QuotedPost) -> Void
 
     @State private var focusedPostID: String?
     @State private var contentWidth: CGFloat = 0
@@ -97,6 +98,7 @@ struct TimelineListView: View {
                         onQuote: onQuote,
                         onToggleLike: { post in Task { await model.toggleLike(post) } },
                         onToggleRepost: { post in Task { await model.toggleRepost(post) } },
+                        onQuoteTap: onOpenQuote,
                         onReplyMarkerTap: onOpenThread,
                         onCopyPermalink: onCopyPermalink,
                         onOpenPermalink: onOpenPermalink,

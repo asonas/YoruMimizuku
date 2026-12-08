@@ -13,6 +13,7 @@ struct ConversationView: View {
     var onQuote: (PostDisplay) -> Void
     var onCopyPermalink: (PostDisplay) -> Void
     var onOpenPermalink: (PostDisplay) -> Void
+    var onOpenQuote: (QuotedPost) -> Void
 
     var body: some View {
         Group {
@@ -40,6 +41,7 @@ struct ConversationView: View {
                                     onQuote: onQuote,
                                     onToggleLike: nil,
                                     onToggleRepost: nil,
+                                    onQuoteTap: onOpenQuote,
                                     onCopyPermalink: onCopyPermalink,
                                     onOpenPermalink: onOpenPermalink
                                 )
@@ -58,6 +60,7 @@ struct ConversationView: View {
                         onQuote: onQuote,
                         onToggleLike: { post in Task { await model.toggleLike(post) } },
                         onToggleRepost: { post in Task { await model.toggleRepost(post) } },
+                        onQuoteTap: onOpenQuote,
                         onCopyPermalink: onCopyPermalink,
                         onOpenPermalink: onOpenPermalink
                     )
@@ -73,7 +76,8 @@ struct ConversationView: View {
                                     onReply: onReply,
                                     onQuote: onQuote,
                                     onCopyPermalink: onCopyPermalink,
-                                    onOpenPermalink: onOpenPermalink
+                                    onOpenPermalink: onOpenPermalink,
+                                    onOpenQuote: onOpenQuote
                                 )
                             }
                         }
@@ -129,6 +133,7 @@ private struct ThreadNodeView: View {
     var onQuote: (PostDisplay) -> Void
     var onCopyPermalink: (PostDisplay) -> Void
     var onOpenPermalink: (PostDisplay) -> Void
+    var onOpenQuote: (QuotedPost) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -144,6 +149,7 @@ private struct ThreadNodeView: View {
                 onQuote: onQuote,
                 onToggleLike: nil,
                 onToggleRepost: nil,
+                onQuoteTap: onOpenQuote,
                 onCopyPermalink: onCopyPermalink,
                 onOpenPermalink: onOpenPermalink
             )
@@ -158,7 +164,8 @@ private struct ThreadNodeView: View {
                     onReply: onReply,
                     onQuote: onQuote,
                     onCopyPermalink: onCopyPermalink,
-                    onOpenPermalink: onOpenPermalink
+                    onOpenPermalink: onOpenPermalink,
+                    onOpenQuote: onOpenQuote
                 )
             }
             if node.replies.isEmpty, node.post.replyCount > 0 {

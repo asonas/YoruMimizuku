@@ -552,7 +552,8 @@ private struct MainShellView: View {
                 onReply: { post in composer = makeComposer(post.id, nil) },
                 onQuote: { post in composer = makeComposer(nil, post) },
                 onCopyPermalink: copyPermalink,
-                onOpenPermalink: openPermalink
+                onOpenPermalink: openPermalink,
+                onOpenQuote: openQuote
             )
         case .notifications:
             NotificationsListView(
@@ -580,7 +581,8 @@ private struct MainShellView: View {
                     onReply: { post in composer = makeComposer(post.id, nil) },
                     onQuote: { post in composer = makeComposer(nil, post) },
                     onCopyPermalink: copyPermalink,
-                    onOpenPermalink: openPermalink
+                    onOpenPermalink: openPermalink,
+                    onOpenQuote: openQuote
                 )
             } else {
                 ContentUnavailableView("フィルターが見つかりません", systemImage: "magnifyingglass")
@@ -596,7 +598,8 @@ private struct MainShellView: View {
                     onReply: { post in composer = makeComposer(post.id, nil) },
                     onQuote: { post in composer = makeComposer(nil, post) },
                     onCopyPermalink: copyPermalink,
-                    onOpenPermalink: openPermalink
+                    onOpenPermalink: openPermalink,
+                    onOpenQuote: openQuote
                 )
             } else {
                 ContentUnavailableView("会話が見つかりません", systemImage: "bubble.left.and.bubble.right")
@@ -615,7 +618,8 @@ private struct MainShellView: View {
                         onReply: { post in composer = makeComposer(post.id, nil) },
                         onQuote: { post in composer = makeComposer(nil, post) },
                         onCopyPermalink: copyPermalink,
-                        onOpenPermalink: openPermalink
+                        onOpenPermalink: openPermalink,
+                        onOpenQuote: openQuote
                     )
                 }
             } else {
@@ -723,6 +727,11 @@ private struct MainShellView: View {
 
     private func openAuthor(did: String, handle: String, displayName: String?, avatarURL: URL?) {
         workspace.openAuthor(did: did, handle: handle, displayName: displayName ?? "", avatarURL: avatarURL)
+    }
+
+    /// Open a quoted post as a conversation tab, as tapping a quote card does.
+    private func openQuote(_ quote: QuotedPost) {
+        workspace.openConversation(anchorID: quote.id, title: quote.authorDisplayName, handle: "@\(quote.authorHandle)", subtitle: quote.body)
     }
 
     /// Open the post a like/repost notification is about as a conversation tab.
