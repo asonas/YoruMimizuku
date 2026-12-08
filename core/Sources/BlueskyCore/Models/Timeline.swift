@@ -209,12 +209,16 @@ public struct PostEmbed: Decodable, Equatable, Sendable {
 
 /// One entry of a gallery's `items` union. An entry that is not an image (a
 /// kind added to the union later) decodes to `nil` and is dropped, so the
-/// images around it still show.
+/// images around it still show. The `$type` decides, since a future kind may
+/// carry the same fields as an image.
 private struct GalleryItem: Decodable {
     let image: EmbedImage?
 
+    private enum CodingKeys: String, CodingKey { case type = "$type" }
+
     init(from decoder: Decoder) throws {
-        image = try? EmbedImage(from: decoder)
+        let type = try? decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .type)
+        image = type == "app.bsky.embed.gallery#viewImage" ? try? EmbedImage(from: decoder) : nil
     }
 }
 

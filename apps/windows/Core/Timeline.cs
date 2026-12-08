@@ -116,9 +116,13 @@ public sealed record PostEmbed(
     {
         var media = json.Optional("media") is { } mediaJson ? Tolerant(() => FromJson(mediaJson)) : null;
         // A gallery (the official app's shape for five or more images) lists them
-        // under `items`; an entry that is not an image is dropped on its own.
+        // under `items`; an entry that is not an image is dropped on its own. The
+        // `$type` decides, since a future kind may carry the same fields as an image.
         var galleryImages = json.Optional("items") is { ValueKind: JsonValueKind.Array }
-            ? json.ArrayDroppingInvalid("items", EmbedImage.FromJson)
+            ? json.ArrayDroppingInvalid("items", item =>
+                item.OptionalString("$type") == "app.bsky.embed.gallery#viewImage"
+                    ? EmbedImage.FromJson(item)
+                    : throw new JsonException("Not a gallery image."))
             : null;
         var images = Tolerant(() => json.OptionalArray("images", EmbedImage.FromJson)) ?? galleryImages ?? media?.Images ?? [];
         var external = Tolerant(() => json.Optional("external") is { } e ? EmbedExternal.FromJson(e) : null)

@@ -649,6 +649,32 @@ final class TimelineResponseTests: XCTestCase {
         XCTAssertEqual(embed.images.map(\.thumb), ["https://cdn.example/thumb1.jpg", "https://cdn.example/thumb3.jpg"])
     }
 
+    func testGalleryDropsUnknownItemsShapedLikeImages() throws {
+        let json = Data(##"""
+        {
+          "$type": "app.bsky.embed.gallery#view",
+          "items": [
+            {
+              "$type": "app.bsky.embed.gallery#viewImage",
+              "thumbnail": "https://cdn.example/thumb1.jpg",
+              "fullsize": "https://cdn.example/full1.jpg",
+              "alt": "",
+              "aspectRatio": { "width": 1, "height": 1 }
+            },
+            {
+              "$type": "app.bsky.embed.gallery#viewFutureKind",
+              "thumbnail": "https://cdn.example/future-thumb.jpg",
+              "fullsize": "https://cdn.example/future-full.jpg",
+              "alt": ""
+            }
+          ]
+        }
+        """##.utf8)
+        let embed = try JSONDecoder().decode(PostEmbed.self, from: json)
+
+        XCTAssertEqual(embed.images.map(\.thumb), ["https://cdn.example/thumb1.jpg"])
+    }
+
     func testDecodesRecordWithMediaVideo() throws {
         let json = Data(##"""
         {

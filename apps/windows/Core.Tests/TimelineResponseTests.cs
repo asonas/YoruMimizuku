@@ -718,6 +718,35 @@ public class TimelineResponseTests
     }
 
     [Fact]
+    public void GalleryDropsUnknownItemsShapedLikeImages()
+    {
+        var json = """
+        {
+          "$type": "app.bsky.embed.gallery#view",
+          "items": [
+            {
+              "$type": "app.bsky.embed.gallery#viewImage",
+              "thumbnail": "https://cdn.example/thumb1.jpg",
+              "fullsize": "https://cdn.example/full1.jpg",
+              "alt": "",
+              "aspectRatio": { "width": 1, "height": 1 }
+            },
+            {
+              "$type": "app.bsky.embed.gallery#viewFutureKind",
+              "thumbnail": "https://cdn.example/future-thumb.jpg",
+              "fullsize": "https://cdn.example/future-full.jpg",
+              "alt": ""
+            }
+          ]
+        }
+        """;
+
+        var embed = PostEmbed.FromJson(JsonElement.Parse(json));
+
+        Assert.Equal("https://cdn.example/thumb1.jpg", Assert.Single(embed.Images).Thumb);
+    }
+
+    [Fact]
     public void DecodesRecordWithMediaVideo()
     {
         var json = """
