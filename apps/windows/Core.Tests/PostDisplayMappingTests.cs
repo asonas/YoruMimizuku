@@ -387,6 +387,26 @@ public class PostDisplayMappingTests
     }
 
     [Fact]
+    public void QuotedPostCarriesTheQuotedPostsMediaWarning()
+    {
+        EmbedRecord Quoted(IReadOnlyList<Label> labels) => new(
+            "at://did:plc:quoted/app.bsky.feed.post/qqq",
+            "bafyquoted",
+            new ProfileViewBasic("did:plc:quoted", "quoted.bsky.social", null, null, false),
+            new PostRecord("", "2026-06-10T08:00:00.000Z", []),
+            [Embed(images: [new EmbedImage("https://cdn.example/t.jpg", "https://cdn.example/f.jpg", "", null)])],
+            labels);
+
+        var labeled = QuotedPost.From(Quoted([new Label("porn", null, null)]));
+        Assert.Equal(MediaWarning.Adult, labeled.MediaWarning);
+        Assert.Equal("閲覧注意（センシティブ）・画像 1 枚", labeled.HeldBackMediaSummary);
+
+        var unlabeled = QuotedPost.From(Quoted([]));
+        Assert.Null(unlabeled.MediaWarning);
+        Assert.Null(unlabeled.HeldBackMediaSummary);
+    }
+
+    [Fact]
     public void QuoteAndVideoAreAbsentWithoutMatchingEmbeds()
     {
         var display = Feed(Post());

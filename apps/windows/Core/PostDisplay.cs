@@ -48,7 +48,8 @@ public sealed record QuotedPost(
     string Body,
     DateTimeOffset CreatedAt,
     IReadOnlyList<PostImage> Images,
-    PostVideo? Video)
+    PostVideo? Video,
+    MediaWarning? MediaWarning = null)
 {
     /// <summary>A recordWithMedia quote reports its media as a separate embed, so media is gathered across all of them.</summary>
     public static QuotedPost From(EmbedRecord record) =>
@@ -61,7 +62,19 @@ public sealed record QuotedPost(
             record.Value.Text,
             Timestamp.Parse(record.Value.CreatedAt),
             record.Embeds.SelectMany(e => e.Images).Select(PostDisplay.ToImage).ToList(),
-            record.Embeds.Select(e => e.Video).OfType<EmbedVideo>().Select(PostDisplay.ToVideo).FirstOrDefault());
+            record.Embeds.Select(e => e.Video).OfType<EmbedVideo>().Select(PostDisplay.ToVideo).FirstOrDefault(),
+            PostDisplay.WarningFor(record.Labels ?? []));
+
+    /// <summary>
+    /// What a quote card shows in place of labeled media, such as
+    /// 「閲覧注意（センシティブ）・画像 3 枚」; null when the media may be shown or there
+    /// is none. The quoted post, once opened, puts the media behind its curtain.
+    /// </summary>
+    public string? HeldBackMediaSummary =>
+        MediaWarning is { } warning && (Video is not null || Images.Count > 0)
+            ? (warning == Core.MediaWarning.Graphic ? "閲覧注意（過激なメディア）" : "閲覧注意（センシティブ）")
+                + "・" + (Video is not null ? "動画" : $"画像 {Images.Count} 枚")
+            : null;
 }
 
 /// <summary>
@@ -163,7 +176,7 @@ public sealed record PostDisplay(
     private static readonly HashSet<string> GraphicLabels = ["graphic-media", "gore"];
 
     /// <summary>A label with <c>neg</c> set retracts its value. Adult wins when both apply.</summary>
-    private static MediaWarning? WarningFor(IReadOnlyList<Label> labels)
+    internal static MediaWarning? WarningFor(IReadOnlyList<Label> labels)
     {
         var active = labels.Where(l => l.Neg != true).Select(l => l.Val).ToHashSet();
         if (active.Overlaps(AdultLabels)) return Core.MediaWarning.Adult;

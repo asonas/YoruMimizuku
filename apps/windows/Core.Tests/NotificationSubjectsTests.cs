@@ -17,6 +17,9 @@ public class NotificationSubjectsTests
     }
 
     private static PostView Subject(string uri, string text, params string[] thumbs) =>
+        LabeledSubject(uri, text, [], thumbs);
+
+    private static PostView LabeledSubject(string uri, string text, IReadOnlyList<Label> labels, params string[] thumbs) =>
         new(
             uri,
             "cid",
@@ -30,7 +33,7 @@ public class NotificationSubjectsTests
                 ? null
                 : new PostEmbed(thumbs.Select(t => new EmbedImage(t, t + "-full", "", null)).ToList(), null, null, null),
             null,
-            []);
+            labels);
 
     private static BskyNotification Notification(string id, NotificationReason reason, string? subjectUri) =>
         new(
@@ -74,6 +77,24 @@ public class NotificationSubjectsTests
             ],
             hydrated.Select(g => (g.SubjectText, g.SubjectImageUrl)));
         Assert.Equal(groups.Select(g => g.Id), hydrated.Select(g => g.Id));
+    }
+
+    [Fact]
+    public async Task HidesTheThumbnailOfALabeledPost()
+    {
+        var groups = NotificationGroup.Group([
+            Notification("1", new NotificationReason.Like(), "at://s/1"),
+            Notification("2", new NotificationReason.Like(), "at://s/2"),
+        ]);
+        var posts = new FakePosts(
+            LabeledSubject("at://s/1", "hello", [new Label("graphic-media", null, null)], "https://cdn.example/a.jpg"),
+            LabeledSubject("at://s/2", "", [new Label("sexual", null, null)], "https://cdn.example/b.jpg"));
+
+        var hydrated = await NotificationSubjects.HydrateAsync(groups, posts);
+
+        Assert.Equal(
+            [("hello", null), ("閲覧注意の画像", null)],
+            hydrated.Select(g => (g.SubjectText, g.SubjectImageUrl)));
     }
 
     [Fact]

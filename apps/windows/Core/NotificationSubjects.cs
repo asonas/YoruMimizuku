@@ -31,13 +31,23 @@ public static class NotificationSubjects
         }
 
         return groups
-            .Select(g => g.SubjectUri is { } uri && subjects.TryGetValue(uri, out var post)
-                ? g with
-                {
-                    SubjectText = post.Record.Text,
-                    SubjectImageUrl = DisplayUrl.Parse(post.Embed?.Images.FirstOrDefault()?.Thumb),
-                }
-                : g)
+            .Select(g => g.SubjectUri is { } uri && subjects.TryGetValue(uri, out var post) ? WithSubject(g, post) : g)
             .ToList();
+    }
+
+    /// <summary>
+    /// Attaches the post's text and first image thumbnail. A post labeled sensitive gets
+    /// no thumbnail; when it has no text either, the snippet says so in words so the
+    /// row still leads to it.
+    /// </summary>
+    private static NotificationGroup WithSubject(NotificationGroup group, PostView post)
+    {
+        var thumbnail = DisplayUrl.Parse(post.Embed?.Images.FirstOrDefault()?.Thumb);
+        if (PostDisplay.WarningFor(post.Labels) is null)
+        {
+            return group with { SubjectText = post.Record.Text, SubjectImageUrl = thumbnail };
+        }
+        var text = post.Record.Text.Length == 0 && post.Embed?.Images.Count > 0 ? "閲覧注意の画像" : post.Record.Text;
+        return group with { SubjectText = text, SubjectImageUrl = null };
     }
 }

@@ -431,7 +431,18 @@ public sealed partial class FeedView : UserControl
             });
         }
 
-        if (quote.Video?.ThumbUrl is { Length: > 0 } && TryUri(quote.Video.ThumbUrl, out var qVideoThumb))
+        if (quote.HeldBackMediaSummary is { } heldBack)
+        {
+            // Labeled media is named, not shown; the quoted post opens behind its curtain.
+            content.Children.Add(new TextBlock
+            {
+                Text = heldBack,
+                FontSize = 12,
+                Foreground = (Brush)Application.Current.Resources["AppTertiaryTextBrush"],
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+        else if (quote.Video?.ThumbUrl is { Length: > 0 } && TryUri(quote.Video.ThumbUrl, out var qVideoThumb))
         {
             content.Children.Add(QuoteThumb(qVideoThumb, withPlayBadge: true));
         }

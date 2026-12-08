@@ -86,7 +86,8 @@ internal static class CoreDtos
             q.Body,
             Time(q.CreatedAt),
             q.Images.Select(Image).ToList(),
-            q.Video is { } video ? Video(video) : null);
+            q.Video is { } video ? Video(video) : null,
+            q.HeldBackMediaSummary);
 
     private static RichSegmentDto Segment(RichTextSegment s) =>
         new(

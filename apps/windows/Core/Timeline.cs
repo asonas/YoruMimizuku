@@ -90,7 +90,7 @@ public sealed record PostView(
             json.RequiredString("indexedAt"),
             json.Optional("embed") is { } embed ? PostEmbed.FromJson(embed) : null,
             json.Optional("viewer") is { } viewer ? PostViewerState.FromJson(viewer) : null,
-            Tolerant(() => json.OptionalArray("labels", Label.FromJson)) ?? []);
+            json.ArrayDroppingInvalid("labels", Label.FromJson));
 }
 
 /// <summary>The AT-URIs of the viewer's own like and repost records, when set.</summary>
@@ -150,7 +150,8 @@ public sealed record EmbedRecord(
     string Cid,
     ProfileViewBasic Author,
     PostRecord Value,
-    IReadOnlyList<PostEmbed> Embeds)
+    IReadOnlyList<PostEmbed> Embeds,
+    IReadOnlyList<Label>? Labels = null)
 {
     public static EmbedRecord FromJson(JsonElement json) =>
         new(
@@ -158,7 +159,8 @@ public sealed record EmbedRecord(
             json.RequiredString("cid"),
             ProfileViewBasic.FromJson(json.Required("author")),
             PostRecord.FromJson(json.Required("value")),
-            Tolerant(() => json.OptionalArray("embeds", PostEmbed.FromJson)) ?? []);
+            Tolerant(() => json.OptionalArray("embeds", PostEmbed.FromJson)) ?? [],
+            json.ArrayDroppingInvalid("labels", Label.FromJson));
 }
 
 /// <summary>A video embed: the HLS playlist, plus the poster, alt text and aspect ratio.</summary>

@@ -35,7 +35,8 @@ public sealed record QuotedPostDto(
     string Body,
     string CreatedAt,
     List<PostImageDto> Images,
-    PostVideoDto? Video);
+    PostVideoDto? Video,
+    string? HeldBackMediaSummary = null);
 
 /// <summary>What feed arrange reads from one post: <paramref name="AuthorDid"/> is the repo of its AT-URI.</summary>
 public sealed record ArrangeItemDto(string Id, string AuthorDid, string CreatedAt, string? ReplyParentId);

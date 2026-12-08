@@ -210,6 +210,49 @@ public class TimelineResponseTests
     }
 
     [Fact]
+    public void PostLabelsDropOnlyTheLabelThatDoesNotDecode()
+    {
+        var json = """
+        {
+          "uri": "at://did:plc:alice/app.bsky.feed.post/lbl",
+          "cid": "cid",
+          "author": { "did": "did:plc:alice", "handle": "alice.bsky.social" },
+          "record": { "$type": "app.bsky.feed.post", "text": "nsfw", "createdAt": "2026-06-04T12:00:00Z" },
+          "indexedAt": "2026-06-04T12:00:01Z",
+          "labels": [ { "src": "did:plc:alice", "val": "porn" }, { "src": "did:plc:labeler" } ]
+        }
+        """;
+
+        var post = PostView.FromJson(JsonElement.Parse(json));
+
+        Assert.Equal([new Label("porn", "did:plc:alice", null)], post.Labels);
+    }
+
+    [Fact]
+    public void DecodesTheQuotedPostsLabels()
+    {
+        var json = """
+        {
+          "$type": "app.bsky.embed.record#view",
+          "record": {
+            "$type": "app.bsky.embed.record#viewRecord",
+            "uri": "at://did:plc:quoted/app.bsky.feed.post/qqq",
+            "cid": "bafyquoted",
+            "author": { "did": "did:plc:quoted", "handle": "quoted.bsky.social" },
+            "value": { "$type": "app.bsky.feed.post", "text": "", "createdAt": "2026-06-10T08:00:00.000Z" },
+            "labels": [ { "src": "did:plc:labeler", "val": "porn" }, { "src": "did:plc:labeler" } ],
+            "indexedAt": "2026-06-10T08:00:01.000Z"
+          }
+        }
+        """;
+
+        var record = PostEmbed.FromJson(JsonElement.Parse(json)).Record;
+
+        Assert.NotNull(record);
+        Assert.Equal([new Label("porn", "did:plc:labeler", null)], record.Labels);
+    }
+
+    [Fact]
     public void PostWithoutLabelsHasEmptyLabels()
     {
         Assert.Empty(DecodeFixture().Feed[0].Post.Labels);
