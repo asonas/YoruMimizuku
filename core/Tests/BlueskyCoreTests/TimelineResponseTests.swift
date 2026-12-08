@@ -448,6 +448,38 @@ final class TimelineResponseTests: XCTestCase {
         XCTAssertNil(embed.external)
     }
 
+    func testDecodesGalleryEmbedItemsAsImages() throws {
+        let json = Data(##"""
+        {
+          "$type": "app.bsky.embed.gallery#view",
+          "items": [
+            {
+              "$type": "app.bsky.embed.gallery#viewImage",
+              "thumbnail": "https://cdn.example/thumb1.jpg",
+              "fullsize": "https://cdn.example/full1.jpg",
+              "alt": "first",
+              "aspectRatio": { "width": 4, "height": 3 }
+            },
+            {
+              "$type": "app.bsky.embed.gallery#viewImage",
+              "thumbnail": "https://cdn.example/thumb2.jpg",
+              "fullsize": "https://cdn.example/full2.jpg",
+              "alt": "",
+              "aspectRatio": { "width": 1, "height": 1 }
+            }
+          ]
+        }
+        """##.utf8)
+        let embed = try JSONDecoder().decode(PostEmbed.self, from: json)
+
+        XCTAssertEqual(embed.images, [
+            EmbedImage(thumb: "https://cdn.example/thumb1.jpg", fullsize: "https://cdn.example/full1.jpg",
+                       alt: "first", aspectRatio: ImageAspectRatio(width: 4, height: 3)),
+            EmbedImage(thumb: "https://cdn.example/thumb2.jpg", fullsize: "https://cdn.example/full2.jpg",
+                       alt: "", aspectRatio: ImageAspectRatio(width: 1, height: 1)),
+        ])
+    }
+
     func testDecodesRecordEmbedAsQuotedPost() throws {
         let json = Data(##"""
         {
@@ -548,6 +580,73 @@ final class TimelineResponseTests: XCTestCase {
         XCTAssertEqual(embed.images[0].thumb, "https://cdn.example/m-thumb.jpg")
         XCTAssertEqual(embed.record?.uri, "at://did:plc:quoted/app.bsky.feed.post/qqq")
         XCTAssertEqual(embed.record?.value.text, "the quoted text")
+    }
+
+    func testDecodesRecordWithMediaGallery() throws {
+        let json = Data(##"""
+        {
+          "$type": "app.bsky.embed.recordWithMedia#view",
+          "record": {
+            "$type": "app.bsky.embed.record#view",
+            "record": {
+              "$type": "app.bsky.embed.record#viewRecord",
+              "uri": "at://did:plc:quoted/app.bsky.feed.post/qqq",
+              "cid": "bafyquoted",
+              "author": { "did": "did:plc:quoted", "handle": "quoted.bsky.social" },
+              "value": {
+                "$type": "app.bsky.feed.post",
+                "text": "the quoted text",
+                "createdAt": "2026-06-10T08:00:00.000Z"
+              },
+              "indexedAt": "2026-06-10T08:00:01.000Z"
+            }
+          },
+          "media": {
+            "$type": "app.bsky.embed.gallery#view",
+            "items": [
+              {
+                "$type": "app.bsky.embed.gallery#viewImage",
+                "thumbnail": "https://cdn.example/g-thumb.jpg",
+                "fullsize": "https://cdn.example/g-full.jpg",
+                "alt": "media",
+                "aspectRatio": { "width": 3, "height": 2 }
+              }
+            ]
+          }
+        }
+        """##.utf8)
+        let embed = try JSONDecoder().decode(PostEmbed.self, from: json)
+
+        XCTAssertEqual(embed.images.map(\.thumb), ["https://cdn.example/g-thumb.jpg"])
+        XCTAssertEqual(embed.record?.uri, "at://did:plc:quoted/app.bsky.feed.post/qqq")
+    }
+
+    func testGalleryDropsItemsThatAreNotImages() throws {
+        let json = Data(##"""
+        {
+          "$type": "app.bsky.embed.gallery#view",
+          "items": [
+            {
+              "$type": "app.bsky.embed.gallery#viewImage",
+              "thumbnail": "https://cdn.example/thumb1.jpg",
+              "fullsize": "https://cdn.example/full1.jpg",
+              "alt": "",
+              "aspectRatio": { "width": 1, "height": 1 }
+            },
+            { "$type": "app.bsky.embed.gallery#viewFutureKind", "playlist": "https://video.example/p.m3u8" },
+            {
+              "$type": "app.bsky.embed.gallery#viewImage",
+              "thumbnail": "https://cdn.example/thumb3.jpg",
+              "fullsize": "https://cdn.example/full3.jpg",
+              "alt": "",
+              "aspectRatio": { "width": 1, "height": 1 }
+            }
+          ]
+        }
+        """##.utf8)
+        let embed = try JSONDecoder().decode(PostEmbed.self, from: json)
+
+        XCTAssertEqual(embed.images.map(\.thumb), ["https://cdn.example/thumb1.jpg", "https://cdn.example/thumb3.jpg"])
     }
 
     func testDecodesRecordWithMediaVideo() throws {

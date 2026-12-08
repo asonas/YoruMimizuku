@@ -167,7 +167,9 @@ public struct PostViewerState: Decodable, Equatable, Sendable {
 
 /// The post's view embed, decoded by key shape rather than `$type` so one
 /// struct covers every kind we render: `app.bsky.embed.images#view` fills
-/// `images`, `app.bsky.embed.external#view` fills `external`, and
+/// `images`, as does `app.bsky.embed.gallery#view` (its `items`, the shape the
+/// official app writes for five or more images), `app.bsky.embed.external#view`
+/// fills `external`, and
 /// `app.bsky.embed.video#view` (recognized by its `playlist` key) fills
 /// `video`. Any embed kind we do not render decodes to an empty value so
 /// decoding never fails on unknown shapes.
@@ -184,7 +186,7 @@ public struct PostEmbed: Decodable, Equatable, Sendable {
         self.record = record
     }
 
-    enum CodingKeys: String, CodingKey { case images, external, playlist, record, media }
+    enum CodingKeys: String, CodingKey { case images, items, external, playlist, record, media }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -192,7 +194,9 @@ public struct PostEmbed: Decodable, Equatable, Sendable {
         // external / video view) under `media`; decoding it as a `PostEmbed` of
         // its own lets the merge below reuse every shape this struct handles.
         let media = try? container.decodeIfPresent(PostEmbed.self, forKey: .media)
-        self.images = (try? container.decode([EmbedImage].self, forKey: .images)) ?? media?.images ?? []
+        self.images = (try? container.decode([EmbedImage].self, forKey: .images))
+            ?? (try? container.decode([GalleryItem].self, forKey: .items))?.compactMap(\.image)
+            ?? media?.images ?? []
         self.external = (try? container.decodeIfPresent(EmbedExternal.self, forKey: .external)) ?? media?.external
         self.video = container.contains(.playlist) ? (try? EmbedVideo(from: decoder)) : media?.video
         // `record` is the quoted `viewRecord` directly in `record#view`, but in
@@ -200,6 +204,17 @@ public struct PostEmbed: Decodable, Equatable, Sendable {
         // `record` level down. Probe both shapes.
         self.record = (try? container.decodeIfPresent(EmbedRecord.self, forKey: .record))
             ?? (try? container.decodeIfPresent(RecordViewWrapper.self, forKey: .record))?.record
+    }
+}
+
+/// One entry of a gallery's `items` union. An entry that is not an image (a
+/// kind added to the union later) decodes to `nil` and is dropped, so the
+/// images around it still show.
+private struct GalleryItem: Decodable {
+    let image: EmbedImage?
+
+    init(from decoder: Decoder) throws {
+        image = try? EmbedImage(from: decoder)
     }
 }
 
@@ -297,8 +312,10 @@ public struct ImageAspectRatio: Codable, Equatable, Sendable {
     }
 }
 
-/// One image in an `app.bsky.embed.images#view`: a thumbnail and full-size URL
-/// plus its alt text and (optionally) its source aspect ratio.
+/// One image in an `app.bsky.embed.images#view` or `app.bsky.embed.gallery#view`:
+/// a thumbnail and full-size URL plus its alt text and (optionally) its source
+/// aspect ratio. The gallery names the thumbnail `thumbnail` where images say
+/// `thumb`.
 public struct EmbedImage: Decodable, Equatable, Sendable {
     public let thumb: String
     public let fullsize: String
@@ -310,6 +327,17 @@ public struct EmbedImage: Decodable, Equatable, Sendable {
         self.fullsize = fullsize
         self.alt = alt
         self.aspectRatio = aspectRatio
+    }
+
+    enum CodingKeys: String, CodingKey { case thumb, thumbnail, fullsize, alt, aspectRatio }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.thumb = try container.decodeIfPresent(String.self, forKey: .thumb)
+            ?? container.decode(String.self, forKey: .thumbnail)
+        self.fullsize = try container.decode(String.self, forKey: .fullsize)
+        self.alt = try container.decode(String.self, forKey: .alt)
+        self.aspectRatio = try container.decodeIfPresent(ImageAspectRatio.self, forKey: .aspectRatio)
     }
 }
 
