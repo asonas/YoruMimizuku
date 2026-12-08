@@ -115,7 +115,12 @@ public sealed record PostEmbed(
     public static PostEmbed FromJson(JsonElement json)
     {
         var media = json.Optional("media") is { } mediaJson ? Tolerant(() => FromJson(mediaJson)) : null;
-        var images = Tolerant(() => json.OptionalArray("images", EmbedImage.FromJson)) ?? media?.Images ?? [];
+        // A gallery (the official app's shape for five or more images) lists them
+        // under `items`; an entry that is not an image is dropped on its own.
+        var galleryImages = json.Optional("items") is { ValueKind: JsonValueKind.Array }
+            ? json.ArrayDroppingInvalid("items", EmbedImage.FromJson)
+            : null;
+        var images = Tolerant(() => json.OptionalArray("images", EmbedImage.FromJson)) ?? galleryImages ?? media?.Images ?? [];
         var external = Tolerant(() => json.Optional("external") is { } e ? EmbedExternal.FromJson(e) : null)
             ?? media?.External;
         var video = json.TryGetProperty("playlist", out _)
@@ -186,7 +191,8 @@ public sealed record EmbedImage(string Thumb, string Fullsize, string Alt, Image
 {
     public static EmbedImage FromJson(JsonElement json) =>
         new(
-            json.RequiredString("thumb"),
+            // A gallery item names the thumbnail `thumbnail` where images say `thumb`.
+            json.OptionalString("thumb") ?? json.RequiredString("thumbnail"),
             json.RequiredString("fullsize"),
             json.RequiredString("alt"),
             json.Optional("aspectRatio") is { } ratio ? ImageAspectRatio.FromJson(ratio) : null);

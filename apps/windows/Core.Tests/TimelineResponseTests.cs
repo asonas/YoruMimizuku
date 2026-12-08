@@ -610,6 +610,114 @@ public class TimelineResponseTests
     }
 
     [Fact]
+    public void DecodesGalleryEmbedItemsAsImages()
+    {
+        var json = """
+        {
+          "$type": "app.bsky.embed.gallery#view",
+          "items": [
+            {
+              "$type": "app.bsky.embed.gallery#viewImage",
+              "thumbnail": "https://cdn.example/thumb1.jpg",
+              "fullsize": "https://cdn.example/full1.jpg",
+              "alt": "first",
+              "aspectRatio": { "width": 4, "height": 3 }
+            },
+            {
+              "$type": "app.bsky.embed.gallery#viewImage",
+              "thumbnail": "https://cdn.example/thumb2.jpg",
+              "fullsize": "https://cdn.example/full2.jpg",
+              "alt": "",
+              "aspectRatio": { "width": 1, "height": 1 }
+            }
+          ]
+        }
+        """;
+
+        var embed = PostEmbed.FromJson(JsonElement.Parse(json));
+
+        Assert.Equal(
+            [
+                new EmbedImage("https://cdn.example/thumb1.jpg", "https://cdn.example/full1.jpg", "first", new ImageAspectRatio(4, 3)),
+                new EmbedImage("https://cdn.example/thumb2.jpg", "https://cdn.example/full2.jpg", "", new ImageAspectRatio(1, 1)),
+            ],
+            embed.Images);
+    }
+
+    [Fact]
+    public void DecodesRecordWithMediaGallery()
+    {
+        var json = """
+        {
+          "$type": "app.bsky.embed.recordWithMedia#view",
+          "record": {
+            "$type": "app.bsky.embed.record#view",
+            "record": {
+              "$type": "app.bsky.embed.record#viewRecord",
+              "uri": "at://did:plc:quoted/app.bsky.feed.post/qqq",
+              "cid": "bafyquoted",
+              "author": { "did": "did:plc:quoted", "handle": "quoted.bsky.social" },
+              "value": {
+                "$type": "app.bsky.feed.post",
+                "text": "the quoted text",
+                "createdAt": "2026-06-10T08:00:00.000Z"
+              },
+              "indexedAt": "2026-06-10T08:00:01.000Z"
+            }
+          },
+          "media": {
+            "$type": "app.bsky.embed.gallery#view",
+            "items": [
+              {
+                "$type": "app.bsky.embed.gallery#viewImage",
+                "thumbnail": "https://cdn.example/g-thumb.jpg",
+                "fullsize": "https://cdn.example/g-full.jpg",
+                "alt": "media",
+                "aspectRatio": { "width": 3, "height": 2 }
+              }
+            ]
+          }
+        }
+        """;
+
+        var embed = PostEmbed.FromJson(JsonElement.Parse(json));
+
+        Assert.Equal("https://cdn.example/g-thumb.jpg", Assert.Single(embed.Images).Thumb);
+        Assert.Equal("at://did:plc:quoted/app.bsky.feed.post/qqq", embed.Record?.Uri);
+    }
+
+    [Fact]
+    public void GalleryDropsItemsThatAreNotImages()
+    {
+        var json = """
+        {
+          "$type": "app.bsky.embed.gallery#view",
+          "items": [
+            {
+              "$type": "app.bsky.embed.gallery#viewImage",
+              "thumbnail": "https://cdn.example/thumb1.jpg",
+              "fullsize": "https://cdn.example/full1.jpg",
+              "alt": "",
+              "aspectRatio": { "width": 1, "height": 1 }
+            },
+            { "$type": "app.bsky.embed.gallery#viewFutureKind", "playlist": "https://video.example/p.m3u8" },
+            {
+              "$type": "app.bsky.embed.gallery#viewImage",
+              "thumbnail": "https://cdn.example/thumb3.jpg",
+              "fullsize": "https://cdn.example/full3.jpg",
+              "alt": "",
+              "aspectRatio": { "width": 1, "height": 1 }
+            }
+          ]
+        }
+        """;
+
+        var embed = PostEmbed.FromJson(JsonElement.Parse(json));
+
+        Assert.Equal(["https://cdn.example/thumb1.jpg", "https://cdn.example/thumb3.jpg"], embed.Images.Select(i => i.Thumb));
+    }
+
+    [Fact]
     public void DecodesRecordWithMediaVideo()
     {
         var json = """
