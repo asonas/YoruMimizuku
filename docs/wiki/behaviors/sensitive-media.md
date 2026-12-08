@@ -1,7 +1,7 @@
 ---
 title: Sensitive Media Blur
 type: behavior
-updated: 2026-11-21
+updated: 2026-12-08
 sources:
   - docs/adr/0002-overall-design.md
   - docs/adr/0012-ipados-parity.md
@@ -12,6 +12,12 @@ sources:
   - apps/ipados/Views/PostRowView.swift
   - apps/windows/App/Views/FeedView.xaml.cs
   - apps/windows/App/Views/ConversationView.xaml.cs
+  - core/Sources/YoruMimizukuKit/NotificationGroup.swift
+  - apps/macos/Views/QuoteCardView.swift
+  - apps/ipados/Views/QuoteCardView.swift
+  - apps/windows/Core/PostDisplay.cs
+  - apps/windows/Core/NotificationSubjects.cs
+  - apps/ipados/Views/RootView.swift
 features:
   - name: Sensitive media blur (content labels)
     macos: full
@@ -63,6 +69,15 @@ flip the same switch (2026-11-21). The conversation stacks the images at full
 width with their alt text under them; unlike macOS, tapping one there does not
 open the lightbox, which belongs to the timeline's `FeedView`
 (`apps/windows/App/Views/ConversationView.xaml.cs`).
+
+## Quote cards and notification thumbnails
+
+Media shown outside the post's own row follows the label of the post the media belongs to, not of the post around it (2026-12-08).
+
+- **Quote cards.** A quoted post's labels arrive on the quote's `viewRecord` and are read into `EmbedRecord.labels`, so `QuotedPost.mediaWarning` is derived the same way. A labeled quote card shows no thumbnail or video poster. It names the held-back media in text instead, such as 「閲覧注意（センシティブ）・画像 3 枚」 (`QuotedPost.heldBackMediaSummary`). Tapping the card opens the quoted post, whose own row has the curtain; on iPadOS the card's tap opens nothing before 2026-12-08 and now opens the quoted post's conversation tab (`RootView.openQuote`). VoiceOver reads the same text after the author and body. The macOS, iPadOS and Windows quote cards all do this (`apps/macos/Views/QuoteCardView.swift`, `apps/ipados/Views/QuoteCardView.swift`, `apps/windows/App/Views/FeedView.xaml.cs`). The macOS conversation pane's quote box never showed images, only 「画像 N 枚」; for a labeled quote it now shows the same summary. The macOS timeline row shows a quote as a button with the author's name only, so it has nothing to hold back.
+- **Notification thumbnails.** On macOS and iPadOS a like or repost row shows the target post's first image as a small thumbnail. When that post is labeled, the row shows no thumbnail. If the post also has no text and has an image, the snippet reads 「閲覧注意の画像」, so the row is not left blank (`NotificationGroup.withSubject(_:)`). The Windows core drops the thumbnail URL and uses the same text (`apps/windows/Core/NotificationSubjects.cs`); the Windows row shows only the snippet text and never drew the thumbnail.
+
+Before 2026-12-08 both places showed labeled media without a warning. Since then, a label that does not decode is dropped on its own in both cores, so it no longer takes the other labels on the post or quote with it.
 
 ## Deferred
 

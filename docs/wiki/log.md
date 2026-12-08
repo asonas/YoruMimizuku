@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-08 ingest (labeled media in quote cards and notification thumbnails)
+
+- sources: core/Sources/BlueskyCore/Models/Timeline.swift, core/Sources/YoruMimizukuKit/PostDisplay.swift, core/Sources/YoruMimizukuKit/NotificationGroup.swift, apps/macos/Views/QuoteCardView.swift, apps/ipados/Views/QuoteCardView.swift, apps/windows/Core/PostDisplay.cs, apps/windows/Core/NotificationSubjects.cs, apps/windows/App/Views/FeedView.xaml.cs
+- updated: [[sensitive-media]], [[timeline-streaming]]
+- note: quote cards and like/repost notification thumbnails ignored labels, which gallery support would have extended to five-plus-image posts. Both cores now read a quoted post's labels; a labeled quote card names its media in text instead of drawing it, and a labeled notification subject shows no thumbnail (「閲覧注意の画像」 when it has no text but has images). Same on macOS, iPadOS and Windows; the Windows notification row never drew the thumbnail. iPadOS quote cards now open the quoted post (the tap was never wired). One malformed label no longer empties a post's or quote's labels.
+
 ## 2026-12-08 ingest (gallery embeds, 本文をコピー, what a relaunch restores)
 
 - sources: core/Sources/BlueskyCore/Models/Timeline.swift, apps/windows/Core/Timeline.cs, apps/macos/Views/TimelineRowView.swift, core/Sources/YoruMimizukuKit/PostDisplay.swift, apps/macos/Views/WorkspaceCommands.swift, apps/macos/Views/ConversationView.swift, apps/windows/App/Views/FeedView.xaml, apps/windows/App/Views/ConversationView.xaml, apps/windows/App/Views/PostBody.cs, apps/ipados/Views/PostRowView.swift, core/Sources/YoruMimizukuKit/WorkspaceModel.swift, apps/ipados/Views/RootView.swift, apps/windows/App/Services/AppSettings.cs, https://raw.githubusercontent.com/bluesky-social/bsky/main/lexicons/app/bsky/feed/defs.json
