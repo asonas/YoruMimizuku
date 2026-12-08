@@ -54,6 +54,7 @@ struct SettingsView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -233,7 +234,7 @@ private struct FontSettingsContentView: View {
                         Button("デフォルトに戻す") { fontSettings.reset() }
                             .disabled(fontSettings.isDefault)
                     }
-                    Text("UI 全体のテキストに適用されます。")
+                    Text("レコードの表示を除く、UI のテキストに適用されます。")
                         .font(.app(.caption2))
                         .foregroundStyle(theme.secondaryText)
                 }

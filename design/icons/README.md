@@ -12,9 +12,12 @@ per icon with a JSON metadata file beside it.
   are under Lucide's ISC license, and those Lucide marks as derived from
   Feather are also under Feather's MIT license; both notices are in
   [`LICENSE-lucide.txt`](LICENSE-lucide.txt), which must stay with the files.
-- **Built on Lucide (1 icon).** `video-plus` is Lucide's `video` with a plus
-  added inside the body, so it is a modified Lucide icon under the same
-  licenses. Its metadata lists Lucide's contributors to `video` and `asonas`.
+- **Built on Lucide (2 icons).** `video-plus` is Lucide's `video` with a plus
+  added inside the body, and `heart-filled` is Lucide's `heart` with
+  `fill="currentColor"` on its path, so both are modified Lucide icons under
+  the same licenses. Their metadata lists Lucide's contributors to the source
+  icon and `asonas`. When Lucide's `heart` changes upstream, remake
+  `heart-filled` from it.
 - **Drawn for YoruMimizuku (1 icon).** `message-quote` is a round speech
   bubble with quote marks. Lucide has the square `message-square-quote` but no
   round one, so it was drawn here on Lucide's conventions; its metadata lists

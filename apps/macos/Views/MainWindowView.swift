@@ -26,6 +26,7 @@ struct MainWindowView: View {
     /// many feeds does not multiply requests.
     @State private var polledSavedFeed: String?
     @State private var searchText = ""
+    @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @FocusState private var isSearchFocused: Bool
     var accountHandle: String
     var accountAvatarURL: URL?
@@ -164,8 +165,12 @@ struct MainWindowView: View {
         }
     }
 
+    private var sidebarIsHidden: Bool {
+        columnVisibility == .doubleColumn || columnVisibility == .detailOnly
+    }
+
     private var splitView: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView(
                 workspace: workspace,
                 accountHandle: accountHandle,
@@ -222,6 +227,9 @@ struct MainWindowView: View {
             }
         }
         .navigationTitle(workspace.selectionTitle)
+        // The sidebar's foot names the account; with the sidebar hidden, the
+        // toolbar does, so windows on different accounts stay distinguishable.
+        .navigationSubtitle(sidebarIsHidden && !accountHandle.isEmpty ? "@\(accountHandle)" : "")
         // Tapping a hashtag opens a filter tab; tapping a mention opens the
         // author's page in the detail pane; every other link falls through to the
         // browser.

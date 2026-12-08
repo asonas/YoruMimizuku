@@ -38,7 +38,7 @@ struct UpdateSettingsView: View {
                         .font(.app(.caption2))
                         .foregroundStyle(theme.secondaryText)
                     if updateController.channel == .development {
-                        Text("リリース版に戻しても、自動では前のバージョンに戻りません。すぐに戻すには再インストールしてください。")
+                        Text("リリース版に戻しても、自動では前のバージョンに戻りません。次のリリース版が出れば、それに更新されます。すぐに戻すには再インストールしてください。")
                             .font(.app(.caption2))
                             .foregroundStyle(theme.star)
                     }

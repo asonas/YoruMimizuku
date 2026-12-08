@@ -268,7 +268,8 @@ struct FeedView: View {
         // Same-thread posts are regrouped the way Bluesky's web feed shows them
         // (oldest first within the block, connector line, no divider inside).
         let items = FeedThreading.arrange(posts)
-        // Each row's predecessor, so a separator can hide next to the selection.
+        // Each row's predecessor, so a separator can hide next to the selection
+        // and a reply right under its parent can drop its "@x への返信".
         let previousByID = Dictionary(
             zip(items.dropFirst().map(\.id), items.map(\.id)), uniquingKeysWith: { first, _ in first }
         )
@@ -279,7 +280,7 @@ struct FeedView: View {
                     post: post, now: now,
                     showsCounts: displaySettings.showsReactionCounts,
                     canDelete: isOwnPost(post),
-                    connectsToPrevious: item.connectsToPrevious,
+                    parentIsAbove: post.replyParent.map { previousByID[item.id] == $0.post.id } ?? false,
                     onImageTap: { urls, index in onImageTap(urls, index) },
                     onSelect: {
                         focusedPostID = post.id
