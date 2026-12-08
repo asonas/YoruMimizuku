@@ -130,6 +130,21 @@ final class NotificationGroupTests: XCTestCase {
         XCTAssertEqual(imageOnly.subjectText, "閲覧注意の画像")
     }
 
+    func testWithSubjectPostNamesALabeledImageEvenWhenItsThumbnailIsUnreadable() {
+        let group = NotificationGroup.group([display(id: "1", reason: .like, handle: "a", subjectURI: "at://post/1")])[0]
+        let post = PostView(
+            uri: "at://post/1", cid: "cid",
+            author: ProfileViewBasic(did: "did:plc:me", handle: "me.bsky.social", displayName: nil, avatar: nil),
+            record: PostRecord(text: "", createdAt: "2026-06-04T12:00:00.000Z"),
+            replyCount: nil, repostCount: nil, likeCount: nil,
+            indexedAt: "2026-06-04T12:00:01.000Z",
+            embed: PostEmbed(images: [EmbedImage(thumb: "", fullsize: "", alt: "")]),
+            labels: [Label(val: "porn")]
+        )
+
+        XCTAssertEqual(group.withSubject(post).subjectText, "閲覧注意の画像")
+    }
+
     func testActionSummarySingleLikeReadsBlueskyStyle() {
         let items = [display(id: "1", reason: .like, handle: "joker1007", subjectURI: "at://post/1")]
         let group = NotificationGroup.group(items)[0]
