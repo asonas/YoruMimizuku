@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-08 ingest (full post body in macOS timeline rows)
+
+- sources: apps/macos/Views/TimelineRowView.swift, docs/adr/0023-macos-prototype-rows.md
+- updated: [[app-shell]]
+- note: the macOS timeline row no longer clamps the body to four lines, at the user's request, so the full post shows in the list as it already did on Windows. ADR 0023's Row decision carries a dated supersede note.
+
 ## 2026-11-21 ingest (likes shared between the timeline and the conversation)
 
 - sources: core/Sources/YoruMimizukuKit/PostInteractionController.swift, core/Sources/YoruMimizukuKit/TimelineViewModel.swift, core/Sources/YoruMimizukuKit/ThreadViewModel.swift, apps/macos/Views/RootView.swift, apps/ipados/Views/RootView.swift

@@ -69,7 +69,6 @@ struct TimelineRowView: View, @MainActor Equatable {
                     .lineSpacing(AppTypography.pointSize(.body) * CGFloat(DesignMetrics.bodyLineSpacingRatio(.comfortable)))
                     .foregroundStyle(theme.primaryText)
                     .tint(theme.accent)
-                    .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .opacity(post.body.isEmpty ? 0 : 1)

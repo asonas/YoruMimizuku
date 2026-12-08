@@ -24,7 +24,9 @@ detail pane, which follows the selected row as in the prototype.
   image has alt text; a play mark on video), tags (sensitive media in the warn
   colors; the quoted author, which opens the quote), and the reactions.
   Rows are separated by an inset line, hidden next to the selection; the
-  selected row has a rounded dim fill.
+  selected row has a rounded dim fill. (Superseded on 2026-12-08 at the
+  user's request: the body is no longer clamped and shows in full, as on
+  Windows; a Bluesky post is at most 300 characters, so a row stays bounded.)
 - **Reactions.** Reply, repost (repost / 引用して投稿) and like show a count
   only when above zero; liked is pink and reposted green. 表示 > 反応の数を隠す
   hides the counts (`DisplaySettingsStore.showsReactionCounts`). Copy-link
