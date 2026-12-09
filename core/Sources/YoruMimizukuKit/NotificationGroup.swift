@@ -24,6 +24,8 @@ public struct NotificationGroup: Identifiable, Equatable, Sendable {
     public let reason: NotificationReason
     public let actors: [Actor]
     public let subjectURI: String?
+    /// The record that raised the notification; see `NotificationDisplay.recordURI`.
+    public let recordURI: String?
     public let subjectText: String?
     public let subjectImageURL: URL?
     /// The reply/mention/quote body, carried straight from the single notification.
@@ -36,6 +38,7 @@ public struct NotificationGroup: Identifiable, Equatable, Sendable {
         reason: NotificationReason,
         actors: [Actor],
         subjectURI: String?,
+        recordURI: String? = nil,
         subjectText: String? = nil,
         subjectImageURL: URL? = nil,
         text: String? = nil,
@@ -46,6 +49,7 @@ public struct NotificationGroup: Identifiable, Equatable, Sendable {
         self.reason = reason
         self.actors = actors
         self.subjectURI = subjectURI
+        self.recordURI = recordURI
         self.subjectText = subjectText
         self.subjectImageURL = subjectImageURL
         self.text = text
@@ -76,10 +80,27 @@ public struct NotificationGroup: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// What opening this row shows in the detail pane.
+    public enum OpenTarget: Equatable, Sendable {
+        case post(uri: String)
+        case author(Actor)
+    }
+
+    /// A like or repost opens the post it targets, a reply, mention or quote opens
+    /// the incoming post, and a follow opens the follower's profile.
+    public var openTarget: OpenTarget? {
+        switch reason {
+        case .like, .repost: return subjectURI.map { .post(uri: $0) }
+        case .reply, .mention, .quote: return recordURI.map { .post(uri: $0) }
+        case .follow: return actors.first.map { .author($0) }
+        case .other: return nil
+        }
+    }
+
     /// Return a copy with the resolved target-post snippet attached.
     public func withSubject(text: String?, imageURL: URL?) -> NotificationGroup {
         NotificationGroup(
-            id: id, reason: reason, actors: actors, subjectURI: subjectURI,
+            id: id, reason: reason, actors: actors, subjectURI: subjectURI, recordURI: recordURI,
             subjectText: text, subjectImageURL: imageURL, text: self.text,
             latestCreatedAt: latestCreatedAt, isRead: isRead
         )
@@ -150,6 +171,7 @@ public struct NotificationGroup: Identifiable, Equatable, Sendable {
                 reason: first.reason,
                 actors: actors,
                 subjectURI: first.subjectURI,
+                recordURI: first.recordURI,
                 text: first.text,
                 latestCreatedAt: members.map(\.createdAt).max() ?? first.createdAt,
                 isRead: members.allSatisfy(\.isRead)

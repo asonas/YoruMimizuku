@@ -1,7 +1,7 @@
 ---
 title: Notifications
 type: behavior
-updated: 2026-12-08
+updated: 2026-12-09
 sources:
   - docs/adr/0002-overall-design.md
   - core/Sources/BlueskyCore/XRPC/NotificationsService.swift
@@ -12,6 +12,7 @@ sources:
   - apps/macos/Views/SettingsView.swift
   - apps/macos/Views/MainWindowView.swift
   - apps/macos/Views/NotificationsView.swift
+  - core/Sources/YoruMimizukuKit/NotificationGroup.swift
   - apps/windows/App/ViewModels/NotificationsViewModel.cs
   - apps/windows/App/MainWindow.xaml.cs
   - apps/ipados/Views/NotificationsListView.swift
@@ -34,6 +35,12 @@ features:
     ios: none
     android: planned
     note: "macOS and Windows expose a 通知 settings section to choose the poll interval (15/30/60/300s) and toggle the unread badge, persisted under the same keys (Windows in AppSettings, applied live to the notifications timer and tab badge); iPadOS has no such settings UI yet ([[windows]], [[ipados]])."
+  - name: Open a notification row
+    macos: full
+    windows: none
+    ios: limited
+    android: planned
+    note: "bug: https://github.com/asonas/YoruMimizuku/issues/42 (Windows opens only a profile, from the avatar). iPadOS opens a like's or repost's post from its snippet only; `NotificationsListView.swift` does not use `openTarget` yet ([[ipados]])."
   - name: Keyboard navigation (j/k)
     macos: full
     windows: none
@@ -82,23 +89,19 @@ As of plan `2026-07-24-apple-hig-remediation` (git history) (S5), an empty `.loa
 `NotificationsListView` shows a `ContentUnavailableView("通知はまだありません",
 systemImage: "bell.slash")` inside a `ScrollView` with `.refreshable`, instead of a
 bare, un-refreshable blank `List`. This matches the copy and icon macOS has used
-since `NotificationsView.swift`'s `emptyState` (§"Opening notification subjects"
+since `NotificationsView.swift`'s `emptyState` (§"Opening a notification row"
 above references the same file). A snapshot regression test
 (`apps/ipadosTests/NotificationsEmptySnapshotTests.swift`) pins this against a
 recorded reference PNG.
 
-## Opening notification subjects
+## Opening a notification row
 
-On macOS, a notification with a target post (`subjectURI`) opens that post in the
-window's detail pane when the target-post snippet is clicked (`docs/adr/0026-macos-three-pane.md`). This covers likes and
-reposts and any other subject-backed notification group. `DetailPaneModel` (and `WorkspaceModel`, for iPadOS) has a
-URI-based `openConversation(anchorID:title:handle:subtitle:)` entry point for this
-case because notification groups carry a subject URI and snippet, not a full
-`PostDisplay`. Notifications without a `subjectURI`, such as follows, open nothing on click (plan `2026-06-08-macos-compose-notification-followups` (git history),
-`WorkspaceModel.swift`, `apps/macos/Views/NotificationsView.swift`).
+`NotificationGroup.openTarget` decides what a row opens: a like or repost opens the post it targets (`subjectURI`, the API's `reasonSubject`); a reply, mention or quote opens the incoming post itself (`recordURI`, the notification's own `uri`), not the post it answers; a follow opens the first follower's profile. Other reasons open nothing (`core/Sources/YoruMimizukuKit/NotificationGroup.swift`, unit-tested).
+
+On macOS, clicking anywhere on a row opens its target in the window's detail pane (`docs/adr/0026-macos-three-pane.md`). The avatars keep their own click, which opens that actor's profile, and the chevron of a grouped row only expands it. A hovered row takes the row hover fill. Posts open through the URI-based `openConversation(anchorID:title:handle:subtitle:)` of `DetailPaneModel` (and `WorkspaceModel`, for iPadOS), because notification groups carry a URI and a snippet, not a full `PostDisplay` (`apps/macos/Views/NotificationsView.swift`, `apps/macos/Views/MainWindowView.swift`).
 
 ## Keyboard navigation (macOS)
 
-j and k move a focus through the notifications tab, as they do in a feed ([[timeline-streaming]]). The focused row takes the selection fill in place of the unread tint and scrolls into view. Each move shows the row's target in the detail pane: the liked or reposted post, or the first follower's profile for a follow. Reply, mention and quote rows leave the detail pane as it is. The shortcuts are off while the image lightbox is open. Clicking a target-post snippet also moves the focus to its row (`apps/macos/Views/NotificationsView.swift`).
+j and k move a focus through the notifications tab, as they do in a feed ([[timeline-streaming]]). The focused row takes the selection fill in place of the unread tint and scrolls into view. Each move opens the row as a click does (see above). The shortcuts are off while the image lightbox is open. Clicking a row also moves the focus to it (`apps/macos/Views/NotificationsView.swift`).
 
 A like row's icon is `heart-filled` in the like color, matching a liked post in the feed ([[design-system]]).

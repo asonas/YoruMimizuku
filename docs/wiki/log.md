@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-09 ingest (open notification rows)
+
+- sources: core/Sources/YoruMimizukuKit/NotificationGroup.swift, core/Sources/YoruMimizukuKit/NotificationDisplay.swift, apps/macos/Views/NotificationsView.swift, apps/macos/Views/MainWindowView.swift
+- updated: [[notifications]]
+- note: at the user's request a macOS notification row opens on a click anywhere and on j/k. Replies, mentions and quotes now open the incoming post through the new `recordURI`, decided by `NotificationGroup.openTarget`. Windows opens no notification post (bug: #42); iPadOS still opens only a like's or repost's snippet.
+
 ## 2026-12-08 ingest (notifications j/k and filled heart)
 
 - sources: apps/macos/Views/NotificationsView.swift, apps/macos/Views/MainWindowView.swift

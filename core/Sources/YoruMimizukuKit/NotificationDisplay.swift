@@ -17,6 +17,9 @@ public struct NotificationDisplay: Identifiable, Equatable, Sendable {
     /// The URI of the post this notification targets (the liked/reposted/replied-to
     /// post). Absent for follows. Used to fetch the target post's snippet.
     public let subjectURI: String?
+    /// The URI of the record that raised the notification: the reply, mention or
+    /// quote post itself, or a like, repost or follow record.
+    public let recordURI: String?
 
     public init(
         id: String,
@@ -27,7 +30,8 @@ public struct NotificationDisplay: Identifiable, Equatable, Sendable {
         text: String? = nil,
         createdAt: Date,
         isRead: Bool = false,
-        subjectURI: String? = nil
+        subjectURI: String? = nil,
+        recordURI: String? = nil
     ) {
         self.id = id
         self.reason = reason
@@ -38,6 +42,7 @@ public struct NotificationDisplay: Identifiable, Equatable, Sendable {
         self.createdAt = createdAt
         self.isRead = isRead
         self.subjectURI = subjectURI
+        self.recordURI = recordURI
     }
 }
 
@@ -56,7 +61,8 @@ extension NotificationDisplay {
             text: notification.record.text,
             createdAt: PostDisplay.parseISO8601(notification.indexedAt) ?? Date(timeIntervalSince1970: 0),
             isRead: notification.isRead,
-            subjectURI: notification.reasonSubject
+            subjectURI: notification.reasonSubject,
+            recordURI: notification.uri
         )
     }
 }

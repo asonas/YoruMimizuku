@@ -63,4 +63,9 @@ final class NotificationDisplayMappingTests: XCTestCase {
         let display = NotificationDisplay(notification(reason: .like, text: nil))
         XCTAssertEqual(display.subjectURI, "at://did:plc:me/app.bsky.feed.post/mine")
     }
+
+    func testMapsTheNotificationURIToRecordURI() {
+        let display = NotificationDisplay(notification(reason: .reply, text: "hi"))
+        XCTAssertEqual(display.recordURI, "at://did:plc:bob/app.bsky.feed.like/aaa")
+    }
 }

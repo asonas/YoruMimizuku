@@ -1,7 +1,7 @@
 ---
 title: Platform Support Matrix
 type: matrix
-updated: 2026-12-08
+updated: 2026-12-09
 sources: []
 ---
 
@@ -67,6 +67,7 @@ Legend: ○ supported (same behavior) · △ limited or OS-specific difference (
 | In-app notifications tab | ○ | ○ | ○ | − |
 | OS banner + unread badge | △ | △ | △ | − |
 | In-app notification settings (interval / badges) | ○ | ○ | × | − |
+| Open a notification row | ○ | × | △ | − |
 | Keyboard navigation (j/k) | ○ | × | × | − |
 
 ## [[oauth-flow]] — Authentication (OAuth + DPoP)
@@ -134,6 +135,7 @@ Why a cell is limited (△), differs, unsupported (×), or unverified (?):
 - **Saved-search filters (structured terms, AND/OR)** ([[filters]]): iPadOS can create and browse saved keyword search tabs, but the full structured multi-row editor is not present yet ([[ipados]]).
 - **OS banner + unread badge** ([[notifications]]): macOS supports the numeric Dock badge. Banners are pending. iPadOS has an in-app badge. Windows displays a toast and flashes the taskbar ([[macos]], [[ipados]], [[windows]]).
 - **In-app notification settings (interval / badges)** ([[notifications]]): macOS and Windows expose a 通知 settings section to choose the poll interval (15/30/60/300s) and toggle the unread badge, persisted under the same keys (Windows in AppSettings, applied live to the notifications timer and tab badge); iPadOS has no such settings UI yet ([[windows]], [[ipados]]).
+- **Open a notification row** ([[notifications]]): bug: https://github.com/asonas/YoruMimizuku/issues/42 (Windows opens only a profile, from the avatar). iPadOS opens a like's or repost's post from its snippet only; `NotificationsListView.swift` does not use `openTarget` yet ([[ipados]]).
 - **Keyboard navigation (j/k)** ([[notifications]]): bug: https://github.com/asonas/YoruMimizuku/issues/41 (Windows). iPadOS: `NotificationsListView.swift` handles no keys yet; a feature not built, like its other keyboard gaps ([[ipados]]).
 - **Browser authorization** ([[oauth-flow]]): macOS and iPadOS both use ASWebAuthenticationSession, but iPadOS anchors presentation to a foreground UIWindowScene; Windows has no ASWebAuthenticationSession, so it embeds WebView2 for the two-step login (`0027-windows-csharp-core.md` §3) ([[ipados]], [[windows]]).
 - **Sensitive media blur (content labels)** ([[sensitive-media]]): macOS and iPadOS blur media on posts carrying an adult (porn/sexual/nudity) or graphic (graphic-media/gore) label behind a tap-to-reveal curtain (the shared MediaWarning + a Gaussian blur in PostRowView). Windows gates the same media but covers it with an opaque tap-to-reveal curtain rather than a Gaussian blur, since WinUI has no cheap subtree blur — equivalent gating, different look ([[windows]], [[ipados]]).

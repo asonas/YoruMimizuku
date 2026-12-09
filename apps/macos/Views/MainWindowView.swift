@@ -277,8 +277,8 @@ struct MainWindowView: View {
                 onOpenAuthor: { actor in
                     detailPane.openAuthor(did: actor.handle, handle: actor.handle, displayName: actor.displayName, avatarURL: actor.avatarURL)
                 },
-                onOpenSubject: { group in
-                    openNotificationSubject(group)
+                onOpenPost: { group, uri in
+                    openNotificationPost(group, uri: uri)
                 },
                 onDisplayUnread: { date in
                     Task { await unread.markDisplayed(accountDID, through: date) }
@@ -482,8 +482,7 @@ struct MainWindowView: View {
         )
     }
 
-    private func openNotificationSubject(_ group: NotificationGroup) {
-        guard let uri = group.subjectURI else { return }
+    private func openNotificationPost(_ group: NotificationGroup, uri: String) {
         let actor = group.actors.first
         let displayName = actor.map { $0.displayName.isEmpty ? $0.handle : $0.displayName } ?? "通知"
         let handle = actor.map { "@\($0.handle)" } ?? ""

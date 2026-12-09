@@ -11,7 +11,9 @@ struct NotificationsView: View {
     @EnvironmentObject private var theme: ThemeStore
     let now: Date
     var onOpenAuthor: (NotificationGroup.Actor) -> Void = { _ in }
-    var onOpenSubject: (NotificationGroup) -> Void = { _ in }
+    /// Shows a post in the detail pane: the liked or reposted post, or an incoming
+    /// reply, mention or quote, given by its URI.
+    var onOpenPost: (NotificationGroup, String) -> Void = { _, _ in }
     var onDisplayUnread: (Date) -> Void = { _ in }
     /// Off while the lightbox covers the window, as for `FeedView`: j/k are
     /// window-wide plain-key shortcuts.
@@ -57,7 +59,7 @@ struct NotificationsView: View {
                 NotificationRowView(
                     item: item, now: now, isFocused: item.id == focusedID,
                     onOpenAuthor: onOpenAuthor,
-                    onOpenSubject: { focusedID = $0.id; onOpenSubject($0) }
+                    onOpen: { open(item) }
                 )
                 .id(item.id)
                 Divider().overlay(theme.divider)
@@ -85,22 +87,22 @@ struct NotificationsView: View {
         .accessibilityHidden(true)
     }
 
-    /// Move the focus one row and show the row's target in the detail pane, as j/k
-    /// does in the feed: the liked or reposted post, or the follower's profile.
-    /// Other rows leave the detail pane as it is.
+    /// Move the focus one row and open it, as j/k does in the feed.
     private func focusAdjacent(_ offset: Int) {
         guard case let .loaded(items) = model.state, !items.isEmpty else { return }
         let index = focusedID.flatMap { id in items.firstIndex { $0.id == id } }
         let item = index.map { items[max(0, min(items.count - 1, $0 + offset))] } ?? items[0]
-        focusedID = item.id
         scrollTick += 1
-        switch item.reason {
-        case .like, .repost:
-            onOpenSubject(item)
-        case .follow:
-            if let actor = item.actors.first { onOpenAuthor(actor) }
-        default:
-            break
+        open(item)
+    }
+
+    /// Focus the row and show its `openTarget` in the detail pane.
+    private func open(_ item: NotificationGroup) {
+        focusedID = item.id
+        switch item.openTarget {
+        case let .post(uri): onOpenPost(item, uri)
+        case let .author(actor): onOpenAuthor(actor)
+        case nil: break
         }
     }
 
@@ -142,16 +144,18 @@ struct NotificationsView: View {
 /// with handles via a chevron. Below sits a single summary sentence ("Aliceおよび他2人が
 /// あなたの投稿をいいねしました · 1分") and, for likes/reposts, the target post shown as
 /// plain grey text. Replies/mentions/quotes show the incoming body. Unread rows carry
-/// a faint accent tint.
+/// a faint accent tint. Clicking anywhere outside the avatars and the chevron opens
+/// the row.
 private struct NotificationRowView: View {
     let item: NotificationGroup
     let now: Date
     /// Whether this row holds the j/k focus.
     var isFocused = false
     var onOpenAuthor: (NotificationGroup.Actor) -> Void = { _ in }
-    var onOpenSubject: (NotificationGroup) -> Void = { _ in }
+    var onOpen: () -> Void = {}
     @EnvironmentObject private var theme: ThemeStore
     @State private var isExpanded = false
+    @State private var isHovered = false
 
     private let timeFormatter = RelativeTimeFormatter(style: .japanese)
 
@@ -186,13 +190,23 @@ private struct NotificationRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 9)
         .padding(.horizontal, 16)
+        // The tap target sits behind the row so the avatars and the chevron keep
+        // their own clicks.
+        .background {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onOpen)
+        }
         .background(background)
+        .onHover { isHovered = $0 }
+        .accessibilityAction(named: "開く", onOpen)
     }
 
-    /// The focus fill replaces the unread tint rather than stacking on it, so a
-    /// focused row looks the same whether it is read or not.
+    /// The focus and hover fills replace the unread tint rather than stacking on it,
+    /// so a focused row looks the same whether it is read or not.
     private var background: Color {
         if isFocused { return theme.selection }
+        if isHovered { return theme.rowHover }
         return item.isRead ? Color.clear : theme.accent.opacity(0.06)
     }
 
@@ -275,35 +289,28 @@ private struct NotificationRowView: View {
     /// The liked/reposted post, rendered as plain grey text (no bordered box) to mirror
     /// the Bluesky app. An image-only post falls back to a small thumbnail.
     private func subjectSnippet(_ text: String) -> some View {
-        Button {
-            onOpenSubject(item)
-        } label: {
-            HStack(alignment: .top, spacing: 8) {
-                if let imageURL = item.subjectImageURL {
-                    RemoteImage(url: imageURL, maxPointSize: 32) { phase in
-                        if case let .success(image) = phase {
-                            image.resizable().scaledToFill()
-                        } else {
-                            theme.avatarPlaceholder
-                        }
+        HStack(alignment: .top, spacing: 8) {
+            if let imageURL = item.subjectImageURL {
+                RemoteImage(url: imageURL, maxPointSize: 32) { phase in
+                    if case let .success(image) = phase {
+                        image.resizable().scaledToFill()
+                    } else {
+                        theme.avatarPlaceholder
                     }
-                    .frame(width: 32, height: 32)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
-                if !text.isEmpty {
-                    Text(text)
-                        .font(.app(.subheadline)).foregroundStyle(theme.tertiaryText)
-                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
+                .frame(width: 32, height: 32)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            if !text.isEmpty {
+                Text(text)
+                    .font(.app(.subheadline)).foregroundStyle(theme.tertiaryText)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
         // The thumbnail alone has no text for VoiceOver to read.
         .accessibilityLabel(text.isEmpty ? "画像" : text)
-        .disabled(item.subjectURI == nil)
     }
 
     private func avatarCircle(_ actor: NotificationGroup.Actor, size: CGFloat) -> some View {

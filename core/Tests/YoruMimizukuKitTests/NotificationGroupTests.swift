@@ -8,6 +8,7 @@ final class NotificationGroupTests: XCTestCase {
         reason: NotificationReason,
         handle: String,
         subjectURI: String?,
+        recordURI: String? = nil,
         text: String? = nil,
         createdAt: Date = Date(timeIntervalSince1970: 0),
         isRead: Bool = false
@@ -21,8 +22,41 @@ final class NotificationGroupTests: XCTestCase {
             text: text,
             createdAt: createdAt,
             isRead: isRead,
-            subjectURI: subjectURI
+            subjectURI: subjectURI,
+            recordURI: recordURI
         )
+    }
+
+    // A like or repost opens the post it targets.
+    func testALikeOpensItsSubjectPost() {
+        let group = NotificationGroup.group([
+            display(id: "1", reason: .like, handle: "a", subjectURI: "at://mine", recordURI: "at://like")
+        ])[0]
+        XCTAssertEqual(group.openTarget, .post(uri: "at://mine"))
+    }
+
+    // A reply, mention or quote opens the incoming post, not the post it answers.
+    func testRepliesMentionsAndQuotesOpenTheIncomingPost() {
+        for reason in [NotificationReason.reply, .mention, .quote] {
+            let group = NotificationGroup.group([
+                display(id: "1", reason: reason, handle: "a", subjectURI: "at://mine", recordURI: "at://theirs")
+            ])[0]
+            XCTAssertEqual(group.openTarget, .post(uri: "at://theirs"), "\(reason)")
+        }
+    }
+
+    func testAFollowOpensTheFollowersProfile() {
+        let group = NotificationGroup.group([
+            display(id: "1", reason: .follow, handle: "a", subjectURI: nil, recordURI: "at://follow")
+        ])[0]
+        XCTAssertEqual(group.openTarget, .author(group.actors[0]))
+    }
+
+    func testANotificationWithoutAPostOpensNothing() {
+        let group = NotificationGroup.group([
+            display(id: "1", reason: .like, handle: "a", subjectURI: nil)
+        ])[0]
+        XCTAssertNil(group.openTarget)
     }
 
     func testGroupsLikesOnSameSubjectIntoOneGroupWithMultipleActors() {
