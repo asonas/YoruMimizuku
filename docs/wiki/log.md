@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-10 ingest (macOS video playback)
+
+- sources: apps/macos/Views/VideoPlayerOverlay.swift, apps/macos/Views/TimelineRowView.swift, apps/macos/Views/ConversationView.swift, apps/macos/Views/MainWindowView.swift, apps/macos/Views/VideoPosterView.swift
+- updated: [[timeline-streaming]], [[timeline-media-layout]], [[ipados]], [[manual-verification]]
+- note: at the user's request macOS plays a post's video in the app. Clicking the timeline thumbnail or the detail pane's poster opens `VideoPlayerOverlay` over the window and starts playback at once, instead of selecting the row and then opening the browser. Windows still opens the browser, filed as bug #43, so the "Video embed playback" row now marks Windows none.
+
 ## 2026-12-09 ingest (open notification rows)
 
 - sources: core/Sources/YoruMimizukuKit/NotificationGroup.swift, core/Sources/YoruMimizukuKit/NotificationDisplay.swift, apps/macos/Views/NotificationsView.swift, apps/macos/Views/MainWindowView.swift

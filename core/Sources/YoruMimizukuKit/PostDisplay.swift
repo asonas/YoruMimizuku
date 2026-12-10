@@ -48,8 +48,7 @@ public struct PostImage: Identifiable, Equatable, Sendable {
 }
 
 /// A video attached to a post, reduced to what the row renders: the poster
-/// thumbnail with its aspect ratio and alt text. Playback is not inline —
-/// activating the poster opens the post externally.
+/// thumbnail with its aspect ratio and alt text, and the playlist that plays it.
 public struct PostVideo: Equatable, Sendable {
     public let thumbURL: URL?
     /// The HLS playlist (`.m3u8`) URL for inline playback. Nil when the embed had no

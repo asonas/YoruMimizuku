@@ -238,7 +238,7 @@ sheet dismiss gesture is the platform-specific HIG fix this protection targets,
 since iPad (unlike macOS) has no title-bar close button to gate; see
 [[compose-post]] for the full discard-confirmation behavior shared with macOS.
 
-## Inline video playback (iPad-only, ahead of macOS/Windows)
+## Inline video playback
 
 Tapping a top-level post's video poster on iPadOS plays it inline instead of
 leaving the app: a full-screen `AVKit` `VideoPlayer` (`VideoPlayerScreen` in
@@ -266,9 +266,9 @@ covered only by a manual checklist item (機内モードで HLS 再生 → エ�
 The playlist itself is core data, not iPad-specific: it flows
 from `EmbedVideo.playlist` through the new `PostVideo.playlistURL` field added
 in `core/Sources/YoruMimizukuKit/PostDisplay.swift` /
-`PostDisplay+Mapping.swift`, so [[macos]] and [[windows]] already have the URL
-available whenever they add their own inline player — they still only show the
-poster and open the browser today. This applies to a post's own video only: a
+`PostDisplay+Mapping.swift`. [[macos]] has played it over the window since
+2026-12-10 ([[timeline-streaming]]); [[windows]] still shows the poster and
+opens the browser (issue #43). This applies to a post's own video only: a
 **quoted** post's video (rendered inside `QuoteCardView`) stays a
 non-interactive poster on every platform, since the quote card's own tap opens
 the quoted post's conversation instead of forwarding to video playback.

@@ -51,6 +51,8 @@ struct MainWindowView: View {
     var loadRecord: @MainActor (String) async throws -> RecordResponse
 
     @State private var lightbox: ImageGallery?
+    /// The video playing over the window; non-nil while the player is open.
+    @State private var videoPlayback: VideoPlayback?
     /// The composer sheet's view model; non-nil while the sheet is open.
     @State private var composer: ComposerViewModel?
 
@@ -72,6 +74,10 @@ struct MainWindowView: View {
     /// the feed / conversation views and rendered as a bottom overlay.
     @StateObject private var toastCenter = ToastCenter()
 
+    /// Whether the image lightbox or the video player covers the window, so the
+    /// lists under it stop taking their single-key shortcuts.
+    private var isMediaOverlayOpen: Bool { lightbox != nil || videoPlayback != nil }
+
     var body: some View {
         // A stable ZStack hosts the sheet/overlays so changing the font (which
         // re-ids the inner content to refresh every `.font(.app(...))`) never
@@ -81,6 +87,7 @@ struct MainWindowView: View {
                 .id("\(fontSettings.family)|\(fontSettings.baseSize)")
                 .environmentObject(toastCenter)
                 .environment(\.listMembership, ListMembershipContext(model: listMembership, notify: { toastCenter.show($0) }))
+                .environment(\.playVideo) { videoPlayback = $0 }
         }
         .overlay(alignment: .bottom) {
             if let toast = toastCenter.current {
@@ -156,6 +163,9 @@ struct MainWindowView: View {
         .overlay {
             if let lightbox {
                 ImageLightboxView(gallery: lightbox) { self.lightbox = nil }
+            }
+            if let videoPlayback {
+                VideoPlayerOverlay(playback: videoPlayback) { self.videoPlayback = nil }
             }
         }
         .sheet(item: $composer) { model in
@@ -269,7 +279,7 @@ struct MainWindowView: View {
                 onMute: { mute($0) },
                 onOpenRecord: { detailPane.openRecord($0) },
                 onRevealMedia: { detailPane.toggleMediaReveal($0) },
-                registersKeyboardShortcuts: lightbox == nil
+                registersKeyboardShortcuts: !isMediaOverlayOpen
             )
         case .notifications:
             NotificationsView(
@@ -283,7 +293,7 @@ struct MainWindowView: View {
                 onDisplayUnread: { date in
                     Task { await unread.markDisplayed(accountDID, through: date) }
                 },
-                registersKeyboardShortcuts: lightbox == nil
+                registersKeyboardShortcuts: !isMediaOverlayOpen
             )
         case let .filter(id):
             if let tab = workspace.filter(id: id) {
@@ -300,7 +310,7 @@ struct MainWindowView: View {
                     onMute: { mute($0) },
                     onOpenRecord: { detailPane.openRecord($0) },
                     onRevealMedia: { detailPane.toggleMediaReveal($0) },
-                    registersKeyboardShortcuts: lightbox == nil
+                    registersKeyboardShortcuts: !isMediaOverlayOpen
                 )
                 // Key identity on the query so editing it rebuilds the feed (and
                 // restarts its load/poll task); a relabel keeps the same identity.
@@ -323,7 +333,7 @@ struct MainWindowView: View {
                     onMute: { mute($0) },
                     onOpenRecord: { detailPane.openRecord($0) },
                     onRevealMedia: { detailPane.toggleMediaReveal($0) },
-                    registersKeyboardShortcuts: lightbox == nil,
+                    registersKeyboardShortcuts: !isMediaOverlayOpen,
                     headerAccessory: AnyView(SavedFeedInfoButton(source: source))
                 )
                 .id(id)
@@ -345,7 +355,7 @@ struct MainWindowView: View {
                     onMute: { mute($0) },
                     onOpenRecord: { detailPane.openRecord($0) },
                     onRevealMedia: { detailPane.toggleMediaReveal($0) },
-                    registersKeyboardShortcuts: lightbox == nil,
+                    registersKeyboardShortcuts: !isMediaOverlayOpen,
                     headerAccessory: AnyView(
                         Button("フィルターとして保存") { workspace.saveSearchAsFilter() }
                             .buttonStyle(.borderless)

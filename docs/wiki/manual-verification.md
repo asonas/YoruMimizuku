@@ -79,7 +79,7 @@ See [[app-shell]] "Window layout" and [[macos]] "New windows and window titles".
 
 ## S5 — iPad video playback failure fallback
 
-See [[ipados]] "Inline video playback (iPad-only, ahead of macOS/Windows)".
+See [[ipados]] "Inline video playback".
 
 - [ ] With the simulator/device in Airplane Mode, playing an HLS video shows the "動画を再生できませんでした" error overlay and its "ブラウザで開く" button opens the post's permalink externally
 

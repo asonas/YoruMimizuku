@@ -1,12 +1,13 @@
 import SwiftUI
 import YoruMimizukuKit
 
-/// The poster frame of a video embed with a centered play badge. Playback is
-/// not inline in v1 — the host decides what activating the poster does
-/// (typically opening the post in the browser).
+/// The poster frame of a video embed with a centered play badge. The host decides
+/// what activating the poster does: the detail pane plays it in place
+/// (`InlineVideoView`), the composer preview opens the post in the browser.
 struct VideoPosterView: View {
     let video: PostVideo
     let maxWidth: CGFloat
+    var help = "ブラウザで動画を開く"
     var onTap: (() -> Void)?
 
     @EnvironmentObject private var theme: ThemeStore
@@ -18,7 +19,7 @@ struct VideoPosterView: View {
         if let onTap {
             Button(action: onTap) { poster }
                 .buttonStyle(.plain)
-                .help("ブラウザで動画を開く")
+                .help(help)
         } else {
             poster
         }

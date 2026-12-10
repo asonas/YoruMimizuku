@@ -34,6 +34,7 @@ struct TimelineRowView: View, @MainActor Equatable {
     /// When a link in the row's text was last followed: the text's tap then
     /// only selects the row, so it does not also open the post over the link.
     @Environment(\.listMembership) private var listMembership
+    @Environment(\.playVideo) private var playVideo
     @State private var showRepostOptions = false
     @State private var linkFollowedAt: Date?
 
@@ -204,13 +205,20 @@ struct TimelineRowView: View, @MainActor Equatable {
                     )
                 }
                 if let video = post.video {
-                    thumbnail(video.thumbURL, alt: nil)
-                        .overlay {
-                            Icon(.play, size: 15)
-                                .foregroundStyle(.white)
-                                .shadow(radius: 2)
-                        }
-                        .accessibilityLabel("動画")
+                    Button {
+                        onSelect()
+                        openVideo(video, permalink: PostPermalink.url(for: post), using: playVideo)
+                    } label: {
+                        thumbnail(video.thumbURL, alt: nil)
+                            .overlay {
+                                Icon(.play, size: 15)
+                                    .foregroundStyle(.white)
+                                    .shadow(radius: 2)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .help("動画を再生")
+                    .accessibilityLabel(video.alt?.isEmpty == false ? "動画: \(video.alt ?? "")" : "動画")
                 }
             }
             .padding(.top, 3)
