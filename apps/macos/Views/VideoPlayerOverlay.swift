@@ -38,7 +38,7 @@ struct VideoPlayerOverlay: View {
                 .ignoresSafeArea()
                 .onTapGesture { onClose() }
 
-            PlayerView(player: player)
+            PlayerView(player: player, onCancel: onClose)
                 .padding(40)
                 .overlay { if failed { failureMessage } }
 
@@ -89,17 +89,68 @@ struct VideoPlayerOverlay: View {
 
 private struct PlayerView: NSViewRepresentable {
     let player: AVPlayer
+    let onCancel: () -> Void
 
-    func makeNSView(context: Context) -> AVPlayerView {
-        let view = AVPlayerView()
+    func makeNSView(context: Context) -> CancellablePlayerView {
+        let view = CancellablePlayerView()
         view.player = player
+        view.onCancel = onCancel
         view.controlsStyle = .inline
         view.showsFullScreenToggleButton = true
         return view
     }
 
-    func updateNSView(_ view: AVPlayerView, context: Context) {
+    func updateNSView(_ view: CancellablePlayerView, context: Context) {
         view.player = player
+        view.onCancel = onCancel
+    }
+}
+
+/// The overlay's player. It holds the keyboard while open, and AVPlayerView
+/// would take Esc before SwiftUI sees it, so Esc is handled here: outside
+/// full screen it closes the overlay, in full screen AVKit leaves full screen.
+final class CancellablePlayerView: AVPlayerView, @MainActor AVPlayerViewDelegate {
+    var onCancel: (() -> Void)?
+
+    /// Whether AVKit's own full-screen player is showing this view.
+    private var isFullScreen = false
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        delegate = self
+    }
+
+    func playerViewWillEnterFullScreen(_ playerView: AVPlayerView) { isFullScreen = true }
+    func playerViewDidExitFullScreen(_ playerView: AVPlayerView) { isFullScreen = false }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    /// Take the keyboard on opening, so Esc and Space reach the player rather
+    /// than a search field or list that had focus before.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if !isFullScreen { window?.makeFirstResponder(self) }
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        if isFullScreen { super.cancelOperation(sender) } else { onCancel?() }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53, !isFullScreen { onCancel?() } else { super.keyDown(with: event) }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.keyCode == 53, !isFullScreen {
+            onCancel?()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
     }
 }
 
