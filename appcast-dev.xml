@@ -3,12 +3,12 @@
     <channel>
         <title>YoruMimizuku</title>
         <item>
-            <title>2.2.0</title>
-            <pubDate>Wed, 09 Dec 2026 10:34:32 +0900</pubDate>
-            <sparkle:version>42</sparkle:version>
-            <sparkle:shortVersionString>2.2.0</sparkle:shortVersionString>
+            <title>2.3.0</title>
+            <pubDate>Fri, 11 Dec 2026 19:49:32 +0900</pubDate>
+            <sparkle:version>43</sparkle:version>
+            <sparkle:shortVersionString>2.3.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/asonas/YoruMimizuku/releases/download/v2.2.0/YoruMimizuku-2.2.0.zip" length="4398166" type="application/octet-stream" sparkle:edSignature="aeMEJMCKmZ4RafbDl1OlbphK5rZp1MPiyxoEXG1qb0qsy5CLRBxMlkTftY/jnuk7jhb/F22ZlwfQANMHbHXBDg=="/>
+            <enclosure url="https://github.com/asonas/YoruMimizuku/releases/download/v2.3.0/YoruMimizuku-2.3.0.zip" length="4442102" type="application/octet-stream" sparkle:edSignature="rPUDs8g6g2Ydj9OydvdZ+LU2x74kyD7KdQ1dhmnfxCYntBmDXFD9OZT5OoXPHtI4i4wDKZ1WLWKAXEeomH8VBw=="/>
         </item>
     </channel>
 </rss>
