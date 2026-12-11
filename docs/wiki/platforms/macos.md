@@ -32,7 +32,7 @@ macOS is the first target (SwiftUI / Swift 6). Windows is implemented as a C#/Wi
 
 ## Build
 
-For interactive development, `mise run build:macos` generates the project, builds with an Apple Development certificate, and verifies the app signature. The app is written to `build/development/Build/Products/Debug/YoruMimizuku.app`. A valid development certificate for the configured team is required. Do not disable signing for builds that access the real Keychain: ad-hoc builds can trigger authorization prompts after rebuilding. Changing between development and distribution signing may still require an initial authorization (`mise.toml`, [Apple code-signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)).
+For interactive development, `mise run build:macos` generates the project, builds with an Apple Development certificate, and verifies the app signature. The app is written to `build/development.noindex/Build/Products/Debug/YoruMimizuku.app` (directories holding a built app end in `.noindex`, so Spotlight and launchers such as Alfred do not list them next to the installed app). A valid development certificate for the configured team is required. Do not disable signing for builds that access the real Keychain: ad-hoc builds can trigger authorization prompts after rebuilding. Changing between development and distribution signing may still require an initial authorization (`mise.toml`, [Apple code-signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)).
 
 The project uses **XcodeGen**; `YoruMimizuku.xcodeproj` and `apps/macos/Info.plist` are generated artifacts and are gitignored, so generate them first.
 

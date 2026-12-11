@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-11 update (build output hidden from Spotlight)
+
+- sources: mise.toml
+- updated: [[macos]]
+- note: at the user's request the debug and release builds no longer show up in Alfred next to the installed app. The directories that hold a built app (`development`, `archive`, `export`, `dmg-staging` under `build/`) now end in `.noindex`, which Spotlight skips.
+
 ## 2026-12-11 ingest (timeline thumbnails on the right)
 
 - sources: apps/macos/Views/TimelineRowView.swift
