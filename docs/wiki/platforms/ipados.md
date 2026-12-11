@@ -266,7 +266,7 @@ covered only by a manual checklist item (機内モードで HLS 再生 → エ�
 The playlist itself is core data, not iPad-specific: it flows
 from `EmbedVideo.playlist` through the new `PostVideo.playlistURL` field added
 in `core/Sources/YoruMimizukuKit/PostDisplay.swift` /
-`PostDisplay+Mapping.swift`. [[macos]] has played it over the window since
+`PostDisplay+Mapping.swift`. [[macos]] has played it in the detail pane since
 2026-12-10 ([[timeline-streaming]]); [[windows]] still shows the poster and
 opens the browser (issue #43). This applies to a post's own video only: a
 **quoted** post's video (rendered inside `QuoteCardView`) stays a

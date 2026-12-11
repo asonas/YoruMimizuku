@@ -11,9 +11,9 @@ Recent activity: `grep "^## " log.md | head -5`.
 
 ## 2026-12-10 ingest (macOS video playback)
 
-- sources: apps/macos/Views/VideoPlayerOverlay.swift, apps/macos/Views/TimelineRowView.swift, apps/macos/Views/ConversationView.swift, apps/macos/Views/MainWindowView.swift, apps/macos/Views/VideoPosterView.swift
+- sources: apps/macos/Views/InlineVideoView.swift, apps/macos/Views/TimelineRowView.swift, apps/macos/Views/ConversationView.swift, apps/macos/Views/MainWindowView.swift, apps/macos/Views/VideoPosterView.swift
 - updated: [[timeline-streaming]], [[timeline-media-layout]], [[ipados]], [[manual-verification]]
-- note: at the user's request macOS plays a post's video in the app. Clicking the timeline thumbnail or the detail pane's poster opens `VideoPlayerOverlay` over the window and starts playback at once, instead of selecting the row and then opening the browser. Windows still opens the browser, filed as bug #43, so the "Video embed playback" row now marks Windows none.
+- note: at the user's request macOS plays a post's video in the app. The detail pane plays the video where its poster was, and a timeline thumbnail click opens the post there and starts it at once, instead of showing the poster and then opening the browser. The user asked for playback in the detail pane rather than over the window. The player picks the rendition that fits the poster's pixel width (`HLSVariant`), since AVPlayer started short videos at 360p. Windows still opens the browser, filed as bug #43, so the "Video embed playback" row now marks Windows none.
 
 ## 2026-12-09 ingest (open notification rows)
 

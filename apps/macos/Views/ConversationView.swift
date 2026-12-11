@@ -10,7 +10,6 @@ struct ConversationView: View {
     @ObservedObject var model: ThreadViewModel
     @EnvironmentObject private var theme: ThemeStore
     @EnvironmentObject private var toastCenter: ToastCenter
-    @Environment(\.playVideo) private var playVideo
 
     let now: Date
     var onImageTap: ([URL], Int) -> Void
@@ -254,9 +253,10 @@ struct ConversationView: View {
             }
         }
         if let video = post.video {
-            VideoPosterView(video: video, maxWidth: 600, help: "動画を再生") {
-                openVideo(video, permalink: PostPermalink.url(for: post), using: playVideo)
+            InlineVideoView(video: video, postID: post.id, maxWidth: 600) {
+                if let url = PostPermalink.url(for: post) { NSWorkspace.shared.open(url) }
             }
+            .id(post.id)
         }
     }
 

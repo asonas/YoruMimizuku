@@ -34,7 +34,7 @@ struct TimelineRowView: View, @MainActor Equatable {
     /// When a link in the row's text was last followed: the text's tap then
     /// only selects the row, so it does not also open the post over the link.
     @Environment(\.listMembership) private var listMembership
-    @Environment(\.playVideo) private var playVideo
+    @Environment(\.videoAutoplay) private var videoAutoplay
     @State private var showRepostOptions = false
     @State private var linkFollowedAt: Date?
 
@@ -206,8 +206,8 @@ struct TimelineRowView: View, @MainActor Equatable {
                 }
                 if let video = post.video {
                     Button {
-                        onSelect()
-                        openVideo(video, permalink: PostPermalink.url(for: post), using: playVideo)
+                        if video.playlistURL != nil { videoAutoplay?.request(post.id) }
+                        onActivate()
                     } label: {
                         thumbnail(video.thumbURL, alt: nil)
                             .overlay {
