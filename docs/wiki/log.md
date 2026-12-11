@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-11 ingest (timeline thumbnails on the right)
+
+- sources: apps/macos/Views/TimelineRowView.swift
+- updated: [[timeline-media-layout]]
+- note: at the user's request a macOS timeline row puts its thumbnails to the right of the text, two to a row, instead of under it, so a row with an image is as short as its text allows. The body text and the reaction bar keep the rest of the width.
+
 ## 2026-12-10 ingest (macOS video playback)
 
 - sources: apps/macos/Views/InlineVideoView.swift, apps/macos/Views/TimelineRowView.swift, apps/macos/Views/ConversationView.swift, apps/macos/Views/MainWindowView.swift, apps/macos/Views/VideoPosterView.swift

@@ -69,26 +69,16 @@ struct TimelineRowView: View, @MainActor Equatable {
                     header
                 }
                 .simultaneousGesture(TapGesture().onEnded { onActivate() })
-                Text(post.bodyAttributedString)
-                    .font(.app(.body))
-                    .lineSpacing(AppTypography.pointSize(.body) * CGFloat(DesignMetrics.bodyLineSpacingRatio(.comfortable)))
-                    .foregroundStyle(theme.primaryText)
-                    .tint(theme.accent)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .opacity(post.body.isEmpty ? 0 : 1)
-                    .frame(height: post.body.isEmpty ? 0 : nil)
-                    // Text takes the click before the row's background does; a
-                    // simultaneous tap keeps link clicks working and still selects.
-                    .simultaneousGesture(TapGesture().onEnded { activateUnlessLink() })
-                    .environment(\.openURL, OpenURLAction { url in
-                        linkFollowedAt = Date()
-                        openURL(url)
-                        return .handled
-                    })
-                thumbnails
-                tags
-                reactions
+                // Media sits to the right of the text, so a post with an image
+                // takes no more lines than one without.
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        bodyText
+                        tags
+                        reactions
+                    }
+                    thumbnails
+                }
             }
         }
         .padding(.horizontal, 8)
@@ -96,6 +86,26 @@ struct TimelineRowView: View, @MainActor Equatable {
         .padding(.bottom, 9)
         .contextMenu { contextMenu }
         .modifier(ListMembershipPrefetch(context: listMembership, authorDID: ATURI.repo(post.id)))
+    }
+
+    private var bodyText: some View {
+        Text(post.bodyAttributedString)
+            .font(.app(.body))
+            .lineSpacing(AppTypography.pointSize(.body) * CGFloat(DesignMetrics.bodyLineSpacingRatio(.comfortable)))
+            .foregroundStyle(theme.primaryText)
+            .tint(theme.accent)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(post.body.isEmpty ? 0 : 1)
+            .frame(height: post.body.isEmpty ? 0 : nil)
+            // Text takes the click before the row's background does; a
+            // simultaneous tap keeps link clicks working and still selects.
+            .simultaneousGesture(TapGesture().onEnded { activateUnlessLink() })
+            .environment(\.openURL, OpenURLAction { url in
+                linkFollowedAt = Date()
+                openURL(url)
+                return .handled
+            })
     }
 
     /// Wait a turn so a link followed by the same click is recorded first.
@@ -174,54 +184,80 @@ struct TimelineRowView: View, @MainActor Equatable {
         }
     }
 
-    /// Small thumbnails; sensitive media is not shown here (its tag says why).
+    /// Small thumbnails, two to a row; sensitive media is not shown here (its
+    /// tag says why).
     @ViewBuilder
     private var thumbnails: some View {
-        if post.mediaWarning == nil, !post.images.isEmpty || post.video != nil {
-            HStack(spacing: 6) {
-                ForEach(Array(post.images.prefix(Self.thumbnailLimit).enumerated()), id: \.offset) { index, image in
-                    let hiddenCount = index == Self.thumbnailLimit - 1 ? post.images.count - Self.thumbnailLimit : 0
-                    Button {
-                        onSelect()
-                        // Position among the images actually handed over (those with
-                        // a full-size URL), so a missing or repeated URL does not
-                        // shift the start.
-                        let urls = post.images.compactMap(\.fullsizeURL)
-                        if image.fullsizeURL != nil {
-                            let start = post.images.prefix(index).filter { $0.fullsizeURL != nil }.count
-                            onImageTap(urls, start)
+        if post.mediaWarning == nil, !thumbnailTiles.isEmpty {
+            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                ForEach(Array(stride(from: 0, to: thumbnailTiles.count, by: 2)), id: \.self) { start in
+                    GridRow {
+                        ForEach(thumbnailTiles[start..<min(start + 2, thumbnailTiles.count)], id: \.self) { tile in
+                            thumbnailButton(tile)
                         }
-                    } label: {
-                        thumbnail(image.thumbURL, alt: image.alt.isEmpty ? nil : "ALT")
-                            .overlay {
-                                if hiddenCount > 0 { moreImagesBadge(hiddenCount) }
-                            }
                     }
-                    .buttonStyle(.plain)
-                    .help(image.alt.isEmpty ? "画像" : image.alt)
-                    .accessibilityLabel(
-                        (image.alt.isEmpty ? "画像 \(index + 1)" : image.alt)
-                            + (hiddenCount > 0 ? "、ほか \(hiddenCount) 枚" : "")
-                    )
-                }
-                if let video = post.video {
-                    Button {
-                        if video.playlistURL != nil { videoAutoplay?.request(post.id) }
-                        onActivate()
-                    } label: {
-                        thumbnail(video.thumbURL, alt: nil)
-                            .overlay {
-                                Icon(.play, size: 15)
-                                    .foregroundStyle(.white)
-                                    .shadow(radius: 2)
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .help("動画を再生")
-                    .accessibilityLabel(video.alt?.isEmpty == false ? "動画: \(video.alt ?? "")" : "動画")
                 }
             }
             .padding(.top, 3)
+        }
+    }
+
+    private enum ThumbnailTile: Hashable {
+        case image(Int)
+        case video
+    }
+
+    /// The images the row shows, then the video.
+    private var thumbnailTiles: [ThumbnailTile] {
+        post.images.prefix(Self.thumbnailLimit).indices.map(ThumbnailTile.image)
+            + (post.video == nil ? [] : [.video])
+    }
+
+    @ViewBuilder
+    private func thumbnailButton(_ tile: ThumbnailTile) -> some View {
+        switch tile {
+        case let .image(index):
+            let image = post.images[index]
+            let hiddenCount = index == Self.thumbnailLimit - 1 ? post.images.count - Self.thumbnailLimit : 0
+            Button {
+                onSelect()
+                // Position among the images actually handed over (those with
+                // a full-size URL), so a missing or repeated URL does not
+                // shift the start.
+                let urls = post.images.compactMap(\.fullsizeURL)
+                if image.fullsizeURL != nil {
+                    let start = post.images.prefix(index).filter { $0.fullsizeURL != nil }.count
+                    onImageTap(urls, start)
+                }
+            } label: {
+                thumbnail(image.thumbURL, alt: image.alt.isEmpty ? nil : "ALT")
+                    .overlay {
+                        if hiddenCount > 0 { moreImagesBadge(hiddenCount) }
+                    }
+            }
+            .buttonStyle(.plain)
+            .help(image.alt.isEmpty ? "画像" : image.alt)
+            .accessibilityLabel(
+                (image.alt.isEmpty ? "画像 \(index + 1)" : image.alt)
+                    + (hiddenCount > 0 ? "、ほか \(hiddenCount) 枚" : "")
+            )
+        case .video:
+            if let video = post.video {
+                Button {
+                    if video.playlistURL != nil { videoAutoplay?.request(post.id) }
+                    onActivate()
+                } label: {
+                    thumbnail(video.thumbURL, alt: nil)
+                        .overlay {
+                            Icon(.play, size: 15)
+                                .foregroundStyle(.white)
+                                .shadow(radius: 2)
+                        }
+                }
+                .buttonStyle(.plain)
+                .help("動画を再生")
+                .accessibilityLabel(video.alt?.isEmpty == false ? "動画: \(video.alt ?? "")" : "動画")
+            }
         }
     }
 
