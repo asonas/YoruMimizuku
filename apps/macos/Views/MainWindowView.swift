@@ -163,7 +163,7 @@ struct MainWindowView: View {
             }
         }
         .sheet(item: $composer) { model in
-            ComposerView(model: model) { composer = nil }
+            ComposerView(model: model, authorAvatarURL: accountAvatarURL) { composer = nil }
                 .environmentObject(theme)
                 .environmentObject(fontSettings)
         }

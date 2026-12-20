@@ -7,6 +7,8 @@ import YoruMimizukuKit
 struct ComposerView: View {
     @ObservedObject var model: ComposerViewModel
     @EnvironmentObject private var theme: ThemeStore
+    /// The posting account's avatar, shown beside the editor.
+    var authorAvatarURL: URL? = nil
     var onClose: () -> Void
 
     @State private var importing = false
@@ -15,24 +17,40 @@ struct ComposerView: View {
     @State private var isDropTargeted = false
     @State private var confirmingDiscard = false
 
-    private var headerTitle: String {
-        if model.quotedPost != nil { return "引用して投稿" }
-        return model.replyParentURI == nil ? "新規投稿" : "返信"
+    private var header: (icon: AppIcon, title: String) {
+        if model.quotedPost != nil { return (.quote, "引用して投稿") }
+        if let parent = model.replyParent { return (.reply, "@\(parent.authorHandle) に返信") }
+        if model.replyParentURI != nil { return (.reply, "返信") }
+        return (.pencil, "新規投稿")
+    }
+
+    private var submitTitle: String {
+        model.replyParentURI == nil ? "投稿" : "返信"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(headerTitle)
-                    .font(.headline)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Icon(header.icon, size: 16)
+                Text(header.title)
+                    .font(.app(.callout))
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("キャンセル") {
+                Button {
                     if model.hasUnsavedContent {
                         confirmingDiscard = true
                     } else {
                         onClose()
                     }
+                } label: {
+                    Icon(.x, size: 16)
+                        .foregroundStyle(theme.tertiaryText)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("キャンセル")
+                .help("キャンセル")
                 .disabled(model.isSubmitting)
                 .confirmationDialog("下書きを破棄しますか？", isPresented: $confirmingDiscard,
                                     titleVisibility: .visible) {
@@ -40,18 +58,22 @@ struct ComposerView: View {
                     Button("編集を続ける", role: .cancel) {}
                 }
             }
-            // A custom NSTextView wrapper rather than TextEditor so image pastes
-            // (Cmd+V) and Finder drops over the editor become attachments instead
-            // of inserted file-path text — TextEditor's NSTextView would consume
-            // those itself and paste the path. Uses the app font family (Hiragino
-            // Sans) at a slightly larger size than the system default.
-            ComposerTextView(
-                text: $model.text,
-                isDropTargeted: $isDropTargeted,
-                font: Self.editorFont,
-                onAttachImages: attach
-            )
-            .frame(minHeight: 120)
+            .foregroundStyle(theme.link)
+            HStack(alignment: .top, spacing: 10) {
+                authorAvatar
+                // A custom NSTextView wrapper rather than TextEditor so image pastes
+                // (Cmd+V) and Finder drops over the editor become attachments instead
+                // of inserted file-path text — TextEditor's NSTextView would consume
+                // those itself and paste the path. Uses the app font family (Hiragino
+                // Sans) at a slightly larger size than the system default.
+                ComposerTextView(
+                    text: $model.text,
+                    isDropTargeted: $isDropTargeted,
+                    font: Self.editorFont,
+                    onAttachImages: attach
+                )
+                .frame(minHeight: 120)
+            }
             if let parent = model.replyParent {
                 replyPreview(parent)
             }
@@ -64,7 +86,6 @@ struct ComposerView: View {
             if model.video != nil {
                 videoStrip
             }
-            Divider()
             composerFooter
             if model.isSubmitting, let label = phaseLabel {
                 Text(label).font(.caption).foregroundStyle(theme.tertiaryText)
@@ -75,6 +96,7 @@ struct ComposerView: View {
         }
         .padding(16)
         .frame(width: 460)
+        .background(theme.surfaceElevated)
         .interactiveDismissDisabled(model.hasUnsavedContent || model.isSubmitting)
         .fileImporter(isPresented: $importing,
                       allowedContentTypes: [.png, .jpeg, .gif, .webP, .heic],
@@ -100,29 +122,33 @@ struct ComposerView: View {
     }
 
     private var composerFooter: some View {
-        HStack {
-            Button { importing = true } label: { Image.icon(.imagePlus) }
+        HStack(spacing: 16) {
+            Button { importing = true } label: { Icon(.imagePlus, size: 20) }
+                .buttonStyle(ComposerToolStyle())
                 .accessibilityLabel("画像を添付")
                 .disabled(!model.canAddImage)
                 .help("クリック、または画像をドラッグ&ドロップで添付")
-            Button { importingVideo = true } label: { Image.icon(.videoPlus) }
+            Button { importingVideo = true } label: { Icon(.videoPlus, size: 20) }
+                .buttonStyle(ComposerToolStyle())
                 .accessibilityLabel("動画を添付")
                 .disabled(!model.canAddVideo)
                 .help("動画を1本添付（画像とは併用できません）")
             Spacer()
             Text("\(model.remaining)")
-                .font(.callout).monospacedDigit()
+                .font(.app(.callout)).monospacedDigit()
                 .foregroundStyle(model.remaining < 0 ? theme.error : theme.tertiaryText)
             Button { submitIfPossible() } label: {
                 if model.isSubmitting {
                     ProgressView().controlSize(.small)
                         .frame(minWidth: 44)
                 } else {
-                    Text("投稿")
-                        .frame(minWidth: 44)
+                    HStack(spacing: 8) {
+                        Text(submitTitle)
+                        Text("⌘↵").accessibilityHidden(true)
+                    }
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(ComposerSendStyle())
             .disabled(!model.canSubmit)
         }
     }
@@ -161,8 +187,8 @@ struct ComposerView: View {
         .allowsHitTesting(false)
         .padding(8)
         .background(theme.surface.opacity(0.7))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(theme.hairline, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(theme.hairline, lineWidth: 1))
     }
 
     /// Read-only preview of the post being quoted, shown inside the composer so the
@@ -328,5 +354,48 @@ struct ComposerView: View {
             }
         }
         return accepted
+    }
+
+    private var authorAvatar: some View {
+        RemoteImage(url: authorAvatarURL, maxPointSize: 29) { phase in
+            if case let .success(image) = phase {
+                image.resizable().scaledToFill()
+            } else {
+                theme.avatarPlaceholder
+            }
+        }
+        .frame(width: 29, height: 29)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+}
+
+/// An attachment button in the composer footer: the bare icon in the link color,
+/// dimmed when it cannot be used.
+private struct ComposerToolStyle: ButtonStyle {
+    @EnvironmentObject private var theme: ThemeStore
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(theme.link)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
+            .contentShape(Rectangle())
+    }
+}
+
+/// The composer's send button: a capsule in the accent color.
+private struct ComposerSendStyle: ButtonStyle {
+    @EnvironmentObject private var theme: ThemeStore
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.app(.body, weight: .bold))
+            .foregroundStyle(theme.accentForeground)
+            .padding(.vertical, 9)
+            .padding(.horizontal, 18)
+            .background(Capsule().fill(theme.accent))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
     }
 }
