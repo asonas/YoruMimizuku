@@ -1,14 +1,11 @@
 import Foundation
 
 /// Fetches an actor's profile (`app.bsky.actor.getProfile`) from the account's PDS
-/// over a DPoP-bound channel. YoruMimizuku uses it to resolve the signed-in user's
-/// avatar for the sidebar. Mirrors `TimelineService`'s auth handling: the
+/// over a DPoP-bound channel. YoruMimizuku uses it for the signed-in user's
+/// avatar in the sidebar and for the author page's profile. Mirrors `TimelineService`'s auth handling: the
 /// `use_dpop_nonce` retry lives in the sender, and an expired access token (401
 /// that is not a nonce challenge) is refreshed via `refresh_token` and retried
 /// once, returning the freshly issued tokens so the caller can persist them.
-///
-/// The response is a `profileViewDetailed`; we decode it into `ProfileViewBasic`,
-/// whose decoder ignores the detailed-only keys we do not render.
 public struct ProfileService: Sendable {
     private let sender: DPoPRequestSender
     private let metadataResolver: OAuthMetadataResolver
@@ -36,7 +33,7 @@ public struct ProfileService: Sendable {
         accessToken: String,
         refreshToken: String?,
         actor: String
-    ) async throws -> (response: ProfileViewBasic, refreshed: TokenResponse?) {
+    ) async throws -> (response: ProfileViewDetailed, refreshed: TokenResponse?) {
         let url = try Self.profileURL(pds: pds, actor: actor)
         let response = try await fetch(url: url, accessToken: accessToken)
 
@@ -82,13 +79,13 @@ public struct ProfileService: Sendable {
         return url
     }
 
-    static func decode(_ response: HTTPResponse) throws -> ProfileViewBasic {
+    static func decode(_ response: HTTPResponse) throws -> ProfileViewDetailed {
         guard response.statusCode == 200 else {
             let errorBody = try? JSONDecoder().decode(XRPCErrorResponse.self, from: response.body)
             throw XRPCError.requestFailed(status: response.statusCode, body: errorBody)
         }
         do {
-            return try JSONDecoder().decode(ProfileViewBasic.self, from: response.body)
+            return try JSONDecoder().decode(ProfileViewDetailed.self, from: response.body)
         } catch {
             throw XRPCError.decodingFailed(String(describing: error))
         }

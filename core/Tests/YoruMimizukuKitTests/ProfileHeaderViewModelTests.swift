@@ -41,4 +41,16 @@ final class ProfileHeaderViewModelTests: XCTestCase {
         XCTAssertEqual(vm.profile, initial)
         XCTAssertTrue(vm.failed)
     }
+
+    func testCountTextGroupsKnownCountsAndMarksUnknownOnes() {
+        XCTAssertEqual(AuthorProfile.countText(1284), "1,284")
+        XCTAssertEqual(AuthorProfile.countText(0), "0")
+        XCTAssertEqual(AuthorProfile.countText(nil), "—")
+    }
+
+    func testUnresolvedHandleIsNotCopyable() {
+        let invalid = AuthorProfile(did: "did:plc:x", handle: "handle.invalid", displayName: nil, avatarURL: nil, bio: nil)
+        XCTAssertNil(invalid.copyableHandle)
+        XCTAssertEqual(profile().copyableHandle, "alice.bsky.social")
+    }
 }

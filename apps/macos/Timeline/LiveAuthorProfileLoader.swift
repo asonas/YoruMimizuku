@@ -3,9 +3,8 @@ import BlueskyCore
 import YoruMimizukuKit
 
 /// Live `AuthorProfileLoading`: resolves a user's profile via the existing
-/// `ProfileService` for the author tab header. Maps `ProfileViewBasic` into
-/// `AuthorProfile`. The basic profile view carries no bio, so `bio` is nil for now;
-/// the header renders display name, handle, and avatar regardless.
+/// `ProfileService` for the author tab header. Maps
+/// `ProfileViewDetailed` into `AuthorProfile`, bio and counts included.
 struct LiveAuthorProfileLoader: AuthorProfileLoading {
     let accountManager: AccountManager
     let config: OAuthClientConfig
@@ -35,13 +34,16 @@ struct LiveAuthorProfileLoader: AuthorProfileLoading {
 
         try context.persist(result.refreshed)
 
-        let basic = result.response
+        let profile = result.response
         return AuthorProfile(
-            did: basic.did,
-            handle: basic.handle,
-            displayName: basic.displayName,
-            avatarURL: basic.avatar.flatMap(URL.init(string:)),
-            bio: nil
+            did: profile.did,
+            handle: profile.handle,
+            displayName: profile.displayName,
+            avatarURL: profile.avatar.flatMap(URL.init(string:)),
+            bio: profile.description,
+            followersCount: profile.followersCount,
+            followsCount: profile.followsCount,
+            postsCount: profile.postsCount
         )
     }
 }

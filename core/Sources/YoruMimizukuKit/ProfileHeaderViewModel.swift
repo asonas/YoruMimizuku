@@ -1,21 +1,43 @@
 import Foundation
 
-/// A user's profile as the author tab header renders it. `displayName` and `bio`
-/// are optional because the actor may not have set them; `bio` is currently always
-/// nil from the basic profile view (see `LiveAuthorProfileLoader`).
+/// A user's profile as the author tab header renders it. Everything but the DID
+/// and handle is optional: the actor may not have set it, the counts may be
+/// missing from the response, and the snapshot taken from a tapped avatar has
+/// neither bio nor counts.
 public struct AuthorProfile: Equatable, Sendable {
     public let did: String
     public let handle: String
     public let displayName: String?
     public let avatarURL: URL?
     public let bio: String?
+    public let followersCount: Int?
+    public let followsCount: Int?
+    public let postsCount: Int?
 
-    public init(did: String, handle: String, displayName: String?, avatarURL: URL?, bio: String?) {
+    public init(
+        did: String, handle: String, displayName: String?, avatarURL: URL?, bio: String?,
+        followersCount: Int? = nil, followsCount: Int? = nil, postsCount: Int? = nil
+    ) {
         self.did = did
         self.handle = handle
         self.displayName = displayName
         self.avatarURL = avatarURL
         self.bio = bio
+        self.followersCount = followersCount
+        self.followsCount = followsCount
+        self.postsCount = postsCount
+    }
+
+    /// The handle to copy, without the @; nil when it did not resolve.
+    public var copyableHandle: String? {
+        handle == "handle.invalid" ? nil : handle
+    }
+
+    /// A count as the header shows it: grouped (`1,284`), or `—` when unknown,
+    /// so an unknown count never reads as zero.
+    public static func countText(_ count: Int?) -> String {
+        guard let count else { return "—" }
+        return count.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US")))
     }
 }
 
