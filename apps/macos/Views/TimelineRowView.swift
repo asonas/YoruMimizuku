@@ -2,7 +2,7 @@ import SwiftUI
 import BlueskyCore
 import YoruMimizukuKit
 
-/// A post in a timeline list, as in the desktop prototype: a 32pt avatar beside
+/// A post in a timeline list, as in the desktop design: a 42pt avatar beside
 /// one column of why-line (repost / reply), header (name, verification check,
 /// handle, time), body clamped to four lines, small media thumbnails, tags
 /// (sensitive media, quote) and the reaction counts. Full media, link cards and
@@ -38,7 +38,7 @@ struct TimelineRowView: View, @MainActor Equatable {
     @State private var showRepostOptions = false
     @State private var linkFollowedAt: Date?
 
-    private static let avatarSize: CGFloat = 32
+    private static let avatarSize = CGFloat(DesignMetrics.desktopAvatarSize)
     private static let timeFormatter = RelativeTimeFormatter(style: .japanese)
 
     /// Compares the value inputs that change what is drawn (see `PostRowView`):
@@ -61,7 +61,7 @@ struct TimelineRowView: View, @MainActor Equatable {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: CGFloat(DesignMetrics.desktopAvatarGap)) {
             avatar
             VStack(alignment: .leading, spacing: 3) {
                 Group {
@@ -81,9 +81,9 @@ struct TimelineRowView: View, @MainActor Equatable {
                 }
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.top, 8)
-        .padding(.bottom, 9)
+        .padding(.horizontal, CGFloat(DesignMetrics.desktopPostHorizontalPadding))
+        .padding(.top, 12)
+        .padding(.bottom, 10)
         .contextMenu { contextMenu }
         .modifier(ListMembershipPrefetch(context: listMembership, authorDID: ATURI.repo(post.id)))
     }
@@ -92,8 +92,8 @@ struct TimelineRowView: View, @MainActor Equatable {
         Text(post.bodyAttributedString)
             .font(.app(.body))
             .lineSpacing(AppTypography.pointSize(.body) * CGFloat(DesignMetrics.bodyLineSpacingRatio(.comfortable)))
-            .foregroundStyle(theme.primaryText)
-            .tint(theme.accent)
+            .foregroundStyle(theme.bodyText)
+            .tint(theme.link)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .opacity(post.body.isEmpty ? 0 : 1)

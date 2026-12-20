@@ -90,9 +90,26 @@ final class DisplaySettingsStore: ObservableObject {
         didSet { defaults.set(showsReactionCounts, forKey: Self.countsKey) }
     }
 
+    /// システムに合わせる / ライト / ダーク. Changing it only swaps
+    /// `NSApp.appearance`: every color resolves at draw time, so no view model,
+    /// selection or draft is rebuilt.
+    @Published var appearance: AppearanceMode {
+        didSet {
+            defaults.set(appearance.rawValue, forKey: Self.appearanceKey)
+            Self.applyAppearance(appearance)
+        }
+    }
+    /// サイドバーに夜景を表示. Shown only when the sidebar has room
+    /// (`SidebarScenery`); hiding it for lack of room keeps this setting.
+    @Published var showsSidebarScenery: Bool {
+        didSet { defaults.set(showsSidebarScenery, forKey: Self.sceneryKey) }
+    }
+
     private let defaults: UserDefaults
     private static let densityKey = "display.density"
     private static let countsKey = "display.showsReactionCounts"
+    static let appearanceKey = "display.appearance"
+    private static let sceneryKey = "display.showsSidebarScenery"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -103,5 +120,22 @@ final class DisplaySettingsStore: ObservableObject {
             density = .default
         }
         showsReactionCounts = defaults.object(forKey: Self.countsKey) as? Bool ?? true
+        appearance = AppearanceMode(stored: defaults.string(forKey: Self.appearanceKey))
+        // Off until the design decides the default. `bool(forKey:)` also reads a
+        // launch argument such as `-display.showsSidebarScenery YES`, a string.
+        showsSidebarScenery = defaults.object(forKey: Self.sceneryKey) == nil ? false : defaults.bool(forKey: Self.sceneryKey)
+    }
+
+    /// Pins the whole app to `mode`, or lets it follow the system. In DEBUG,
+    /// `-YMAppearance` wins so screenshots can pin a theme.
+    static func applyAppearance(_ mode: AppearanceMode) {
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "YMAppearance") != nil { return }
+        #endif
+        switch mode {
+        case .system: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
     }
 }

@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-20 update (desktop design, appearance and sidebar)
+
+- updated: [[design-system]], [[app-shell]]
+- sources: `core/Sources/YoruMimizukuKit/DesignTokens.swift`, `core/Sources/YoruMimizukuKit/SidebarScenery.swift`, `core/Sources/YoruMimizukuKit/AppearanceMode.swift`, `apps/macos/Views/SidebarView.swift`
+- note: macOS takes the Elyx desktop design's palette, a system/light/dark setting, the sidebar scenery rule (204pt), the fixed/scrolling sidebar split and the design's pane widths and post metrics. Windows is not changed yet.
+
 ## 2026-12-20 update (app icon)
 
 - sources: docs/adr/0003-app-icon.md, design/app-icon/generate-appicon.py

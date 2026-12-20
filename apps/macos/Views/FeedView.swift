@@ -311,13 +311,15 @@ struct FeedView: View {
                         .onTapGesture { select(post) }
                 }
                 .rowHoverHighlight(isFocused: post.id == focusedPostID)
+                .background {
+                    if item.id == items.first?.id { EdgeToEdgeListColumn().frame(width: 0, height: 0) }
+                }
                 .overlay(alignment: .top) {
-                    // The prototype's inset separator, hidden around the selection.
+                    // The design's full-width separator, hidden around the selection.
                     if let previous = previousByID[item.id], post.id != focusedPostID, previous != focusedPostID {
-                        Rectangle().fill(theme.divider).frame(height: 1).padding(.leading, 50).padding(.trailing, 8)
+                        Rectangle().fill(theme.divider).frame(height: 1)
                     }
                 }
-                .padding(.horizontal, 6)
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
@@ -539,5 +541,35 @@ struct FeedView: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
+    }
+}
+
+/// Lets a `List` row span the whole column. SwiftUI's `List` is an `NSTableView`
+/// whose single column sits inside half of `intercellSpacing.width` (17pt) on each
+/// side, so a row's content, and the selection and hover fill drawn in it, stop
+/// 8pt short of the column edges. No `listStyle` removes it (plain keeps 8pt,
+/// bordered 6, inset and sidebar 16) and `listRowInsets` only moves content inside
+/// the cell. Placed in one row, this drops the spacing from the row's table and
+/// stretches the column over it. AppKit keeps the column at the table's width
+/// from then on, so a resized column needs no further call.
+private struct EdgeToEdgeListColumn: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Anchor() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class Anchor: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            var ancestor = superview
+            while let view = ancestor, !(view is NSTableView) { ancestor = view.superview }
+            guard let table = ancestor as? NSTableView else { return }
+            // Deferred: the table is still inserting this row.
+            DispatchQueue.main.async {
+                guard table.intercellSpacing.width != 0 else { return }
+                table.intercellSpacing.width = 0
+                table.sizeLastColumnToFit()
+            }
+        }
     }
 }

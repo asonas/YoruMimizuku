@@ -21,6 +21,7 @@ struct MainWindowView: View {
     @EnvironmentObject private var fontSettings: FontSettingsStore
     @EnvironmentObject private var notificationSettings: NotificationSettingsStore
     @EnvironmentObject private var unread: NotificationUnreadStore
+    @EnvironmentObject private var displaySettings: DisplaySettingsStore
     @State private var windowID = UUID()
     /// The pinned feed currently polling. Only the selected one polls, so pinning
     /// many feeds does not multiply requests.
@@ -185,17 +186,19 @@ struct MainWindowView: View {
                 onLogout: onLogout,
                 showsBadges: notificationSettings.showsUnreadBadges,
                 homeUnread: model.unreadCount,
-                notificationsUnread: unread.counts[accountDID] ?? 0
+                notificationsUnread: unread.counts[accountDID] ?? 0,
+                onCompose: { composeFromMenu() },
+                showsScenery: displaySettings.showsSidebarScenery
             )
             .overlay(alignment: .trailing) {
                 Rectangle().fill(theme.divider).frame(width: 1).ignoresSafeArea()
             }
-            .navigationSplitViewColumnWidth(min: 210, ideal: 232, max: 320)
+            .navigationSplitViewColumnWidth(min: 210, ideal: CGFloat(DesignMetrics.desktopSidebarWidth), max: 320)
         } content: {
             timelineColumn
                 // The max leaves room for the media rail, which needs a 680pt text
                 // region (TimelineLayout.reflowThreshold) plus the avatar column.
-                .navigationSplitViewColumnWidth(min: 360, ideal: 460, max: 960)
+                .navigationSplitViewColumnWidth(min: 360, ideal: CGFloat(DesignMetrics.desktopTimelineWidth), max: 960)
         } detail: {
             DetailPaneView(
                 pane: detailPane,
@@ -212,7 +215,7 @@ struct MainWindowView: View {
                 loadRecord: { try await loadRecord($0) },
                 currentDID: accountDID
             )
-            .navigationSplitViewColumnWidth(min: 320, ideal: 480)
+            .navigationSplitViewColumnWidth(min: 320, ideal: CGFloat(DesignMetrics.desktopDetailWidth))
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 900, minHeight: 540)

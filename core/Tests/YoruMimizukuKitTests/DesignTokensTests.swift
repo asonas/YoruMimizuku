@@ -21,11 +21,16 @@ final class DesignTokensTests: XCTestCase {
         let dark = DesignTokens.resolve(dark: true, override: nil)
 
         XCTAssertEqual(light.content, hex(0xFFFFFF))
-        XCTAssertEqual(light.accent, hex(0x0068DA))
-        XCTAssertEqual(light.like, hex(0xD0335E))
-        XCTAssertEqual(dark.content, hex(0x1E1E20))
-        XCTAssertEqual(dark.accent, hex(0x2F8CFF))
-        XCTAssertEqual(dark.repost, hex(0x4CC690))
+        XCTAssertEqual(light.side, hex(0xF5F7FC))
+        XCTAssertEqual(light.accent, hex(0x345DCE))
+        XCTAssertEqual(light.link, hex(0x274FB3))
+        XCTAssertEqual(light.like, hex(0xC02756))
+        XCTAssertEqual(light.navSelection, hex(0xDEE8FF))
+        XCTAssertEqual(dark.content, hex(0x111521))
+        XCTAssertEqual(dark.field, hex(0x22293E))
+        XCTAssertEqual(dark.accent, hex(0x98B5FF))
+        XCTAssertEqual(dark.repost, hex(0x6DDABF))
+        XCTAssertEqual(dark.errorTint, hex(0x392A31))
     }
 
     /// Small secondary text (handles, times, counts) must stay at or above
@@ -33,9 +38,30 @@ final class DesignTokensTests: XCTestCase {
     func testEveryTextTokenReadsAtAAOnTheContentBackground() {
         for dark in [false, true] {
             let tokens = DesignTokens.resolve(dark: dark, override: nil)
-            for (name, color) in [("fg", tokens.fg), ("fg2", tokens.fg2), ("fg3", tokens.fg3)] {
-                XCTAssertGreaterThanOrEqual(color.contrastRatio(with: tokens.content), 4.5, "\(name) dark=\(dark)")
+            let texts = [
+                ("fg", tokens.fg), ("body", tokens.body), ("fg2", tokens.fg2), ("fg3", tokens.fg3),
+                ("link", tokens.link), ("like", tokens.like), ("repost", tokens.repost),
+            ]
+            let backgrounds = [
+                ("content", tokens.content), ("side", tokens.side), ("field", tokens.field),
+                ("selection", tokens.selection), ("navSelection", tokens.navSelection),
+            ]
+            for (name, color) in texts {
+                for (backgroundName, background) in backgrounds {
+                    XCTAssertGreaterThanOrEqual(
+                        color.contrastRatio(with: background), 4.5,
+                        "\(name) on \(backgroundName) dark=\(dark)"
+                    )
+                }
             }
+        }
+    }
+
+    /// Error messages put the error text on its own tinted surface.
+    func testErrorTextReadsAtAAOnTheErrorSurface() {
+        for dark in [false, true] {
+            let tokens = DesignTokens.resolve(dark: dark, override: nil)
+            XCTAssertGreaterThanOrEqual(tokens.error.contrastRatio(with: tokens.errorTint), 4.5, "dark=\(dark)")
         }
     }
 
@@ -51,7 +77,8 @@ final class DesignTokensTests: XCTestCase {
         XCTAssertEqual(light.fg, hex(0x1B2A41))
         XCTAssertEqual(dark.content, hex(0x1B2A41))
         XCTAssertEqual(dark.fg, hex(0xF4E9CD))
-        XCTAssertEqual(light.accent, hex(0x0068DA))
+        XCTAssertEqual(light.accent, hex(0x345DCE))
+        XCTAssertEqual(light.body, hex(0x1B2A41))
     }
 
     /// Badges and selected rows put accentForeground text on the accent fill.

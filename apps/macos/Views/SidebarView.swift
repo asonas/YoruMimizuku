@@ -2,9 +2,11 @@ import SwiftUI
 import BlueskyCore
 import YoruMimizukuKit
 
-/// The cmux-style vertical tab rail: a compact brand header, the pinned
-/// home/notifications tabs, the saved filter tabs, and an account footer with the
-/// settings entry point. Conversations and authors open in the detail pane.
+/// The sidebar of the desktop design. The new-post button and the home and
+/// notifications rows stay at the top and the account bar at the foot; only the
+/// pinned feeds, lists and filters between them scroll. When the setting is on
+/// and the list leaves room, a night scenery fills the foot of that area.
+/// Conversations and authors open in the detail pane.
 struct SidebarView: View {
     @ObservedObject var workspace: WorkspaceModel
     @EnvironmentObject private var theme: ThemeStore
@@ -31,6 +33,10 @@ struct SidebarView: View {
     /// Unread counts for the pinned tabs, supplied by the owner.
     var homeUnread: Int = 0
     var notificationsUnread: Int = 0
+    /// Opens the composer for a new post (⌘N).
+    var onCompose: () -> Void = {}
+    /// サイドバーに夜景を表示, before checking for room.
+    var showsScenery: Bool = false
 
     /// Drives the create/edit sheet. `.new` opens a blank editor; `.edit` prefills
     /// from an existing filter and preserves its id/createdAt on save.
@@ -47,11 +53,15 @@ struct SidebarView: View {
     }
 
     @State private var editorRequest: EditorRequest?
+    /// The scrolling list's visible height and its items' natural height, for
+    /// `SidebarScenery`.
+    @State private var libraryViewportHeight: CGFloat = 0
+    @State private var libraryContentHeight: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
-            tabList
-            Spacer(minLength: 0)
+            fixedItems
+            library
             accountFooter
         }
         .background {
@@ -79,38 +89,96 @@ struct SidebarView: View {
         }
     }
 
-    /// The prototype's groups: フィード (the following timeline, notifications
-    /// and pinned feeds), リスト (pinned lists) and フィルター.
-    private var tabList: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 1) {
-                    sectionLabel("フィード")
-                    SidebarRow(
-                        icon: .users,
-                        title: WorkspaceModel.homeTitle,
-                        isSelected: workspace.selection == .home,
-                        badge: showsBadges ? homeUnread : 0
-                    ) { workspace.selection = .home }
-                    SidebarRow(
-                        icon: .bell,
-                        title: "通知",
-                        isSelected: workspace.selection == .notifications,
-                        badge: showsBadges ? notificationsUnread : 0
-                    ) { workspace.selection = .notifications }
-                    savedRows(kind: .feed, icon: .rss)
-                }
-                if workspace.savedFeeds.contains(where: { $0.kind == .list }) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        sectionLabel("リスト")
-                        savedRows(kind: .list, icon: .list)
-                    }
-                }
-                filterSection
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+    /// The new-post button, then home and notifications. These never scroll.
+    private var fixedItems: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            composeButton
+                .padding(.bottom, 12)
+            SidebarRow(
+                icon: .users,
+                title: WorkspaceModel.homeTitle,
+                isSelected: workspace.selection == .home,
+                shortcut: shortcut(for: .home),
+                badge: showsBadges ? homeUnread : 0
+            ) { workspace.selection = .home }
+            SidebarRow(
+                icon: .bell,
+                title: "通知",
+                isSelected: workspace.selection == .notifications,
+                shortcut: shortcut(for: .notifications),
+                badge: showsBadges ? notificationsUnread : 0
+            ) { workspace.selection = .notifications }
         }
+        .padding(.horizontal, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 4)
+    }
+
+    private var composeButton: some View {
+        Button(action: onCompose) {
+            HStack(spacing: 12) {
+                Icon(.squarePen, size: 18)
+                Text("新規投稿")
+                    .font(.appSize(15, weight: .bold))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text("⌘N")
+                    .font(.appSize(13))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(theme.accentForeground)
+            .padding(.horizontal, 13)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(theme.accent, in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(RoundedRectangle(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
+        .help("新規投稿 (⌘N)")
+        .accessibilityLabel("新規投稿")
+    }
+
+    /// The pinned feeds, lists and filters: the only part that scrolls. The
+    /// scenery is drawn behind it, at its foot, only while the items leave
+    /// `SidebarScenery.minimumSpare` free; it takes no room, clicks or focus.
+    private var library: some View {
+        ScrollView {
+            libraryItems
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { libraryContentHeight = $0 }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { libraryViewportHeight = $0 }
+        .frame(maxHeight: .infinity)
+        .background(alignment: .bottom) {
+            if SidebarScenery.isVisible(
+                enabled: showsScenery,
+                viewportHeight: Double(libraryViewportHeight),
+                contentHeight: Double(libraryContentHeight)
+            ) {
+                SidebarSceneryView()
+            }
+        }
+    }
+
+    /// The design's groups: フィード (pinned feeds), リスト (pinned lists) and
+    /// フィルター.
+    private var libraryItems: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if workspace.savedFeeds.contains(where: { $0.kind == .feed }) {
+                sectionLabel("フィード")
+                savedRows(kind: .feed, icon: .rss)
+            }
+            if workspace.savedFeeds.contains(where: { $0.kind == .list }) {
+                sectionLabel("リスト")
+                savedRows(kind: .list, icon: .list)
+            }
+            filterSection
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 10)
+    }
+
+    /// "⌘1"… for the tabs the View menu numbers, nil past the ninth.
+    private func shortcut(for tab: WorkspaceTab) -> String? {
+        workspace.shortcutTabs.firstIndex(of: tab).map { "⌘\($0 + 1)" }
     }
 
     /// The account's pinned feeds or lists, in pin order. Pins are managed on
@@ -123,7 +191,8 @@ struct SidebarView: View {
                 SidebarRow(
                     icon: icon,
                     title: source.title,
-                    isSelected: workspace.selection == .savedFeed(source.id)
+                    isSelected: workspace.selection == .savedFeed(source.id),
+                    shortcut: shortcut(for: .savedFeed(source.id))
                 ) { workspace.selection = .savedFeed(source.id) }
                 // Only the window account's own curated lists take people.
                 .modifier(AuthorDropTarget(isEnabled: source.isCuratedList && source.creatorDID == accountDID) { author in
@@ -136,20 +205,20 @@ struct SidebarView: View {
     /// The "フィルター" section: a header with an add button, then one row per
     /// saved filter. Always shown so the user can add the first filter.
     private var filterSection: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .bottom, spacing: 0) {
                 sectionLabel("フィルター")
                 Spacer(minLength: 0)
                 Button { editorRequest = .new } label: {
-                    Icon(.plus, size: 13.75)
+                    Icon(.plus, size: 15)
                         .foregroundStyle(theme.secondaryText)
-                        .frame(width: 18, height: 18)
+                        .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("フィルターを追加")
                 .accessibilityLabel("フィルターを追加")
-                .padding(.trailing, 4)
+                .padding(.trailing, 6)
             }
 
             ForEach(workspace.filters) { tab in
@@ -158,6 +227,7 @@ struct SidebarView: View {
                     title: tab.title,
                     meta: tab.summary,
                     isSelected: workspace.selection == .filter(tab.id),
+                    shortcut: shortcut(for: .filter(tab.id)),
                     showsBadges: showsBadges,
                     onClose: { workspace.removeFilter(id: tab.id) },
                     onEdit: {
@@ -199,15 +269,19 @@ struct SidebarView: View {
 
     private func sectionLabel(_ text: String) -> some View {
         Text(text)
-            .font(.appSize(11, weight: .semibold))
-            // fg2, not fg3: on the translucent sidebar fg3 drops below 4.5:1.
+            .font(.appSize(12, weight: .bold))
             .foregroundStyle(theme.secondaryText)
-            .padding(.horizontal, 8)
-            .padding(.bottom, 2)
+            .padding(.horizontal, 13)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var accountFooter: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
+            // Outside the menu: a menu label is drawn flat, which drops the
+            // circular clip.
+            accountAvatar
             accountMenu
             Spacer(minLength: 4)
             ChromeIconButton(icon: .cog, help: "設定", action: { openSettings() })
@@ -220,8 +294,8 @@ struct SidebarView: View {
                     }
                 }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 17)
+        .frame(height: CGFloat(DesignMetrics.desktopAccountBarHeight))
         .overlay(alignment: .top) {
             Rectangle().fill(theme.hairline).frame(height: 1)
         }
@@ -257,11 +331,10 @@ struct SidebarView: View {
                 Label { Text("ログアウト") } icon: { Image.icon(.logOut) }
             }
         } label: {
-            HStack(spacing: 8) {
-                accountAvatar
+            HStack(spacing: 10) {
                 Text("@\(accountHandle)")
-                    .font(.app(.caption, weight: .medium))
-                    .foregroundStyle(theme.secondaryText)
+                    .font(.appSize(14, weight: .bold))
+                    .foregroundStyle(theme.primaryText)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -269,8 +342,9 @@ struct SidebarView: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
         .help("アカウントを切り替え")
+        .accessibilityLabel("アカウントを切り替え、@\(accountHandle)")
     }
 
     /// The display string for one account row: its handle, or its DID when the
@@ -281,22 +355,57 @@ struct SidebarView: View {
     }
 
     private var accountAvatar: some View {
-        RemoteImage(url: accountAvatarURL, maxPointSize: 20) { phase in
+        RemoteImage(url: accountAvatarURL, maxPointSize: 36) { phase in
             if case let .success(image) = phase {
                 image.resizable().scaledToFill()
             } else {
                 theme.avatarPlaceholder
             }
         }
-        .frame(width: 20, height: 20)
+        .frame(width: 36, height: 36)
         .clipShape(Circle())
         .overlay(Circle().strokeBorder(theme.hairline, lineWidth: 1))
     }
 }
 
-/// A sidebar row as in the desktop prototype: an accent icon and one line of
-/// title, a dim fill when selected, and a plain unread count. Filter rows add
-/// `meta` (the query, as a tooltip) and the edit/delete controls shown on hover.
+/// The night ridge at the foot of the sidebar, in the version for the current
+/// appearance. Decoration only: no clicks, focus or VoiceOver.
+private struct SidebarSceneryView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Image(nsImage: SceneryImages.image(dark: colorScheme == .dark))
+            .resizable()
+            .scaledToFill()
+            .frame(maxWidth: .infinity)
+            .frame(height: CGFloat(DesignMetrics.desktopSceneryHeight), alignment: .bottom)
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Loads the bundled scenery SVGs (`design/scenery`) once.
+@MainActor
+private enum SceneryImages {
+    private static var cache: [Bool: NSImage] = [:]
+    private final class BundleToken {}
+
+    static func image(dark: Bool) -> NSImage {
+        if let cached = cache[dark] { return cached }
+        let name = dark ? "ridge-dark" : "ridge-light"
+        let url = Bundle(for: BundleToken.self).url(forResource: name, withExtension: "svg", subdirectory: "scenery")
+        let image = url.flatMap(NSImage.init(contentsOf:)) ?? NSImage(size: NSSize(width: 236, height: 204))
+        cache[dark] = image
+        return image
+    }
+}
+
+/// A sidebar row as in the desktop design: an icon and one line of title, its
+/// shortcut on the right, and an unread count in its place when there is one.
+/// The selected row has a tinted fill and a bold link-colored title and icon, and
+/// is announced as selected. Filter rows add `meta` (the query, as a tooltip) and
+/// the edit/delete controls shown on hover.
 private struct SidebarRow: View {
     @EnvironmentObject private var theme: ThemeStore
     @State private var isHovered = false
@@ -306,39 +415,50 @@ private struct SidebarRow: View {
     /// Shown as the row's tooltip (a filter's query).
     var meta: String? = nil
     let isSelected: Bool
+    /// "⌘1"…, shown when there is no unread count.
+    var shortcut: String? = nil
     var onClose: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
     /// Unread/new count, hidden when 0 and while hover shows the edit controls.
     var badge: Int = 0
     let action: () -> Void
 
-    private static let cornerRadius: CGFloat = 6
+    private static let cornerRadius: CGFloat = 9
+
+    private var showsEditControls: Bool { isHovered && (onEdit != nil || onClose != nil) }
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: 12) {
                 if let icon {
-                    Icon(icon, size: 16)
-                        .foregroundStyle(theme.accent)
+                    Icon(icon, size: 18)
+                        .foregroundStyle(isSelected ? theme.link : theme.secondaryText)
                 }
 
                 Text(title)
-                    .font(.appSize(13, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(theme.primaryText)
+                    .font(.appSize(15, weight: isSelected ? .bold : .regular))
+                    .foregroundStyle(isSelected ? theme.link : theme.bodyText)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
                 Spacer(minLength: 0)
 
-                if badge > 0, !isHovered || (onEdit == nil && onClose == nil) {
-                    Text(badge > 99 ? "99+" : "\(badge)")
-                        .font(.appSize(11).monospacedDigit())
-                        .foregroundStyle(theme.secondaryText)
+                if !showsEditControls {
+                    if badge > 0 {
+                        Text(badge > 99 ? "99+" : "\(badge)")
+                            .font(.appSize(13, weight: .bold).monospacedDigit())
+                            .foregroundStyle(theme.repost)
+                    } else if let shortcut {
+                        Text(shortcut)
+                            .font(.appSize(13))
+                            .foregroundStyle(theme.secondaryText)
+                            .accessibilityHidden(true)
+                    }
                 }
                 trailingControls
             }
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .padding(.horizontal, 13)
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: Self.cornerRadius).fill(rowBackground)
             )
@@ -358,6 +478,7 @@ private struct SidebarRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityRowLabel)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityActions {
             if let onEdit {
                 Button("編集") { onEdit() }
@@ -374,7 +495,7 @@ private struct SidebarRow: View {
 
     @ViewBuilder
     private var trailingControls: some View {
-        if isHovered, onEdit != nil || onClose != nil {
+        if showsEditControls {
             HStack(spacing: 2) {
                 if let onEdit {
                     iconButton(.pencil, help: "編集", action: onEdit)
@@ -398,7 +519,7 @@ private struct SidebarRow: View {
     }
 
     private var rowBackground: Color {
-        if isSelected { return theme.selection }
+        if isSelected { return theme.navSelection }
         return isHovered ? theme.rowHover : .clear
     }
 }
@@ -410,6 +531,7 @@ private struct FilterSidebarRow: View {
     let title: String
     let meta: String
     let isSelected: Bool
+    var shortcut: String? = nil
     var showsBadges: Bool = true
     let onClose: () -> Void
     let onEdit: () -> Void
@@ -421,6 +543,7 @@ private struct FilterSidebarRow: View {
             title: title,
             meta: meta,
             isSelected: isSelected,
+            shortcut: shortcut,
             onClose: onClose,
             onEdit: onEdit,
             badge: showsBadges ? model.unreadCount : 0,
@@ -442,7 +565,7 @@ private struct AuthorDropTarget: ViewModifier {
             content
                 .overlay {
                     if isTargeted {
-                        RoundedRectangle(cornerRadius: 6).strokeBorder(theme.accent, lineWidth: 2)
+                        RoundedRectangle(cornerRadius: 9).strokeBorder(theme.accent, lineWidth: 2)
                     }
                 }
                 .dropDestination(for: DraggedAuthor.self) { authors, _ in

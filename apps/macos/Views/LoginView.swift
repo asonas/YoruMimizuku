@@ -9,14 +9,12 @@ struct LoginView: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            VStack(spacing: 6) {
-                Text("YoruMimizuku")
-                    .font(.appSize(34, weight: .semibold))
-                    .foregroundStyle(theme.primaryText)
-                Text("Bluesky にログイン")
-                    .font(.app(.callout)).foregroundStyle(theme.secondaryText)
-            }
-            .padding(.bottom, 8)
+            // No app name or logo inside the window; the Dock carries the icon.
+            Text("Bluesky にログイン")
+                .font(.app(.title2, weight: .semibold))
+                .foregroundStyle(theme.primaryText)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 8)
 
             TextField("handle (例: alice.bsky.social)", text: $model.handle)
                 .textFieldStyle(.roundedBorder)
@@ -40,7 +38,7 @@ struct LoginView: View {
             .disabled(!model.canSubmit)
 
             if case let .failed(message) = model.state {
-                Text(message).font(.app(.caption)).foregroundStyle(.red).frame(width: 280)
+                Text(message).font(.app(.caption)).foregroundStyle(theme.error).frame(width: 280)
             }
         }
         .padding(40)

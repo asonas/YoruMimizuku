@@ -178,8 +178,8 @@ struct ConversationView: View {
                 Text(post.bodyAttributedString)
                     .font(.appSize(15.5))
                     .lineSpacing(15.5 * 0.55)
-                    .foregroundStyle(theme.primaryText)
-                    .tint(theme.accent)
+                    .foregroundStyle(theme.bodyText)
+                    .tint(theme.link)
                     // No .textSelection here: with link attributes it blanks
                     // links after a relayout (see PostRowView).
                     .fixedSize(horizontal: false, vertical: true)
@@ -237,8 +237,8 @@ struct ConversationView: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.hairline, lineWidth: 0.5))
+                    .clipShape(RoundedRectangle(cornerRadius: CGFloat(DesignMetrics.desktopMediaCornerRadius)))
+                    .overlay(RoundedRectangle(cornerRadius: CGFloat(DesignMetrics.desktopMediaCornerRadius)).strokeBorder(theme.hairline, lineWidth: 0.5))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(image.alt.isEmpty ? "画像 \(index + 1)" : image.alt)
@@ -413,8 +413,8 @@ struct ConversationView: View {
                     if !post.body.isEmpty {
                         Text(post.bodyAttributedString)
                             .font(.appSize(13.5))
-                            .foregroundStyle(theme.primaryText)
-                            .tint(theme.accent)
+                            .foregroundStyle(theme.bodyText)
+                            .tint(theme.link)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }

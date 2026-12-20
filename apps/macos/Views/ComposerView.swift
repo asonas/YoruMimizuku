@@ -70,7 +70,7 @@ struct ComposerView: View {
                 Text(label).font(.caption).foregroundStyle(theme.tertiaryText)
             }
             if let error = model.errorMessage {
-                Text(error).font(.caption).foregroundStyle(.red)
+                Text(error).font(.caption).foregroundStyle(theme.error)
             }
         }
         .padding(16)
@@ -112,7 +112,7 @@ struct ComposerView: View {
             Spacer()
             Text("\(model.remaining)")
                 .font(.callout).monospacedDigit()
-                .foregroundStyle(model.remaining < 0 ? Color.red : theme.tertiaryText)
+                .foregroundStyle(model.remaining < 0 ? theme.error : theme.tertiaryText)
             Button { submitIfPossible() } label: {
                 if model.isSubmitting {
                     ProgressView().controlSize(.small)

@@ -1,12 +1,14 @@
 ---
 title: Design System (Vocabulary, Catalog, Snapshots)
 type: concept
-updated: 2026-12-08
+updated: 2026-12-20
 sources:
   - docs/adr/0025-macos-svg-icons.md
   - design/icons/README.md
   - docs/adr/0021-macos-prototype-colors.md
   - core/Sources/YoruMimizukuKit/DesignTokens.swift
+  - core/Sources/YoruMimizukuKit/AppearanceMode.swift
+  - core/Sources/YoruMimizukuKit/DesignMetrics.swift
   - docs/adr/0016-design-catalog.md
 ---
 
@@ -16,7 +18,7 @@ This page documents the shared vocabulary for discussing layout ("PostRow の `a
 
 ## Colors (macOS)
 
-Since 2026-11-20 the macOS window takes its colors from the desktop prototype: `DesignTokens.light` and `.dark` (`core/Sources/YoruMimizukuKit/DesignTokens.swift`) hold content, chrome, side, fg/fg2/fg3, separator, hover, selection, the system-blue accent with its foreground and tint, like (pink), repost (green), warn, proto and field, and `ThemeStore` resolves each per appearance at draw time. fg3 is darkened/lightened from the prototype so every text token keeps WCAG AA 4.5:1 on content. A randoma11y URL replaces only the background/text pair, oriented so the lighter color is the light background and the darker one the dark background; accent and reaction colors stay. The default font is the system font at body 14pt. Debug builds accept `-YMAppearance dark|light` (`docs/adr/0021-macos-prototype-colors.md`).
+Since 2026-12-20 the macOS window takes its colors from the desktop design (the Elyx project's `night` tokens for light and `dark` tokens for dark; from 2026-11-20 until then, the Lenses prototype): `DesignTokens.light` and `.dark` (`core/Sources/YoruMimizukuKit/DesignTokens.swift`) hold content (white / #111521), chrome and side (#F5F7FC / #181D2C), field, fg (headings), body (post text), fg2/fg3 (secondary), separator, hover, selection (the selected post), navSelection (the selected sidebar item), the accent (#345DCE / #98B5FF) with its foreground and tint, link, like, repost, warn, error with its tint, and proto, and `ThemeStore` resolves each per appearance at draw time. `DesignTokensTests` checks that every text token reads at WCAG AA 4.5:1 on content, side, field and both selections, the error text on its tint, and the accent foreground on the accent. Photos are never tinted. The appearance is Settings → 表示 → 外観: システムに合わせる (the default), ライト or ダーク (`AppearanceMode`, stored as `display.appearance` and applied as `NSApp.appearance` before the first window draws); switching it rebuilds no view model, selection or draft. A randoma11y URL replaces only the background/text pair, oriented so the lighter color is the light background and the darker one the dark background; accent and reaction colors stay. The default font is the system font at body 14pt. Debug builds accept `-YMAppearance dark|light`, which wins over the setting (`docs/adr/0021-macos-prototype-colors.md`). Windows keeps its own palette for now; the desktop design asks for both platforms, and the Windows side of this update has not been done yet.
 
 ## Naming rule
 
@@ -39,6 +41,11 @@ All members of `DesignMetrics`, their values, and where each applies:
 | `thumbnailCornerRadius` | 10 | Corner radius of thumbnails, video posters, and media curtains |
 | `bodyStackSpacing(_:)` | 2 (`.compact`) / 4 (`.comfortable`) | Vertical spacing of the author/body/media/actions stack, by `DisplayDensity` |
 | `mediaMaxWidth(_:)` | 320 (`.compact`) / 440 (`.comfortable`) | Maximum media width in the vertical (non-reflow) layout, by `DisplayDensity` |
+| `desktopSidebarWidth` / `desktopTimelineWidth` / `desktopDetailWidth` | 236 / 600 / 428 | macOS split-view ideal column widths (the design's 1264 × 944 window) |
+| `desktopAccountBarHeight` | 78 | macOS sidebar account bar |
+| `desktopPostHorizontalPadding` / `desktopAvatarSize` / `desktopAvatarGap` | 24 / 42 / 14 | macOS timeline row (`TimelineRowView`): side padding, avatar, avatar-to-text gap |
+| `desktopMediaCornerRadius` | 12 | macOS large media (PostRow images, conversation anchor images); timeline thumbnails keep 4 |
+| `desktopSceneryHeight` | 204 | Sidebar scenery height and the free room it needs (`SidebarScenery`) |
 | `minimumTouchTarget` | 44 | Apple HIG minimum tappable area on touch platforms (iPad only; macOS pointer targets are exempt). Small iPad controls (PostRow avatar, sidebar close xmark, notification expand chevron) reach it via an outer `.frame(minWidth:minHeight:)` around the existing glyph-sized frame, added plan `2026-07-24-apple-hig-remediation` (git history) S2 — see [[ipados]] "Tap targets and tap accessibility (S2)" |
 
 `DesignMetrics` lives in `YoruMimizukuKit` (platform-neutral) and is consumed by both `apps/macos/Views/PostRowView.swift` and `apps/ipados/Views/PostRowView.swift`, wrapped in `CGFloat(...)` at each SwiftUI call site since the constants are `Double`. Introducing the enum was a pure rename — it did not change any rendered value (`0016-design-catalog.md` §命名規約).

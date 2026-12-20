@@ -334,8 +334,8 @@ struct PostRowView: View, @MainActor Equatable {
         let style: Font.TextStyle = density == .compact ? .callout : .body
         return Text(bodyAttributed)
             .font(.app(style))
-            .foregroundStyle(theme.primaryText)
-            .tint(theme.accent)
+            .foregroundStyle(theme.bodyText)
+            .tint(theme.link)
             .lineSpacing(AppTypography.pointSize(style) * CGFloat(DesignMetrics.bodyLineSpacingRatio(density)))
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -349,7 +349,7 @@ struct PostRowView: View, @MainActor Equatable {
     private var bodyAttributed: AttributedString {
         var attributed = post.bodyAttributedString
         for run in attributed.runs where run.link != nil {
-            attributed[run.range].foregroundColor = theme.accent
+            attributed[run.range].foregroundColor = theme.link
         }
         return attributed
     }
@@ -371,7 +371,7 @@ struct PostRowView: View, @MainActor Equatable {
         if let warning = post.mediaWarning, !revealMedia {
             media
                 .blur(radius: 28)
-                .clipShape(RoundedRectangle(cornerRadius: CGFloat(DesignMetrics.thumbnailCornerRadius), style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: CGFloat(DesignMetrics.desktopMediaCornerRadius), style: .continuous))
                 .overlay { sensitiveMediaOverlay(warning) }
                 // Disable the media's own taps (lightbox / video) while blurred so
                 // the first tap only reveals; the overlay's gesture handles reveal.
@@ -681,10 +681,8 @@ struct RowHoverHighlight: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isFocused ? theme.selection : isHovered ? theme.rowHover : Color.clear)
-            )
+            // Edge to edge, as the design's selected post.
+            .background(isFocused ? theme.selection : isHovered ? theme.rowHover : Color.clear)
             .animation(.easeOut(duration: 0.12), value: isHovered)
             .onHover { isHovered = $0 }
     }
@@ -708,9 +706,9 @@ private struct ThumbnailChrome: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .clipShape(RoundedRectangle(cornerRadius: CGFloat(DesignMetrics.thumbnailCornerRadius)))
-            .overlay(RoundedRectangle(cornerRadius: CGFloat(DesignMetrics.thumbnailCornerRadius)).strokeBorder(theme.hairline, lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: CGFloat(DesignMetrics.thumbnailCornerRadius)))
+            .clipShape(RoundedRectangle(cornerRadius: CGFloat(DesignMetrics.desktopMediaCornerRadius)))
+            .overlay(RoundedRectangle(cornerRadius: CGFloat(DesignMetrics.desktopMediaCornerRadius)).strokeBorder(theme.hairline, lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: CGFloat(DesignMetrics.desktopMediaCornerRadius)))
             .accessibilityLabel(alt.isEmpty ? "画像" : alt)
             .onTapGesture(perform: onTap)
     }

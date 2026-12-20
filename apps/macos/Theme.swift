@@ -31,10 +31,10 @@ extension NSColor {
     }
 }
 
-/// The window's colors: the desktop prototype's light and dark tokens
-/// (`DesignTokens`), following the system appearance. A randoma11y URL, when set,
-/// replaces only the background and text pair, oriented to the appearance; the
-/// accent and reaction colors stay the prototype's. Each color resolves per
+/// The window's colors: the desktop design's light and dark tokens
+/// (`DesignTokens`), following the app's appearance (`DisplaySettingsStore`). A
+/// randoma11y URL, when set, replaces only the background and text pair, oriented
+/// to the appearance; the accent and reaction colors stay the design's. Each color resolves per
 /// appearance at draw time, so light/dark switches need no state here.
 @MainActor
 final class ThemeStore: ObservableObject {
@@ -107,16 +107,23 @@ final class ThemeStore: ObservableObject {
     /// Text and icons drawn on an accent fill.
     var accentForeground: Color { token(\.accentForeground) }
     var accentTint: Color { token(\.accentTint) }
+    /// Links in post text, and the selected sidebar item.
+    var link: Color { token(\.link) }
     var like: Color { token(\.like) }
     var repost: Color { token(\.repost) }
     var warn: Color { token(\.warn) }
     var warnTint: Color { token(\.warnTint) }
+    /// Error messages, on `errorTint` or a plain background.
+    var error: Color { token(\.error) }
+    var errorTint: Color { token(\.errorTint) }
     var proto: Color { token(\.proto) }
     var protoTint: Color { token(\.protoTint) }
     /// Neutral icons for empty and error states.
     var star: Color { token(\.fg3) }
 
     var primaryText: Color { token(\.fg) }
+    /// Post body text.
+    var bodyText: Color { token(\.body) }
     var secondaryText: Color { token(\.fg2) }
     /// Handles, timestamps and counts; at least 4.5:1 on the background.
     var tertiaryText: Color { token(\.fg3) }
@@ -126,6 +133,8 @@ final class ThemeStore: ObservableObject {
     var hairline: Color { token(\.separator) }
     var rowHover: Color { token(\.hover) }
     var selection: Color { token(\.selection) }
+    /// The selected sidebar item.
+    var navSelection: Color { token(\.navSelection) }
 
     /// The plain content background behind feeds and panes.
     var canvas: some View {

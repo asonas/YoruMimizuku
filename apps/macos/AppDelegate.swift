@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import YoruMimizukuKit
 
 /// Restores reliable quit-on-Apple-event behavior for the SwiftUI life cycle.
 ///
@@ -27,6 +28,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         default: break
         }
         #endif
+        // Before the first window draws, so a pinned appearance never flashes
+        // the system one.
+        DisplaySettingsStore.applyAppearance(
+            AppearanceMode(stored: UserDefaults.standard.string(forKey: DisplaySettingsStore.appearanceKey))
+        )
         NSAppleEventManager.shared().setEventHandler(
             self,
             andSelector: #selector(handleQuitEvent(_:withReply:)),

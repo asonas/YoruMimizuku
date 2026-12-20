@@ -24,6 +24,10 @@ targets:
       - path: design/icons
         type: folder
         buildPhase: resources
+      # The sidebar scenery SVGs (design/scenery), copied as a "scenery" folder.
+      - path: design/scenery
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: BlueskyCore
         product: BlueskyCore

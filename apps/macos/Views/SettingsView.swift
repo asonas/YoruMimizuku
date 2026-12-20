@@ -122,7 +122,7 @@ private struct AppearanceSettingsView: View {
                 if let errorMessage {
                     Text(errorMessage)
                         .font(.app(.caption))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.error)
                 }
                 preview
                 actions
@@ -158,7 +158,7 @@ private struct AppearanceSettingsView: View {
                 .font(.app(.caption))
                 .foregroundStyle(theme.secondaryText)
             VStack(alignment: .leading, spacing: 6) {
-                Text("YoruMimizuku")
+                Text("表示名")
                     .font(.app(.headline))
                     .foregroundStyle(theme.primaryText)
                 Text("いまどうしてる? — あいうえお Aa 123")
@@ -312,7 +312,8 @@ private struct FontSettingsContentView: View {
 
 // MARK: - Display
 
-/// Display settings: choose how densely timeline posts are rendered.
+/// Display settings: the appearance, the sidebar scenery, and how densely
+/// conversation posts are rendered.
 private struct DisplaySettingsContentView: View {
     @EnvironmentObject private var theme: ThemeStore
     @EnvironmentObject private var displaySettings: DisplaySettingsStore
@@ -320,6 +321,32 @@ private struct DisplaySettingsContentView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("外観")
+                        .font(.app(.caption))
+                        .foregroundStyle(theme.secondaryText)
+                    Picker("外観", selection: $displaySettings.appearance) {
+                        Text("システムに合わせる").tag(AppearanceMode.system)
+                        Text("ライト").tag(AppearanceMode.light)
+                        Text("ダーク").tag(AppearanceMode.dark)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle(isOn: $displaySettings.showsSidebarScenery) {
+                        Text("サイドバーに夜景を表示")
+                            .font(.app(.callout))
+                            .foregroundStyle(theme.primaryText)
+                    }
+                    Text("一覧の下に余白があるときだけ表示します。")
+                        .font(.app(.caption2))
+                        .foregroundStyle(theme.secondaryText)
+                }
+
+                Divider().overlay(theme.divider)
+
                 VStack(alignment: .leading, spacing: 6) {
                     Text("表示密度")
                         .font(.app(.caption))
