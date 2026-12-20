@@ -11,7 +11,7 @@ public enum WorkspaceTab: Hashable, Sendable {
     case author(UUID)
     /// A pinned feed or list (macOS), keyed by its AT-URI.
     case savedFeed(String)
-    /// The transient toolbar search (macOS); see `WorkspaceModel.search`.
+    /// The sidebar's 検索 (macOS); its query, once submitted, is `WorkspaceModel.search`.
     case search
 }
 
@@ -180,7 +180,8 @@ public final class WorkspaceModel: ObservableObject {
             if !isRestoring { persist() }
         }
     }
-    /// The open toolbar search, if any. Present only while `selection == .search`.
+    /// The submitted search, if any. Present only while `selection == .search`;
+    /// nil there means the search is open but no query has been submitted yet.
     @Published public private(set) var search: SearchTab?
     /// The pinned feeds and lists the macOS sidebar shows, in pin order. Set by the
     /// app whenever the pins load; unpinning the selected one falls back to home.
@@ -479,7 +480,7 @@ public final class WorkspaceModel: ObservableObject {
         case let .savedFeed(id):
             return savedFeeds.first { $0.id == id }?.title ?? Self.homeTitle
         case .search:
-            return search == nil ? Self.homeTitle : "検索"
+            return "検索"
         }
     }
 

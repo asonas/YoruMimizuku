@@ -440,6 +440,16 @@ final class WorkspaceModelTests: XCTestCase {
         XCTAssertFalse(model.orderedTabs.contains(.search))
     }
 
+    func testSelectingSearchBeforeAQueryShowsAnEmptySearch() async {
+        let model = makeModel(persistence: FakePersistence())
+
+        model.selection = .search
+
+        XCTAssertEqual(model.selection, .search)
+        XCTAssertNil(model.search)
+        XCTAssertEqual(model.selectionTitle, "検索")
+    }
+
     func testABlankSearchDoesNothing() async {
         let model = makeModel(persistence: FakePersistence())
 
