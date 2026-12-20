@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-20 update (Windows desktop posting and recovery)
+
+- sources: `MainWindow.Composer.cs`, `ComposerPane.xaml.cs`, `ComposerViewModel.cs`, `DraftStore.cs`, `PostService.cs`, `ComposerTests.cs`
+- updated: [[compose-post]], [[app-shell]], [[oauth-flow]], [[windows]]
+- note: Documented fixed senders and targets, device-local draft retention on logout, and explicit recovery after a lost response.
+
 ## 2026-12-20 update (Windows desktop reading and reactions)
 
 - sources: `FeedReading.cs`, `ReadingList.cs`, `PostReactions.cs`, `PostActions.xaml.cs`, `NotificationGroup.cs`

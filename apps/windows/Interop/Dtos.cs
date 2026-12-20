@@ -81,6 +81,7 @@ public sealed record PostDisplayDto(
     List<string> WebLinks)
 {
     [JsonIgnore] public string CopyText { get; init; } = Body;
+    [JsonIgnore] public Core.ReplyTarget? ReplyTarget { get; init; }
     [JsonIgnore] public string RowKey { get; init; } = Id;
     [JsonIgnore] public string? AuthorDid { get; init; }
 }

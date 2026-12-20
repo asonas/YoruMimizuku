@@ -3,6 +3,11 @@ title: Platform — Windows
 type: platform
 updated: 2026-12-20
 sources:
+  - apps/windows/App/MainWindow.Composer.cs
+  - apps/windows/Core/PostService.cs
+  - apps/windows/Core/DraftStore.cs
+  - apps/windows/Core/Accounts/DpapiFileStorage.cs
+  - apps/windows/Interop/CoreAccountClient.cs
   - apps/windows/App/Views/PostActions.xaml.cs
   - apps/windows/App/Views/ReadingList.cs
   - apps/windows/Core/PostReactions.cs
@@ -22,8 +27,8 @@ sources:
   - core/Package.swift
   - apps/windows/App/Services/RelativeTime.cs
   - apps/windows/App/ViewModels/ComposerViewModel.cs
-  - apps/windows/App/Views/ComposerDialog.xaml
-  - apps/windows/App/Views/ComposerDialog.xaml.cs
+  - apps/windows/App/Views/ComposerPane.xaml
+  - apps/windows/App/Views/ComposerPane.xaml.cs
   - apps/windows/App/ViewModels/SavedFilterModel.cs
   - apps/windows/Core/SavedFilter.cs
   - apps/windows/App/ViewModels/WorkspaceViewModel.cs
@@ -102,7 +107,7 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
   like/repost/reply icons, infinite scroll, 30s polling with held arrivals, j/k, n-to-compose,
   per-post separators), conversation (ancestor + descendant reply tree),
   notifications, composer, settings; a three-pane shell (ADR 0026): the
-  sidebar with fixed compose, following and notification controls, a scrolling
+  sidebar with fixed compose, following, notification and draft controls, a scrolling
   library with filter context menus and an account footer, `Ctrl+Shift+J/K`
   cycling, the selected timeline, and a detail pane that
   shows one conversation or author page at a time, as on macOS (the tested
@@ -139,7 +144,7 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
   on an AND filter that already names a person; the rule is the macOS one, ported to
   `SavedFilter.AddingAuthor` in `Core/SavedFilter.cs` ([[filters]]).
 - The composer can post text, replies, quotes, and up to 4 PNG/JPEG image
-  attachments through `PostCreateAsync`. Each attachment now shows a thumbnail
+  attachments through `PreparePostAsync` and `PublishPostAsync`. Each attachment shows a thumbnail
   with a per-image alt-text editor and a remove button, and oversized images are
   scaled to a 2000px longest edge and re-encoded as JPEG via WIC before upload
   (`Services/ImageProcessing.cs`). The core also trims trailing blank
@@ -270,15 +275,17 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
   pane. `AppSettings` keeps the primary window's placement and the app settings,
   and saved filters are a per-account `filters-<DID>.json` written by
   `Services/SavedFilterStore.cs` ([[app-shell]]).
-- **Video posts and draft protection**: the composer attaches one video
-  (`.mp4` / `.m4v` / `.mov`, exclusive with images, with alt text), which the C#
-  `PostService` uploads through the Bluesky video service with a PDS service-auth
-  token; closing a draft with unsaved text or media asks first, and the dialog
-  cannot close while a post is submitting ([[compose-post]]).
-- The feed's repost button opens a `MenuFlyout` with **リポスト** (toggle) and
-  **引用** (quote): choosing 引用 opens `ComposerDialog` with the post's
-  `(uri, cid)` as the quote target plus a read-only preview, matching the macOS
-  repost/quote popover ([[compose-post]]).
+- The Windows desktop editor deliberately uses the right pane, keeping the
+  timeline readable during composition. The repost menu opens 引用して投稿
+  with a fixed URI and CID. Reply opens the conversation and fixes both
+  reply references. A video (`.mp4` / `.m4v` / `.mov`, with ALT) excludes
+  images. Windows retains the existing upload through the video service.
+- Windows protects drafts per DID with DPAPI under
+  `%LOCALAPPDATA%\YoruMimizuku\drafts`, separate from the account store.
+  They survive logout. Only explicit discard or a confirmed post removes
+  a draft. This editor saves the record key and
+  checks an uncertain result before enabling manual retry, to avoid a
+  duplicate post (`MainWindow.Composer.cs`, `DraftStore.cs`, [[compose-post]]).
 - **OAuth via WebView2** (the Windows counterpart to macOS's
   `ASWebAuthenticationSession`, [[oauth-flow]]): `LoginBeginAsync` returns the
   authorize URL, the app loads it in an embedded `WebView2`, intercepts the

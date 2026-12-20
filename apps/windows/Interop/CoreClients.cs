@@ -75,6 +75,9 @@ public interface IAccountClient
     Task<TimelinePageDto> SearchLoadAsync(JsonObject filter, string? cursor = null);
 
     Task<PostResultDto> PostCreateAsync(object draft);
+    Task<Core.PreparedPost> PreparePostAsync(Core.PostDraft draft);
+    Task<Core.StrongRef> PublishPostAsync(Core.PreparedPost post);
+    Task<Core.StrongRef?> FindPublishedPostAsync(Core.PreparedPost post);
     Task<RecordRefDto> LikeAsync(string uri, string cid);
     Task UnlikeAsync(string recordUri);
     Task<RecordRefDto> RepostAsync(string uri, string cid);

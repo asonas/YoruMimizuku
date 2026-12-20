@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -17,8 +20,7 @@ namespace YoruMimizuku.App.Interop;
 /// <param name="isSessionExpired">
 /// Recognizes the auth layer's "the session is gone" failure (an invalid_grant on
 /// refresh) among the exceptions the account's HttpClient throws, and sets
-/// <see cref="CoreException.SessionExpired"/> for it. Until OAuth lands nothing
-/// signals it, so the default recognizes nothing.
+/// <see cref="CoreException.SessionExpired"/> for it. The app supplies this from CoreClient.
 /// </param>
 /// <param name="videos">Uploads a draft's video; without it a draft with a video fails.</param>
 public sealed class CoreAccountClient(
@@ -85,6 +87,12 @@ public sealed class CoreAccountClient(
             return new TimelinePageDto(page.Posts.Select(p => CoreDtos.Post(PostDisplay.From(p))).ToList(), page.Cursor);
         });
 
+    public Task<PreparedPost> PreparePostAsync(PostDraft draft) => Run(() => posts.PrepareAsync(draft));
+
+    public Task<StrongRef> PublishPostAsync(PreparedPost post) => Run(() => posts.PublishAsync(post));
+
+    public Task<StrongRef?> FindPublishedPostAsync(PreparedPost post) => Run(() => posts.FindPublishedAsync(post));
+
     public Task<PostResultDto> PostCreateAsync(object draft) =>
         Run(async () =>
         {
@@ -150,7 +158,7 @@ public sealed class CoreAccountClient(
     }
 
     /// <summary>
-    /// The draft the composer builds: <c>text</c>, <c>images</c> of
+    /// The original bridge draft: <c>text</c>, <c>images</c> of
     /// <c>{ dataBase64, mimeType, alt }</c>, an optional <c>video</c> of
     /// <c>{ dataBase64, mimeType, alt, filename, width, height }</c>, <c>replyParentURI</c>
     /// and <c>quote { uri, cid }</c>. As in the bridge, an image whose data is not valid
@@ -226,6 +234,21 @@ public sealed class CoreAccountClient(
             LoadFailureKind.Server => "server",
             _ => "unknown",
         };
-        return new CoreException(failure.Detail, kind, failure.Title, failure.Message, isSessionExpired?.Invoke(error) ?? false);
+        return new CoreException(failure.Detail, kind, failure.Title, failure.Message, isSessionExpired?.Invoke(error) ?? false)
+        {
+            // A timeout or a dropped response is "offline" for reads, but a write may have committed.
+            RequestRejected = error is HttpRequestException
+            {
+                HttpRequestError: HttpRequestError.NameResolutionError
+            } or HttpRequestException
+            {
+                InnerException: SocketException { SocketErrorCode: SocketError.NetworkUnreachable or
+                    SocketError.HostUnreachable or SocketError.NetworkDown or SocketError.ConnectionRefused }
+            } or HttpRequestException
+            {
+                StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+                    or HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity or HttpStatusCode.TooManyRequests
+            }
+        };
     }
 }

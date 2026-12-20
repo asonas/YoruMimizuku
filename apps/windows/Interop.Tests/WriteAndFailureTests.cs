@@ -19,13 +19,13 @@ public class WriteAndFailureTests
     private static string? Text(JsonElement json, string name) => json.GetProperty(name).GetString();
 
     [Fact]
-    public async Task PostCreateTakesTheDraftTheComposerBuilds()
+    public async Task PostCreateTakesTheOriginalBridgeDraft()
     {
         var http = Routes(
             ("com.atproto.repo.uploadBlob", Blob),
             ("com.atproto.repo.getRecord", TopLevelParent),
             ("com.atproto.repo.createRecord", Created));
-        // ComposerViewModel.SubmitAsync's draft, with one image whose data is not base64.
+        // The original bridge draft, with one image whose data is not base64.
         var draft = new
         {
             text = "見て\n\n",
@@ -62,7 +62,7 @@ public class WriteAndFailureTests
             ("app.bsky.video.getJobStatus", """{"jobStatus":{"jobId":"job1","state":"JOB_STATE_COMPLETED","blob":{"$type":"blob"}}}"""),
             ("com.atproto.repo.createRecord", Created));
         var videos = new Core.VideoUploadService(new HttpClient(http), delay: (_, _) => Task.CompletedTask);
-        // ComposerViewModel.SubmitAsync's draft with a video attached.
+        // The original bridge draft with a video attached.
         var draft = new
         {
             text = "clip",

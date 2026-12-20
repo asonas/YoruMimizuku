@@ -110,6 +110,8 @@ public sealed record PostDisplay(
     /// <summary>Reading identity includes the repost. Reactions still use the post URI.</summary>
     public string RowKey { get; init; } = Id;
 
+    public ReplyTarget? ReplyTarget { get; init; }
+
     public string CopyText => string.Concat(Segments.Select(segment =>
         segment.Kind == RichTextSegmentKind.Link && segment.Url is { } url ? url.OriginalString : segment.Text));
 
@@ -155,7 +157,11 @@ public sealed record PostDisplay(
             post.RepostCount ?? 0,
             post.LikeCount ?? 0,
             post.Viewer?.Like,
-            post.Viewer?.Repost);
+            post.Viewer?.Repost)
+        {
+            ReplyTarget = post.Record is { IsReply: true, Root: null } ? null :
+                new ReplyTarget(post.Record.Root ?? new StrongRef(post.Uri, post.Cid), new StrongRef(post.Uri, post.Cid)),
+        };
 
     /// <summary>A feed row: a repost becomes the context label, and the immediate parent (only) becomes the reply parent.</summary>
     public static PostDisplay From(FeedViewPost item) =>

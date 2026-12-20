@@ -210,7 +210,6 @@ public class PostServiceTests
 
         await service.CreatePostAsync(new PostDraft(
             "clip",
-            [new DraftImage([0x9], "image/png", "ignored")],
             Video: new DraftVideo([0x1, 0x2, 0x3], "video/mp4", "clip.mp4", "a dog", 1920, 1080)));
 
         var auth = http.Single("com.atproto.server.getServiceAuth");
@@ -385,5 +384,105 @@ public class PostServiceTests
 
         await Assert.ThrowsAsync<ArgumentException>(() => Service(http).GetRecordAsync("at://did:plc:bob/app.bsky.feed.post"));
         Assert.Empty(http.Requests);
+    }
+
+    [Fact]
+    public async Task PreparedReplyFreezesBothStrongReferencesAndUsesItsOwnRecordKey()
+    {
+        var root = new StrongRef("at://did:plc:r/app.bsky.feed.post/root", "root-version");
+        var http = new StubHttp(request => StubHttp.Json(JsonSerializer.Serialize(new
+        {
+            uri = $"at://did:plc:me/app.bsky.feed.post/{Text(request.Json, "rkey")}", cid = "sent"
+        })));
+        var service = Service(http);
+        var prepared = await service.PrepareAsync(new PostDraft("ありがとう", Reply: new ReplyTarget(root, Alice)));
+        Assert.Empty(http.Requests);
+        Assert.Matches("^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$", prepared.RecordKey);
+
+        var created = await service.PublishAsync(prepared);
+        Assert.Equal($"at://did:plc:me/app.bsky.feed.post/{prepared.RecordKey}", created.Uri);
+        var reply = CreatedRecord(http).GetProperty("reply");
+        Assert.Equal("root-version", Text(reply.GetProperty("root"), "cid"));
+        Assert.Equal(Alice.Cid, Text(reply.GetProperty("parent"), "cid"));
+        Assert.Equal(Alice.Uri, Text(reply.GetProperty("parent"), "uri"));
+    }
+
+    [Fact]
+    public async Task APreparedPostCannotBePublishedByAnotherAccount()
+    {
+        var http = new StubHttp(Created);
+        var service = Service(http);
+        var draft = await service.PrepareAsync(new PostDraft("hello"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.PublishAsync(draft with { Did = "did:plc:other" }));
+        Assert.Empty(http.Requests);
+    }
+
+    [Fact]
+    public async Task ReconciliationNeedsTheExactRecordUnderTheOriginalAccountAndKey()
+    {
+        PreparedPost? saved = null;
+        var mismatch = false;
+        var http = new StubHttp(_ => StubHttp.Json(JsonSerializer.Serialize(new
+        {
+            uri = saved!.Uri, cid = "cid", value = mismatch
+                ? JsonSerializer.SerializeToElement(new { text = "same" }) : saved.Record
+        })));
+        var service = Service(http);
+        saved = await service.PrepareAsync(new PostDraft("same", Quote: Alice));
+
+        Assert.Equal(new StrongRef(saved.Uri, "cid"), await service.FindPublishedAsync(saved));
+        Assert.Equal("did:plc:me", http.Last.Query["repo"]);
+        Assert.Equal(saved.RecordKey, http.Last.Query["rkey"]);
+        Assert.Equal("app.bsky.feed.post", http.Last.Query["collection"]);
+        mismatch = true;
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.FindPublishedAsync(saved));
+        Assert.All(http.Requests, request => Assert.Equal(HttpMethod.Get, request.Method));
+    }
+
+    [Fact]
+    public async Task OnlyRecordNotFoundConfirmsAbsence()
+    {
+        var http = new StubHttp(request => StubHttp.Json("""{"error":"RecordNotFound"}""", HttpStatusCode.BadRequest));
+        var service = Service(http);
+        var post = await service.PrepareAsync(new PostDraft("hello"));
+
+        Assert.Null(await service.FindPublishedAsync(post));
+        var unavailable = Service(Routes());
+        await Assert.ThrowsAsync<HttpRequestException>(() => unavailable.FindPublishedAsync(post));
+    }
+
+    [Fact]
+    public async Task ACreateResponseForAnotherKeyDoesNotConfirmTheDraft()
+    {
+        var service = Service(new StubHttp(Created));
+        var post = await service.PrepareAsync(new PostDraft("hello"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.PublishAsync(post));
+    }
+
+    [Fact]
+    public async Task ConflictingAttachmentsFailBeforeAnyUpload()
+    {
+        var http = new StubHttp(Created);
+        var conflict = new PostDraft("clip", [new DraftImage([1], "image/jpeg", "one")],
+            Video: new DraftVideo([2], "video/mp4", "two.mp4", "two", null, null));
+        await Assert.ThrowsAsync<ArgumentException>(() => Service(http).PrepareAsync(conflict));
+        Assert.Empty(http.Requests);
+    }
+
+    [Fact]
+    public void ImagesMustFitBothTheCountAndPerFileBudget()
+    {
+        var image = new DraftImage(new byte[2_000_000], "image/jpeg", "説明");
+        Assert.Null(new PostDraft("", [image, image, image, image]).ValidationError);
+        Assert.NotNull(new PostDraft("", [image, image, image, image, image]).ValidationError);
+        Assert.NotNull(new PostDraft("", [image with { Data = new byte[2_000_001] }]).ValidationError);
+    }
+
+    [Fact]
+    public void VideoSizeIsCheckedBeforeReadingThePickedFile()
+    {
+        Assert.Null(PostDraft.VideoSizeError(300_000_000));
+        Assert.NotNull(PostDraft.VideoSizeError(300_000_001));
     }
 }

@@ -35,6 +35,12 @@ before the C# core kept accounts in `%LOCALAPPDATA%\as.ason.YoruMimizuku\secure`
 which this app never reads: at launch it deletes that store if one is there, and
 when an account was signed in to it, tells the user once to sign in again.
 
+The right-pane editor keeps drafts and attachments in
+`%LOCALAPPDATA%\YoruMimizuku\drafts`, protected by DPAPI and separated by DID.
+Drafts survive logout. To remove a draft from the device, discard it before
+signing out. After an interrupted write, use 結果を確認 to check the original
+record before choosing whether to resend. See [posting and recovery](../../docs/wiki/behaviors/compose-post.md).
+
 ## Prerequisites
 
 - .NET 10 SDK: `winget install --id Microsoft.DotNet.SDK.10`
@@ -141,14 +147,14 @@ finish the token exchange. No custom protocol registration is required.
 
 ## Status / remaining work
 
-The WinUI front end is wired end-to-end (C# core -> view models -> XAML) for the
-core surfaces: login, home timeline (infinite scroll, 30s refresh, j/k, like /
-repost, n-to-compose), conversation (ancestor + re-anchor), notifications,
-composer (text + images + reply/quote), saved-filter tabs, and settings
-(appearance / sidebar scenery / density / randoma11y theme / font size).
+The WinUI app supports multiple account windows, the home timeline, pinned
+feeds and lists, notifications, search and saved filters. It holds new arrivals
+until you request them and keeps a reading position per account and timeline.
+New posts, replies and quotes share the right pane. Attach up to four images
+with individual ALT fields or one video. Ctrl+Enter submits from the body
+outside IME composition. Settings include appearance, sidebar scenery,
+density, the randoma11y theme and font size.
 
-Refinements still open (parity polish): rich-text segment rendering (links /
-hashtags / mentions as tappable runs incl. hashtag-to-filter), inline image
-grid + lightbox with arrow-key navigation, drag-and-drop image attach, WIC
-image downsampling and upload re-encode, account switcher UI, font-family
-enumeration, and MSIX packaging. These are scoped in `plan.md` / the spec.
+See the [Windows guide](../../docs/wiki/platforms/windows.md) and
+[support matrix](../../docs/wiki/support-matrix.md) for platform differences
+and remaining work, including pasting and dropping images into the editor.

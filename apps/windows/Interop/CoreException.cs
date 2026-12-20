@@ -13,6 +13,8 @@ public sealed class CoreException : Exception
     /// <summary>True when the stored session is no longer valid (invalid_grant on a
     /// refresh) and the account has to sign in again.</summary>
     public bool SessionExpired { get; }
+    /// <summary>Failure before reaching the server, or a definitive rejection of this request.</summary>
+    public bool RequestRejected { get; init; }
 
     public CoreException(string message, string? kind = null, string? title = null,
         string? friendlyMessage = null, bool sessionExpired = false)

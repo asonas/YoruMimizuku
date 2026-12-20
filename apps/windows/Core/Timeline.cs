@@ -225,11 +225,19 @@ public sealed record ProfileViewBasic(string Did, string Handle, string? Display
 /// </summary>
 public sealed record PostRecord(string Text, string CreatedAt, IReadOnlyList<Facet> Facets)
 {
+    public bool IsReply { get; init; }
+    public StrongRef? Root { get; init; }
+
     public static PostRecord FromJson(JsonElement json) =>
         new(
             json.RequiredString("text"),
             json.RequiredString("createdAt"),
-            Tolerant(() => json.OptionalArray("facets", Facet.FromJson)) ?? []);
+            Tolerant(() => json.OptionalArray("facets", Facet.FromJson)) ?? [])
+        {
+            IsReply = json.Optional("reply") is not null,
+            Root = Tolerant(() => json.Optional("reply")?.Optional("root") is { } root
+                ? new StrongRef(root.RequiredString("uri"), root.RequiredString("cid")) : null),
+        };
 }
 
 /// <summary>

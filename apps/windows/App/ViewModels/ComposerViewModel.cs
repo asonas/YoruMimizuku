@@ -1,183 +1,260 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Globalization;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using YoruMimizuku.App.Interop;
 using YoruMimizuku.App.Mvvm;
+using YoruMimizuku.Core;
 
 namespace YoruMimizuku.App.ViewModels;
 
-/// <summary>One pending image attachment (raw bytes base64-encoded for the core).</summary>
-public sealed class ComposeImageItem
-{
-    public byte[] Data { get; init; } = Array.Empty<byte>();
-    public string MimeType { get; init; } = "image/jpeg";
-    public string Alt { get; set; } = "";
-}
-
-/// <summary>The pending video attachment: the file's bytes, sent as-is.</summary>
-public sealed class ComposeVideoItem
-{
-    public byte[] Data { get; init; } = Array.Empty<byte>();
-    public string MimeType { get; init; } = "video/mp4";
-    public string Filename { get; init; } = "video.mp4";
-    public int? Width { get; init; }
-    public int? Height { get; init; }
-    public string Alt { get; set; } = "";
-}
-
-/// <summary>
-/// Mirrors the Swift ComposerViewModel: text with a 300-grapheme limit, up to 4
-/// images or one video, optional reply parent and quote, and submit via the core.
-/// </summary>
+/// <summary>One editor belongs to one account and one draft, including its original targets.</summary>
 public sealed class ComposerViewModel : ObservableObject
 {
-    public const int MaxGraphemes = 300;
-    public const int MaxImages = 4;
+    private IAccountClient _account;
+    private readonly DraftStore _store;
+    private SavedDraft _draft;
+    private readonly SemaphoreSlim _writing = new(1, 1);
+    private bool _dirty;
 
-    private readonly IAccountClient _account;
-    private readonly string? _replyParentUri;
-    private readonly (string Uri, string Cid)? _quote;
-
-    public ObservableCollection<ComposeImageItem> Images { get; } = new();
-
-    private ComposeVideoItem? _video;
-    public ComposeVideoItem? Video
+    public ComposerViewModel(IAccountClient account, DraftStore store, SavedDraft draft)
     {
-        get => _video;
-        private set { if (SetProperty(ref _video, value)) NotifyMediaChanged(); }
+        if (draft.Did != account.Did || (draft.Pending is { } pending && pending.Did != account.Did))
+            throw new ArgumentException("下書きと投稿元のアカウントが異なります。", nameof(draft));
+        _account = account;
+        _store = store;
+        _draft = draft;
+        _dirty = draft.Revision == 0 && HasContent;
     }
 
-    private string _text = "";
+    public Guid Id => _draft.Id;
+    public string Did => _draft.Did;
+    public string? TargetLabel => _draft.TargetLabel;
+    public PostDraft Post => _draft.Post;
+    public bool HasPending => _draft.Pending is not null;
+    public bool IsBusy { get; private set; }
+    public bool IsClosed { get; private set; }
+    public string? ErrorMessage { get; private set; }
+    public bool CanEdit => !IsBusy && !HasPending && !IsClosed;
+    public bool NeedsLogin { get; private set; }
+    private bool _isComposing;
+    public bool IsComposing
+    {
+        get => _isComposing;
+        set => SetProperty(ref _isComposing, value);
+    }
+
+    public bool CanSubmitOnEnter(bool control, bool repeat) => control && !repeat && CanSubmit;
+    public bool CanSubmit => !IsComposing && !NeedsLogin && CanEdit && Post.ValidationError is null &&
+        (!string.IsNullOrWhiteSpace(Text) || Images.Count > 0 || Post.Video is not null || Post.Quote is not null);
+    public bool IsSaved => _draft.Revision > 0 && !_dirty && SaveError is null && !IsClosed;
+    public bool HasContent => Text.Length > 0 || Images.Count > 0 || Post.Video is not null || Post.Quote is not null;
+    public IReadOnlyList<DraftImage> Images => Post.Images ?? [];
+    public bool CanAddImage => CanEdit && Post.Video is null && Images.Count < PostDraft.MaxImages;
+    public bool CanAddVideo => CanEdit && Post.Video is null && Images.Count == 0;
+    public string? SaveError { get; private set; }
+
     public string Text
     {
-        get => _text;
-        set
-        {
-            if (!SetProperty(ref _text, value)) return;
-            OnPropertyChanged(nameof(Remaining));
-            OnPropertyChanged(nameof(CanSubmit));
-            OnPropertyChanged(nameof(HasUnsavedContent));
-        }
+        get => Post.Text;
+        set => Edit(Post with { Text = value });
     }
 
-    private bool _isSubmitting;
-    public bool IsSubmitting
+    private void Edit(PostDraft post)
     {
-        get => _isSubmitting;
-        private set
-        {
-            if (!SetProperty(ref _isSubmitting, value)) return;
-            OnPropertyChanged(nameof(CanSubmit));
-            OnPropertyChanged(nameof(CanAddVideo));
-        }
+        if (!CanEdit || post == Post) return;
+        _draft = _draft with { Post = post };
+        _dirty = _draft.Revision > 0 || HasContent;
+        if (!_dirty) SaveError = null;
+        OnPropertyChanged(string.Empty);
     }
 
-    private string? _errorMessage;
-    public string? ErrorMessage { get => _errorMessage; private set => SetProperty(ref _errorMessage, value); }
-
-    public bool IsReply => _replyParentUri is not null;
-    public bool IsQuote => _quote is not null;
-    public int GraphemeCount => new StringInfo(Text).LengthInTextElements;
-    public int Remaining => MaxGraphemes - GraphemeCount;
-    /// <summary>Images and a video are mutually exclusive: a post has one kind of media.</summary>
-    public bool CanAddImage => Video is null && Images.Count < MaxImages;
-    public bool CanAddVideo => Video is null && Images.Count == 0 && !IsSubmitting;
-    public bool CanSubmit => !IsSubmitting && Remaining >= 0 && (GraphemeCount > 0 || Images.Count > 0 || Video is not null || IsQuote);
-
-    /// <summary>
-    /// Whether closing the composer would lose something the user produced: non-blank
-    /// text, images or a video. A reply or quote target alone does not count, since
-    /// reopening the composer recreates it.
-    /// </summary>
-    public bool HasUnsavedContent => !string.IsNullOrWhiteSpace(Text) || Images.Count > 0 || Video is not null;
-
-    /// <summary>What the dialog shows while submitting: a video waits for upload and processing first.</summary>
-    public string SubmitStatusText => Video is null ? "投稿中…" : "動画をアップロード・処理中…";
-
-    public event Action<PostResultDto>? Posted;
-
-    public ComposerViewModel(IAccountClient account, string? replyParentUri = null, (string Uri, string Cid)? quote = null)
+    public bool AddImage(DraftImage image)
     {
-        _account = account;
-        _replyParentUri = replyParentUri;
-        _quote = quote;
-    }
-
-    public ComposeImageItem? AddImage(byte[] data, string mimeType)
-    {
-        if (!CanAddImage) return null;
-        var item = new ComposeImageItem { Data = data, MimeType = mimeType };
-        Images.Add(item);
-        NotifyMediaChanged();
-        return item;
-    }
-
-    public void RemoveImage(ComposeImageItem item)
-    {
-        if (!Images.Remove(item)) return;
-        NotifyMediaChanged();
-    }
-
-    /// <summary>Attaches <paramref name="video"/>; false when images or another video are already attached.</summary>
-    public bool SetVideo(ComposeVideoItem video)
-    {
-        if (!CanAddVideo) return false;
-        Video = video;
+        if (!CanAddImage) return false;
+        Edit(Post with { Images = [.. Images, image] });
         return true;
     }
 
-    public void RemoveVideo() => Video = null;
-
-    private void NotifyMediaChanged()
+    public void SetImageAlt(int index, string alt)
     {
-        OnPropertyChanged(nameof(CanAddImage));
-        OnPropertyChanged(nameof(CanAddVideo));
-        OnPropertyChanged(nameof(CanSubmit));
-        OnPropertyChanged(nameof(HasUnsavedContent));
-        OnPropertyChanged(nameof(SubmitStatusText));
+        var images = Images.ToArray();
+        images[index] = images[index] with { Alt = alt };
+        Edit(Post with { Images = images });
     }
 
-    public async Task SubmitAsync()
+    public void RemoveImage(int index) =>
+        Edit(Post with { Images = Images.Where((_, i) => i != index).ToArray() });
+
+    public bool SetVideo(DraftVideo video)
     {
-        if (!CanSubmit) return;
-        IsSubmitting = true;
-        ErrorMessage = null;
+        if (!CanAddVideo) return false;
+        Edit(Post with { Video = video });
+        return true;
+    }
+
+    public void SetVideoAlt(string alt)
+    {
+        if (Post.Video is { } video) Edit(Post with { Video = video with { Alt = alt } });
+    }
+
+    public void RemoveVideo() => Edit(Post with { Video = null });
+
+    public async Task<bool> DiscardAsync()
+    {
+        if (IsBusy || IsClosed) return false;
+        IsBusy = true;
+        OnPropertyChanged(string.Empty);
+        await _writing.WaitAsync();
         try
         {
-            var images = new List<object>();
-            foreach (var image in Images)
-            {
-                images.Add(new
-                {
-                    dataBase64 = Convert.ToBase64String(image.Data),
-                    mimeType = image.MimeType,
-                    alt = image.Alt
-                });
-            }
-            var draft = new
-            {
-                text = Text,
-                images = Video is null ? images : new List<object>(),
-                video = Video is { } video
-                    ? new
-                    {
-                        dataBase64 = Convert.ToBase64String(video.Data),
-                        mimeType = video.MimeType,
-                        alt = video.Alt,
-                        filename = video.Filename,
-                        width = video.Width,
-                        height = video.Height
-                    }
-                    : null,
-                replyParentURI = _replyParentUri,
-                quote = _quote is { } q ? new { uri = q.Uri, cid = q.Cid } : null
-            };
-            var result = await _account.PostCreateAsync(draft);
-            Posted?.Invoke(result);
+            if (_draft.Revision > 0) await _store.DeleteAsync(_draft);
+            IsClosed = true;
+            _dirty = false;
+            return true;
         }
-        catch (Exception ex) { ErrorMessage = ex.Message; }
-        finally { IsSubmitting = false; }
+        catch
+        {
+            ErrorMessage = "下書きを破棄できませんでした。";
+            return false;
+        }
+        finally
+        {
+            _writing.Release();
+            IsBusy = false;
+            OnPropertyChanged(string.Empty);
+        }
+    }
+
+    public async Task<bool> SaveForCloseAsync()
+    {
+        if (IsBusy) return false;
+        if (IsClosed) return true;
+        IsBusy = true;
+        OnPropertyChanged(string.Empty);
+        try { return await SaveAsync(); }
+        finally
+        {
+            IsBusy = false;
+            OnPropertyChanged(string.Empty);
+        }
+    }
+
+    public async Task<bool> SaveAsync()
+    {
+        await _writing.WaitAsync();
+        try
+        {
+            // An edit can arrive while a large attachment is being encrypted.
+            while (_dirty)
+            {
+                var snapshot = _draft;
+                var saved = await _store.SaveAsync(snapshot);
+                _dirty = !ReferenceEquals(_draft, snapshot);
+                _draft = _draft with { Revision = saved.Revision };
+            }
+            SaveError = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            SaveError = ex is InvalidOperationException ? ex.Message : "下書きを保存できませんでした。";
+            return false;
+        }
+        finally
+        {
+            _writing.Release();
+            OnPropertyChanged(string.Empty);
+        }
+    }
+
+    public bool Resume(IAccountClient account)
+    {
+        if (account.Did != Did) return false;
+        _account = account;
+        NeedsLogin = false;
+        ErrorMessage = null;
+        OnPropertyChanged(string.Empty);
+        return true;
+    }
+
+    public Task<bool> SubmitAsync() => CanSubmit ? RunAsync() : Task.FromResult(false);
+
+    public Task<bool> CheckAsync() =>
+        HasPending && !IsBusy && !IsClosed && !NeedsLogin ? RunAsync() : Task.FromResult(false);
+
+    public bool CanResend { get; private set; }
+
+    public Task<bool> ResendAsync() =>
+        CanResend && !IsBusy && !IsClosed && !NeedsLogin ? RunAsync(resend: true) : Task.FromResult(false);
+
+    private async Task<bool> RunAsync(bool resend = false)
+    {
+        IsBusy = true;
+        var firstAttempt = !HasPending;
+        CanResend = false;
+        ErrorMessage = null;
+        OnPropertyChanged(string.Empty);
+        try
+        {
+            var prepared = _draft.Pending;
+            if (prepared is not null)
+            {
+                // Check again on the explicit retry in case the first write just arrived.
+                if (await _account.FindPublishedPostAsync(prepared) is not null)
+                    return await CompleteAsync();
+                if (!resend)
+                {
+                    CanResend = true;
+                    return false;
+                }
+            }
+            else
+            {
+                if (!await SaveAsync()) return false;
+                prepared = await _account.PreparePostAsync(Post);
+            }
+            if (!await SavePendingAsync(prepared)) return false;
+            await _account.PublishPostAsync(prepared);
+            return await CompleteAsync();
+        }
+        catch (CoreException ex)
+        {
+            NeedsLogin = ex.SessionExpired;
+            if (firstAttempt && HasPending && (ex.RequestRejected || NeedsLogin))
+                await SavePendingAsync(null);
+            ErrorMessage = NeedsLogin ? "同じアカウントで再ログインしてください。"
+                : HasPending ? "投稿結果を確認できません。接続を確認してもう一度照合してください。"
+                : ex.Kind == "offline" ? "オフラインのため投稿できません。接続が戻ったらもう一度送信してください。"
+                : ex.FriendlyMessage ?? "投稿できませんでした。";
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+            OnPropertyChanged(string.Empty);
+        }
+    }
+
+    // Never issue the write until its exact record and key are durable.
+    private async Task<bool> SavePendingAsync(PreparedPost? pending)
+    {
+        var previous = _draft;
+        _draft = previous with { Pending = pending };
+        _dirty = true;
+        if (await SaveAsync()) return true;
+        _draft = previous;
+        // A later close or retry must persist the original editable (or pending) draft.
+        _dirty = true;
+        return false;
+    }
+
+    private async Task<bool> CompleteAsync()
+    {
+        IsClosed = true;
+        try { await _store.DeleteAsync(_draft); }
+        catch { ErrorMessage = "投稿済みですが、下書きを削除できませんでした。"; }
+        return true;
     }
 }

@@ -7,26 +7,64 @@ namespace YoruMimizuku.Core;
 /// <summary>A record's address and version (<c>com.atproto.repo.strongRef</c>).</summary>
 public sealed record StrongRef(string Uri, string Cid);
 
+public sealed record ReplyTarget(StrongRef Root, StrongRef Parent);
+
+/// <summary>The exact document and address to keep across a lost createRecord response.</summary>
+public sealed record PreparedPost(string Did, string RecordKey, JsonElement Record)
+{
+    public string Uri => $"at://{Did}/app.bsky.feed.post/{RecordKey}";
+}
+
 /// <summary>An image to attach, as encoded bytes, with its alt text.</summary>
-public sealed record DraftImage(byte[] Data, string MimeType, string Alt);
+public sealed record DraftImage(byte[] Data, string MimeType, string Alt)
+{
+    public Guid AssetId { get; init; } = Guid.NewGuid();
+}
 
 /// <summary>
 /// A video to attach, as the file's bytes, sent as-is (no transcoding). The width and
 /// height give the embed's aspect ratio; either may be unknown.
 /// </summary>
-public sealed record DraftVideo(byte[] Data, string MimeType, string Filename, string Alt, int? Width, int? Height);
+public sealed record DraftVideo(byte[] Data, string MimeType, string Filename, string Alt, int? Width, int? Height)
+{
+    public Guid AssetId { get; init; } = Guid.NewGuid();
+}
 
 /// <summary>
 /// A post to publish. <paramref name="ReplyParentUri"/> is the post it answers;
-/// <paramref name="Quote"/> is the post it quotes. A <paramref name="Video"/> takes the
-/// media slot, so any <paramref name="Images"/> are then left out.
+/// <paramref name="Quote"/> is the post it quotes. Images and video are mutually exclusive.
 /// </summary>
 public sealed record PostDraft(
     string Text,
     IReadOnlyList<DraftImage>? Images = null,
     string? ReplyParentUri = null,
     StrongRef? Quote = null,
-    DraftVideo? Video = null);
+    DraftVideo? Video = null,
+    ReplyTarget? Reply = null)
+{
+    public const int MaxImages = 4;
+    public const int MaxImageBytes = 2_000_000;
+
+    public static string? VideoSizeError(long bytes) => bytes > 300_000_000 ? "動画は300 MBまでです。" : null;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Remaining => 300 - new StringInfo(Text).LengthInTextElements;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ValidationError
+    {
+        get
+        {
+            if (Images is { Count: > MaxImages }) return "画像は4枚まで添付できます。";
+            if (Images?.Any(i => i.Data.Length > MaxImageBytes) == true) return "画像は1枚2 MBまでです。";
+            if (Video is not null && Images is { Count: > 0 }) return "画像と動画は同時に添付できません。";
+            if (Video is not null && VideoSizeError(Video.Data.LongLength) is { } error) return error;
+            if (System.Text.Encoding.UTF8.GetByteCount(Text) > 3000) return "本文が3,000バイトを超えています。";
+            if (Remaining < 0) return "本文は300文字以内にしてください。";
+            return null;
+        }
+    }
+}
 
 /// <summary>Reading and writing posts as the account. Records go to the account's own repo.</summary>
 /// <param name="videos">Uploads a draft's video; a draft with a video fails without it.</param>
@@ -56,7 +94,44 @@ public sealed class PostService(XrpcClient xrpc, TimeProvider? clock = null, Vid
     /// is not itself a reply.
     /// </summary>
     public async Task<StrongRef> CreatePostAsync(PostDraft draft, CancellationToken cancellationToken = default)
+        => await CreateRecordAsync(Post, await BuildRecordAsync(draft, cancellationToken), cancellationToken);
+
+    /// <summary>Upload media and resolve facets before the write can have an ambiguous outcome.</summary>
+    public async Task<PreparedPost> PrepareAsync(PostDraft draft, CancellationToken cancellationToken = default)
     {
+        var record = await BuildRecordAsync(draft, cancellationToken);
+        return new PreparedPost(xrpc.Did, RepoRecords.NextKey(clock), JsonSerializer.SerializeToElement(record));
+    }
+
+    public async Task<StrongRef> PublishAsync(PreparedPost post, CancellationToken cancellationToken = default)
+    {
+        if (post.Did != xrpc.Did) throw new InvalidOperationException("投稿元のアカウントが異なります。");
+        var record = JsonNode.Parse(post.Record.GetRawText())!.AsObject();
+        var result = await xrpc.CreateRecordAsync(Post, record, cancellationToken, post.RecordKey);
+        if (result.Uri != post.Uri || string.IsNullOrWhiteSpace(result.Cid))
+            throw new InvalidDataException("投稿先のレコードを確認できません。");
+        return result;
+    }
+
+    public async Task<StrongRef?> FindPublishedAsync(PreparedPost post, CancellationToken cancellationToken = default)
+    {
+        if (post.Did != xrpc.Did) throw new InvalidOperationException("投稿元のアカウントが異なります。");
+        RecordResponse found;
+        try { found = await GetRecordAsync(post.Uri, cancellationToken); }
+        catch (HttpRequestException ex) when (
+            ex.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotFound &&
+            XrpcClient.ErrorName(ex) == "RecordNotFound")
+        {
+            return null;
+        }
+        if (found.Uri != post.Uri || string.IsNullOrWhiteSpace(found.Cid) || !JsonElement.DeepEquals(found.Value, post.Record))
+            throw new InvalidDataException("保存した投稿とサーバーのレコードが一致しません。");
+        return new StrongRef(found.Uri, found.Cid);
+    }
+
+    private async Task<JsonObject> BuildRecordAsync(PostDraft draft, CancellationToken cancellationToken)
+    {
+        if (draft.ValidationError is { } error) throw new ArgumentException(error, nameof(draft));
         var text = PostText.TrimTrailingWhitespace(draft.Text);
 
         var media = draft.Video is { } video
@@ -77,8 +152,11 @@ public sealed class PostService(XrpcClient xrpc, TimeProvider? clock = null, Vid
         var record = new JsonObject { ["$type"] = Post, ["text"] = text, ["createdAt"] = Now() };
         if (facets.Count > 0) record["facets"] = facets;
         if (Embed(media, draft.Quote) is { } embed) record["embed"] = embed;
-        if (draft.ReplyParentUri is { } parentUri) record["reply"] = await ReplyAsync(parentUri, cancellationToken);
-        return await CreateRecordAsync(Post, record, cancellationToken);
+        if (draft.Reply is { } reply)
+            record["reply"] = new JsonObject { ["root"] = Ref(reply.Root), ["parent"] = Ref(reply.Parent) };
+        else if (draft.ReplyParentUri is { } parentUri)
+            record["reply"] = await ReplyAsync(parentUri, cancellationToken);
+        return record;
     }
 
     /// <summary>Deletes the account's own post at <paramref name="uri"/>.</summary>

@@ -14,6 +14,7 @@ public sealed record VideoAttachment(byte[] Data, string MimeType, string Filena
 {
     public static async Task<VideoAttachment> LoadAsync(StorageFile file)
     {
+        if (Core.PostDraft.VideoSizeError(new FileInfo(file.Path).Length) is { } error) throw new InvalidDataException(error);
         var data = await File.ReadAllBytesAsync(file.Path);
         // The picker offers .mp4, .m4v and .mov.
         var mimeType = file.FileType.Equals(".mov", StringComparison.OrdinalIgnoreCase) ? "video/quicktime" : "video/mp4";

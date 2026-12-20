@@ -1,8 +1,10 @@
 ---
 title: Authentication (OAuth + DPoP)
 type: behavior
-updated: 2026-11-21
+updated: 2026-12-20
 sources:
+  - apps/windows/App/MainWindow.Composer.cs
+  - apps/windows/App/ViewModels/ComposerViewModel.cs
   - core/Sources/BlueskyCore/OAuth/OAuthCallback.swift
   - core/Sources/BlueskyCore/Account/AccountManager.swift
   - docs/adr/0002-overall-design.md
@@ -28,9 +30,10 @@ features:
     note: "macOS and iPadOS both use ASWebAuthenticationSession, but iPadOS anchors presentation to a foreground UIWindowScene; Windows has no ASWebAuthenticationSession, so it embeds WebView2 for the two-step login (`0027-windows-csharp-core.md` §3) ([[ipados]], [[windows]])."
   - name: Token refresh & session recovery
     macos: full
-    windows: full
+    windows: differs
     ios: full
     android: planned
+    note: "While composing, Windows requires the original DID to resume so re-authentication cannot redirect a draft (MainWindow.xaml.cs, [[compose-post]])."
 ---
 
 # Authentication (OAuth + DPoP)
@@ -71,7 +74,7 @@ Two pieces address this:
 
 ### Session expiry on Windows
 
-[[windows]] keeps the same contract over the C# core. Every account-scoped call goes through `CoreClient.ForAccount(did)`, so a timeline, notification, thread, author-page, post or like call can each find the session dead. When the refresh grant answers `invalid_grant` (`OAuthException.IsSessionExpired`), the call fails with `CoreException.SessionExpired` and `ICoreClient.SessionExpired` is raised with the DID (`apps/windows/Interop/CoreClient.cs`). Each `MainWindow` showing that DID keeps the account, logs `Session expired; prompting re-auth for <did>` (the DID only, never token material), and shows the login view pre-filled with the handle over its shell, which stays loaded. While a re-auth is pending, later expiries are ignored. キャンセル returns to the shell, where an `InfoBar` (「セッションが期限切れです」 / 「再ログイン」) re-opens the login view. A successful sign-in replaces the DID's tokens and DPoP key in place (`AccountManager.CompleteLoginAsync`, which also drops the account's in-memory refresh state) and re-enters the shell, which takes a fresh client and reloads the selected tab. Signing in as a different account instead adds that account and makes it current. The expired account stays stored and prompts again the next time it is used (`0018-session-reauth.md` §5.4). Windows has no wake hook. After sleep the first poll's 401 drives the refresh, coalesced per account, and an `invalid_grant` there takes the same path (`apps/windows/App/MainWindow.xaml.cs`).
+[[windows]] keeps the same contract over the C# core. Every account-scoped call goes through `CoreClient.ForAccount(did)`, so a timeline, notification, thread, author-page, post or like call can each find the session dead. When the refresh grant answers `invalid_grant` (`OAuthException.IsSessionExpired`), the call fails with `CoreException.SessionExpired` and `ICoreClient.SessionExpired` is raised with the DID (`apps/windows/Interop/CoreClient.cs`). Each `MainWindow` showing that DID keeps the account, logs `Session expired; prompting re-auth for <did>` (the DID only, never token material), and shows the login view pre-filled with the handle over its shell, which stays loaded. While a re-auth is pending, later expiries are ignored. キャンセル returns to the shell, where an `InfoBar` (「セッションが期限切れです」 / 「再ログイン」) re-opens the login view. A successful sign-in replaces the DID's tokens and DPoP key in place (`AccountManager.CompleteLoginAsync`, which also drops the account's in-memory refresh state) and re-enters the shell, which takes a fresh client and reloads the selected tab. Signing in as a different account adds that account and normally makes it current. Windows deliberately makes an exception while an editor is open. It restores the original DID as current and prompts again so the draft cannot be sent under another identity. Signing in to the original account resumes the existing editor without submitting it (`MainWindow.xaml.cs`, [[compose-post]]). The expired account stays stored and prompts again the next time it is used (`0018-session-reauth.md` §5.4). Windows has no wake hook. After sleep the first poll's 401 drives the refresh, coalesced per account, and an `invalid_grant` there takes the same path (`apps/windows/App/MainWindow.xaml.cs`).
 
 ### Proactive refresh on wake
 

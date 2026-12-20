@@ -455,4 +455,30 @@ public class PostDisplayMappingTests
         ]));
         Assert.Equal("see https://example.com/full #tag @bob", post.CopyText);
     }
+
+    [Fact]
+    public void ReplyTargetUsesTheReadRecordEvenWhenAncestorsAreNotDisplayed()
+    {
+        using var record = System.Text.Json.JsonDocument.Parse("""
+            { "text":"a reply", "createdAt":"2026-06-04T12:00:00.000Z",
+              "reply":{ "root":{ "uri":"at://did:plc:root/app.bsky.feed.post/a", "cid":"rootcid" } } }
+            """);
+        var parent = Post() with { Record = PostRecord.FromJson(record.RootElement) };
+        var target = Feed(parent).ReplyTarget!;
+        Assert.Equal(new StrongRef("at://did:plc:root/app.bsky.feed.post/a", "rootcid"), target.Root);
+        Assert.Equal(new StrongRef(parent.Uri, parent.Cid), target.Parent);
+        var top = Feed(Post()).ReplyTarget!;
+        Assert.Equal(top.Parent, top.Root);
+    }
+
+    [Fact]
+    public void MissingRootOfAReplyDoesNotTurnItIntoANewThread()
+    {
+        using var record = System.Text.Json.JsonDocument.Parse("""
+            { "text":"a reply", "createdAt":"2026-06-04T12:00:00.000Z", "reply":{ "root":{ "uri":"at://did:plc:r/app.bsky.feed.post/a" } } }
+            """);
+        var post = Feed(Post() with { Record = PostRecord.FromJson(record.RootElement) });
+        Assert.Equal("a reply", post.Body);
+        Assert.Null(post.ReplyTarget);
+    }
 }

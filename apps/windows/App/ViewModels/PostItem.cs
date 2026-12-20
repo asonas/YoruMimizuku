@@ -36,6 +36,7 @@ public sealed class PostItem : ObservableObject
     public LinkCardDto? LinkCard { get; }
     public PostVideoDto? Video { get; }
     public QuotedPostDto? Quote { get; }
+    public Core.ReplyTarget? ReplyTarget { get; }
     public ReplyParentDto? ReplyParent { get; }
     public int ReplyCount { get; }
 
@@ -147,6 +148,7 @@ public sealed class PostItem : ObservableObject
         Video = dto.Video;
         Quote = dto.Quote;
         ReplyParent = dto.ReplyParent;
+        ReplyTarget = dto.ReplyTarget;
         ReplyCount = dto.ReplyCount;
         WebLinks = dto.WebLinks;
         Actions = Interactions.For(account.Did, Id, dto.LikeCount, dto.ViewerLikeUri, dto.RepostCount, dto.ViewerRepostUri, readAt);

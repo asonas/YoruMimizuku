@@ -45,6 +45,7 @@ public sealed partial class MainWindow : Window
     // expired and waits to sign in again (ADR 0018). Entering the shell clears _reauth.
     private AccountDto? _account;
     private AccountDto? _reauth;
+    private static MainWindow? _activeWindow;
 
     public MainWindow() : this(true) { }
 
@@ -63,19 +64,28 @@ public sealed partial class MainWindow : Window
         AppSettings.Shared.AppearanceChanged += ApplyAppearance;
         _themeSettings.Changed += OnContrastChanged;
         ApplyAppearance();
-        Views.MainWindowAccessor.Current = this;
+        _activeWindow = this;
         Activated += (_, args) =>
         {
-            Views.MainWindowAccessor.Current = this;
+            _activeWindow = this;
             // Pins are managed on the server, so re-read them whenever the window comes
             // forward, as macOS does when the app becomes active.
             if (args.WindowActivationState != WindowActivationState.Deactivated) _ = _workspace.ReloadSavedFeedsAsync();
         };
         AppIcon.TrySetWindowIcon(this);
         if (isPrimary) NotificationAlerts.Shared.Register();
-        Closed += (_, _) =>
+        AppWindow.Closing += OnWindowClosing;
+        Closed += (_, args) =>
         {
+            // A programmatic Close() can bypass AppWindow.Closing.
+            if (Editor is not null)
+            {
+                args.Handled = true;
+                ScheduleWindowClose();
+                return;
+            }
             OpenWindows.Remove(this);
+            if (_activeWindow == this) _activeWindow = null;
             _notificationsTimer.Stop();
             AppSettings.Shared.AppearanceChanged -= ApplyAppearance;
             _themeSettings.Changed -= OnContrastChanged;
@@ -179,7 +189,7 @@ public sealed partial class MainWindow : Window
         if (compact != _compact)
         {
             _compact = compact;
-            ComposeLabel.Visibility = AccountHandle.Visibility =
+            ComposeLabel.Visibility = DraftsLabel.Visibility = AccountHandle.Visibility =
                 FeedLabel.Visibility = ListLabel.Visibility = FilterLabel.Visibility =
                 compact ? Visibility.Collapsed : Visibility.Visible;
             AccountFooter.Margin = compact ? new Thickness(0, 0, 0, 32) : new Thickness(0, 0, 36, 0);
@@ -197,7 +207,8 @@ public sealed partial class MainWindow : Window
         DetailColumn.Width = _overlay ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         Grid.SetColumn(DetailPane, _overlay ? 0 : 1);
         Divider.Visibility = _overlay ? Visibility.Collapsed : Visibility.Visible;
-        bool hasPage = _workspace.Detail.Current is not null;
+        bool hasPage = _workspace.Detail.Current is not null || Editor is not null;
+        SizeEditor();
         DetailPane.Visibility = !_overlay || hasPage ? Visibility.Visible : Visibility.Collapsed;
         ContentHost.Visibility = _overlay && hasPage ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -231,7 +242,10 @@ public sealed partial class MainWindow : Window
     private void ShowLogin(AccountDto? reauth = null)
     {
         var login = new LoginView(reauth?.Handle ?? reauth?.Did, canCancel: reauth is not null);
-        login.Authenticated += OnAuthenticated;
+        login.Authenticated += did =>
+        {
+            if (ReferenceEquals(LoginHost.Content, login)) OnAuthenticated(did, reauth);
+        };
         login.Cancelled += () =>
         {
             LoginHost.Content = null;
@@ -276,11 +290,27 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void OnAuthenticated(string did)
+    private async void OnAuthenticated(string did, AccountDto? expected)
     {
-        LoginHost.Content = null;
-        var account = await App.Client.CurrentAccountAsync();
-        EnterShell(account);
+        try
+        {
+            if (Editor is not null && expected is not null && did != expected.Did)
+            {
+                await App.Client.SwitchAccountAsync(expected.Did);
+                ShowLogin(expected);
+                ToastCenter.Shared.Show(RootGrid.XamlRoot, "元のアカウントで再ログインしてください");
+                return;
+            }
+            var summaries = await App.Client.AccountSummariesAsync();
+            var signedIn = summaries.Single(a => a.Did == did);
+            LoginHost.Content = null;
+            EnterShell(new AccountDto(did, signedIn.Handle));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("sign-in failed", ex);
+            ShowLogin(expected);
+        }
     }
 
     /// Build the shell for <paramref name="account"/>. Signing in again lands here too, so a
@@ -296,6 +326,7 @@ public sealed partial class MainWindow : Window
         _workspace.Detail.Close();
         var client = App.Client.ForAccount(account.Did);
         _workspace.Account = client;
+        Editor?.Vm.Resume(client);
         if (!_mutedByAccount.TryGetValue(account.Did, out var muted))
             _mutedByAccount[account.Did] = muted = new();
         _workspace.Muted = muted;
@@ -321,6 +352,11 @@ public sealed partial class MainWindow : Window
         _workspace.LoadFilters(_filterStore?.Load() ?? Array.Empty<SavedFilterModel>());
         LoginHost.Visibility = Visibility.Collapsed;
         ShellRoot.Visibility = Visibility.Visible;
+        DraftsCount.Text = "";
+        ToolTipService.SetToolTip(DraftsButton, "下書き");
+        AutomationProperties.SetName(DraftsButton, "下書き");
+        DraftsButton.Visibility = Visibility.Visible;
+        _ = LoadDraftsAsync(account.Did);
         BuildTabs();
         _ = LoadAccountFooterAsync(account);
         if (_isPrimary) _notificationsTimer.Start();
@@ -405,8 +441,7 @@ public sealed partial class MainWindow : Window
         // Show the login view while keeping the current account stored; a successful
         // login adds the new account, makes it current, and re-enters the shell via
         // OnAuthenticated. Cancelling leaves the current account intact on relaunch.
-        await Task.CompletedTask;
-        ShowLogin();
+        if (!_changingAccount && await CloseComposerAsync()) ShowLogin();
     }
 
     private async void OnLogOutClick(object sender, RoutedEventArgs e) => await LogOutAndAdvanceAsync();
@@ -414,13 +449,18 @@ public sealed partial class MainWindow : Window
     /// Switch the active account and rebuild the shell for it.
     private async Task SwitchToAccountAsync(string did)
     {
+        if (_changingAccount) return;
+        _changingAccount = true;
         try
         {
+            if (!await CloseComposerAsync()) return;
             await App.Client.SwitchAccountAsync(did);
-            var account = await App.Client.CurrentAccountAsync();
-            EnterShell(account);
+            var summaries = await App.Client.AccountSummariesAsync();
+            var account = summaries.Single(a => a.Did == did);
+            EnterShell(new AccountDto(did, account.Handle));
         }
         catch (Exception ex) { AppLog.Write("switch account failed", ex); }
+        finally { _changingAccount = false; }
     }
 
     /// Log out the current account and advance to the next stored one (re-entering
@@ -428,27 +468,37 @@ public sealed partial class MainWindow : Window
     /// menu's ログアウト (mirrors macOS AccountManager.removeAndAdvance).
     private async Task LogOutAndAdvanceAsync()
     {
+        if (_workspace.AccountDid is not { } did) return;
+        var affected = OpenWindows.Where(w => w._workspace.AccountDid == did).ToList();
+        if (affected.Any(w => w._changingAccount)) return;
+        foreach (var window in affected) window._changingAccount = true;
         try
         {
-            if (_workspace.AccountDid is { Length: > 0 } did)
+            foreach (var window in affected)
             {
-                var next = await App.Client.RemoveAndAdvanceAsync(did);
-                foreach (var window in OpenWindows)
-                {
-                    window._notificationsByAccount.Remove(did);
-                    window._mutedByAccount.Remove(did);
-                    foreach (var key in window._timelines.Keys.Where(k => k.Did == did).ToList())
-                        window._timelines.Remove(key);
-                }
-                if (next.NextDid is { Length: > 0 })
-                {
-                    var account = await App.Client.CurrentAccountAsync();
-                    EnterShell(account);
-                    return;
-                }
+                if (await window.CloseComposerAsync()) continue;
+                window.Activate();
+                return;
+            }
+            var next = await App.Client.RemoveAndAdvanceAsync(did);
+            var account = next.NextDid is null ? null : await App.Client.CurrentAccountAsync();
+            foreach (var window in OpenWindows)
+            {
+                window._notificationsByAccount.Remove(did);
+                window._mutedByAccount.Remove(did);
+                foreach (var key in window._timelines.Keys.Where(k => k.Did == did).ToList())
+                    window._timelines.Remove(key);
+                if (window._workspace.AccountDid != did) continue;
+                if (account is null) window.LeaveShell();
+                else window.EnterShell(account);
             }
         }
         catch (Exception ex) { AppLog.Write("log out failed", ex); }
+        finally { foreach (var window in affected) window._changingAccount = false; }
+    }
+
+    private void LeaveShell()
+    {
         _notificationsTimer.Stop();
         _account = null;
         _notifications = null;
@@ -457,16 +507,25 @@ public sealed partial class MainWindow : Window
         ReauthBar.IsOpen = false;
         _workspace.Detail.Close();
         _workspace.Account = null;
+        DraftsButton.Visibility = Visibility.Collapsed;
         _workspace.ClearSavedFeeds();
         _accountSummaries = new();
         AccountFooter.Visibility = Visibility.Collapsed;
         ShowLogin();
     }
 
+    private WorkspaceTab? _lastTab;
+
     private void OnWorkspaceChanged()
     {
         HideSettings();
-        if (_overlay) _workspace.Detail.Close();
+        if (_overlay)
+        {
+            _workspace.Detail.Close();
+            if (_workspace.Selected != _lastTab && !_changingAccount && ShellRoot.Visibility == Visibility.Visible)
+                _ = CloseComposerAsync();
+        }
+        _lastTab = _workspace.Selected;
         // Keep keyboard focus on the existing row when only the selection changed.
         var rows = new[] { FixedItems, FeedRows, ListRows, FilterRows }
             .SelectMany(panel => panel.Children.OfType<RadioButton>()).ToList();
@@ -635,20 +694,6 @@ public sealed partial class MainWindow : Window
 
     private void OnNewPost(object sender, RoutedEventArgs e) => _workspace.Compose();
 
-    private async void OnComposeRequested(PostItem? target, bool quote)
-    {
-        if (_workspace.Account is not { } account || ShellRoot.Visibility != Visibility.Visible) return;
-        if (VisualTreeHelper.GetOpenPopupsForXamlRoot(RootGrid.XamlRoot).Any(p => p.Child is ContentDialog)) return;
-        if (target is not null) _workspace.OpenConversation(target.Id, target.AuthorDisplayName);
-        var dialog = quote && target is not null
-            ? new ComposerDialog(account, quote: (target.Id, target.Cid), quotePreview: $"{target.AuthorDisplayName}\n{target.Body}")
-            : new ComposerDialog(account, replyParentUri: target?.Id);
-        dialog.XamlRoot = RootGrid.XamlRoot;
-        if (!await dialog.ShowComposeAsync()) return;
-        if (ContentHost.Content is FeedView feed) await feed.Vm.PollAsync();
-        if (DetailHost.Content is ConversationPane pane) await pane.ReloadAsync();
-    }
-
     private async void OnDeleteRequested(PostItem post)
     {
         if (VisualTreeHelper.GetOpenPopupsForXamlRoot(RootGrid.XamlRoot).Any(p => p.Child is ContentDialog)) return;
@@ -772,11 +817,7 @@ public sealed partial class MainWindow : Window
                 _returnFocus = FocusManager.GetFocusedElement(RootGrid.XamlRoot) as UIElement;
             UpdateLayout();
             if (_overlay && page is not null) DetailClose.Focus(FocusState.Programmatic);
-            if (page is null)
-            {
-                if (_overlay) _returnFocus?.Focus(FocusState.Programmatic);
-                _returnFocus = null;
-            }
+            if (page is null && Editor is null) RestoreRowFocus();
             DetailTitle.Text = page?.Title ?? "";
             DetailHost.Content = page is not null && _workspace.Account is { } account
                 ? BuildDetailView(page, account)
@@ -874,7 +915,11 @@ public sealed partial class MainWindow : Window
         if (_workspace.Selected == _workspace.Tabs[index])
         {
             HideSettings();
-            if (_overlay) _workspace.Detail.Close();
+            if (_overlay)
+            {
+                _workspace.Detail.Close();
+                _ = CloseComposerAsync();
+            }
             return;
         }
         _workspace.Selected = _workspace.Tabs[index];
@@ -898,7 +943,7 @@ public sealed partial class MainWindow : Window
     /// Bring the last active window to the front when the app is launched again.
     public static void BringToFront()
     {
-        var window = OpenWindows.Find(w => w == MainWindowAccessor.Current) ?? OpenWindows.FirstOrDefault();
+        var window = _activeWindow ?? OpenWindows.FirstOrDefault();
         window?.Activate();
     }
 

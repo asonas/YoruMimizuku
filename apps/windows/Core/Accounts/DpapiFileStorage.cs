@@ -28,8 +28,16 @@ public sealed class DpapiFileStorage(string directory) : ISecureStorage
         Directory.CreateDirectory(directory);
         var path = PathFor(key);
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
-        File.WriteAllBytes(temporary, ProtectedData.Protect(value, null, DataProtectionScope.CurrentUser));
-        File.Move(temporary, path, overwrite: true);
+        try
+        {
+            File.WriteAllBytes(temporary, ProtectedData.Protect(value, null, DataProtectionScope.CurrentUser));
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(temporary);
+            throw;
+        }
     }
 
     public void Delete(string key) => File.Delete(PathFor(key));

@@ -150,6 +150,24 @@
                             </Grid>
                         </Button>
                         <StackPanel x:Name="FixedItems" Spacing="2" />
+                        <!-- Drafts are not timelines and do not consume a shortcut or a cycle position. -->
+                        <Button x:Name="DraftsButton" Click="OnDraftsClick" Visibility="Collapsed" MinHeight="40"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Background="Transparent" BorderThickness="0" Padding="0" CornerRadius="8"
+                                Foreground="{ThemeResource AppBodyBrush}" AutomationProperties.Name="下書き">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE70B;" FontSize="17" />
+                                <Grid x:Name="DraftsLabel" Grid.Column="1" Margin="0,0,13,0">
+                                    <TextBlock Text="下書き" FontSize="15" />
+                                    <TextBlock x:Name="DraftsCount" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               Foreground="{ThemeResource AppSecondaryTextBrush}" FontSize="13" />
+                                </Grid>
+                            </Grid>
+                        </Button>
                     </StackPanel>
 
                     <Grid Grid.Row="1">
@@ -215,11 +233,12 @@
                     <ContentControl x:Name="ContentHost" HorizontalContentAlignment="Stretch"
                                     VerticalContentAlignment="Stretch" />
 
-                    <Grid x:Name="DetailPane" Grid.Column="1" Background="{ThemeResource AppSideBrush}"
+                    <Grid x:Name="DetailPane" Grid.Column="1" SizeChanged="OnDetailSizeChanged" Background="{ThemeResource AppSideBrush}"
                           BorderBrush="{ThemeResource AppHairlineBrush}" BorderThickness="1,0,0,0">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
+                            <RowDefinition x:Name="DetailContentRow" Height="*" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <Border x:Name="DetailBar" MinHeight="44" Padding="8,0" Visibility="Collapsed"
@@ -249,6 +268,8 @@
                         <ContentControl x:Name="DetailHost" Grid.Row="1"
                                         HorizontalContentAlignment="Stretch"
                                         VerticalContentAlignment="Stretch" />
+                        <ContentControl x:Name="EditorHost" Grid.Row="2" Visibility="Collapsed"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
                     </Grid>
                     <Thumb x:Name="Divider" Grid.Column="1" HorizontalAlignment="Left" Width="5" Background="Transparent"
                            DragDelta="OnDividerDrag" AutomationProperties.Name="タイムラインの幅" ToolTipService.ToolTip="ドラッグして幅を変更">

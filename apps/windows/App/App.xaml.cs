@@ -16,6 +16,8 @@ public partial class App : Application
     public static ICoreClient Client { get; } = new CoreClient(
         new DpapiFileStorage(DpapiFileStorage.DefaultDirectory()), new SocketsHttpHandler(), OAuthClientConfig.YoruMimizuku);
 
+    internal static Core.DraftStore Drafts { get; } = new(new DpapiFileStorage(Core.DraftStore.DefaultDirectory()));
+
     private Window? _window;
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
 

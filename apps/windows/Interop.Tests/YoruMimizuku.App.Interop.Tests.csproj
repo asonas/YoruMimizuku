@@ -18,6 +18,12 @@
     <ProjectReference Include="..\Interop\YoruMimizuku.App.Interop.csproj" />
   </ItemGroup>
 
+  <!-- Exercise the actual composer without loading WinUI. -->
+  <ItemGroup>
+    <Compile Include="..\App\ViewModels\ComposerViewModel.cs" Link="ComposerViewModel.cs" />
+    <Compile Include="..\App\Mvvm\ObservableObject.cs" Link="ObservableObject.cs" />
+  </ItemGroup>
+
   <!-- The core tests' HTTP stub and fake AT Protocol servers, so these tests reach the
        XRPC and OAuth boundaries the same way. -->
   <ItemGroup>

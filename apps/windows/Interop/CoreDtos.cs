@@ -41,7 +41,9 @@ internal static class CoreDtos
             p.ViewerRepostUri,
             p.IsLiked,
             p.IsReposted,
-            p.WebLinks.Select(u => u.OriginalString).ToList()) { RowKey = p.RowKey, AuthorDid = p.AuthorDid, CopyText = p.CopyText };
+            p.WebLinks.Select(u => u.OriginalString).ToList()) {
+                RowKey = p.RowKey, AuthorDid = p.AuthorDid, CopyText = p.CopyText, ReplyTarget = p.ReplyTarget
+            };
 
     /// <summary>One level only: the parent's own parent is not carried.</summary>
     private static ReplyParentDto ReplyParent(PostDisplay p) =>
