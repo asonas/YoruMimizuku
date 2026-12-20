@@ -380,6 +380,11 @@ private struct SidebarSceneryView: View {
             .frame(maxWidth: .infinity)
             .frame(height: CGFloat(DesignMetrics.desktopSceneryHeight), alignment: .bottom)
             .clipped()
+            // Filling a sidebar wider than the art's 236pt crops the sky's top, so it
+            // would start mid-gradient with a visible edge; fade it into the sidebar.
+            .mask {
+                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.4)], startPoint: .top, endPoint: .bottom)
+            }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
