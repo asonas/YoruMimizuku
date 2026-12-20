@@ -55,7 +55,9 @@
                        TextTrimming="CharacterEllipsis"
                        Foreground="{ThemeResource AppTertiaryTextBrush}" />
         </Border>
-        <TextBlock x:Name="ErrorText" Foreground="Red" TextWrapping="Wrap" Visibility="Collapsed" />
+        <Border Background="{ThemeResource AppErrorTintBrush}" CornerRadius="6">
+            <TextBlock x:Name="ErrorText" Style="{StaticResource AppErrorStyle}" Visibility="Collapsed" />
+        </Border>
         <TextBlock x:Name="ProgressText" Foreground="{ThemeResource AppTertiaryTextBrush}" Visibility="Collapsed" />
     </StackPanel>
 </ContentDialog>

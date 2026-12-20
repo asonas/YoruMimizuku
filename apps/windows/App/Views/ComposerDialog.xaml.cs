@@ -44,7 +44,7 @@ public sealed partial class ComposerDialog : ContentDialog
     {
         while (true)
         {
-            await ShowAsync();
+            await ThemeService.ShowAsync(this);
             if (_posted) return true;
             if (!_vm.HasUnsavedContent || await ConfirmDiscardAsync()) return false;
         }
@@ -61,7 +61,7 @@ public sealed partial class ComposerDialog : ContentDialog
             CloseButtonText = "編集を続ける",
             DefaultButton = ContentDialogButton.Close
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await ThemeService.ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
     /// While a post is on its way (a video can take a while), nothing closes the dialog.

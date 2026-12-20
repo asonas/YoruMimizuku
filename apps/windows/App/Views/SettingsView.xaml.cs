@@ -13,6 +13,12 @@ public sealed partial class SettingsView : UserControl
     {
         _initializing = true;
         InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            RefreshAppearance();
+            AppSettings.Shared.AppearanceChanged += RefreshAppearance;
+        };
+        Unloaded += (_, _) => AppSettings.Shared.AppearanceChanged -= RefreshAppearance;
         DensityChoice.SelectedIndex = AppSettings.Shared.Density == DisplayDensity.Compact ? 0 : 1;
         FontSlider.Value = AppSettings.Shared.FontSize;
         PollIntervalBox.SelectedIndex = IndexForInterval(AppSettings.Shared.NotificationPollIntervalSeconds);
@@ -24,8 +30,28 @@ public sealed partial class SettingsView : UserControl
         _initializing = false;
     }
 
+    private void RefreshAppearance()
+    {
+        _initializing = true;
+        AppearanceChoice.SelectedIndex = (int)AppSettings.Shared.Appearance;
+        SceneryCheck.IsChecked = AppSettings.Shared.ShowsSidebarScenery;
+        _initializing = false;
+    }
+
+    private void OnAppearanceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_initializing && AppearanceChoice.SelectedIndex >= 0)
+            AppSettings.Shared.Appearance = (Core.AppearanceMode)AppearanceChoice.SelectedIndex;
+    }
+
+    private void OnSceneryChanged(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        if (!_initializing) AppSettings.Shared.ShowsSidebarScenery = SceneryCheck.IsChecked == true;
+    }
+
     private void OnDensityChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_initializing) return;
         AppSettings.Shared.Density = DensityChoice.SelectedIndex == 0 ? DisplayDensity.Compact : DisplayDensity.Comfortable;
     }
 
@@ -44,6 +70,7 @@ public sealed partial class SettingsView : UserControl
 
     private void OnFontSizeChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
+        if (_initializing) return;
         AppSettings.Shared.FontSize = e.NewValue;
     }
 

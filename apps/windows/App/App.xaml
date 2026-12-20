@@ -9,18 +9,40 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- Semantic brushes mirroring the macOS "Nocturne" palette. The
-                 background/text pair is updated at runtime by ThemeService
-                 (randoma11y / monochrome). Accent, like (star), and hairline stay
-                 fixed and monochrome by default. -->
-            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="AppTextBrush" Color="#111111" />
-            <SolidColorBrush x:Key="AppSecondaryTextBrush" Color="#6B6B6B" />
-            <SolidColorBrush x:Key="AppTertiaryTextBrush" Color="#9A9A9A" />
-            <SolidColorBrush x:Key="AppAccentBrush" Color="#595959" />
-            <SolidColorBrush x:Key="AppLikeBrush" Color="#C99A2E" />
-            <SolidColorBrush x:Key="AppHairlineBrush" Color="#1A000000" />
-            <SolidColorBrush x:Key="AppRowHoverBrush" Color="#0D000000" />
+            <!-- ThemeService updates the shared brushes in place, including the
+                 references held by already realized rows and rich text runs. -->
+            <SolidColorBrush x:Key="AppBackgroundBrush" />
+            <SolidColorBrush x:Key="AppSideBrush" />
+            <SolidColorBrush x:Key="AppFieldBrush" />
+            <SolidColorBrush x:Key="AppTextBrush" />
+            <SolidColorBrush x:Key="AppBodyBrush" />
+            <SolidColorBrush x:Key="AppSecondaryTextBrush" />
+            <SolidColorBrush x:Key="AppTertiaryTextBrush" />
+            <SolidColorBrush x:Key="AppHairlineBrush" />
+            <SolidColorBrush x:Key="AppRowHoverBrush" />
+            <SolidColorBrush x:Key="AppSelectionBrush" />
+            <SolidColorBrush x:Key="AppNavSelectionBrush" />
+            <SolidColorBrush x:Key="AppAccentBrush" />
+            <SolidColorBrush x:Key="AppAccentForegroundBrush" />
+            <SolidColorBrush x:Key="AppLinkBrush" />
+            <SolidColorBrush x:Key="AppLikeBrush" />
+            <SolidColorBrush x:Key="AppRepostBrush" />
+            <SolidColorBrush x:Key="AppErrorBrush" />
+            <SolidColorBrush x:Key="AppErrorTintBrush" />
+
+            <StaticResource x:Key="TextControlBackground" ResourceKey="AppFieldBrush" />
+            <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="AppFieldBrush" />
+            <StaticResource x:Key="TextControlForeground" ResourceKey="AppBodyBrush" />
+            <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="AppBodyBrush" />
+            <StaticResource x:Key="ContentDialogBackground" ResourceKey="AppSideBrush" />
+            <StaticResource x:Key="ContentDialogForeground" ResourceKey="AppTextBrush" />
+            <StaticResource x:Key="AccentButtonBackground" ResourceKey="AppAccentBrush" />
+            <StaticResource x:Key="AccentButtonForeground" ResourceKey="AppAccentForegroundBrush" />
+            <Style x:Key="AppErrorStyle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{StaticResource AppErrorBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Padding" Value="10,6" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

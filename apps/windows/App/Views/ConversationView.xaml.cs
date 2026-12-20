@@ -14,6 +14,7 @@ namespace YoruMimizuku.App.Views;
 
 public sealed partial class ConversationView : UserControl
 {
+    private Services.AppSettings DisplaySettings => Services.AppSettings.Shared;
     private readonly ThreadViewModel _vm;
     private readonly ConversationPage _page;
     private readonly WorkspaceViewModel _workspace;
@@ -99,7 +100,7 @@ public sealed partial class ConversationView : UserControl
             if (!Uri.TryCreate(image.FullsizeUrl ?? image.ThumbUrl, UriKind.Absolute, out var url)) continue;
             MediaHost.Children.Add(new Border
             {
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = new CornerRadius(Core.DesignMetrics.MediaCornerRadius),
                 BorderBrush = (Brush)Application.Current.Resources["AppHairlineBrush"],
                 BorderThickness = new Thickness(1),
                 HorizontalAlignment = HorizontalAlignment.Left,
@@ -145,7 +146,7 @@ public sealed partial class ConversationView : UserControl
             });
             var border = new Border
             {
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = new CornerRadius(Core.DesignMetrics.MediaCornerRadius),
                 BorderBrush = (Brush)Application.Current.Resources["AppHairlineBrush"],
                 BorderThickness = new Thickness(1),
                 HorizontalAlignment = HorizontalAlignment.Left,
@@ -233,18 +234,21 @@ public sealed partial class ConversationView : UserControl
             Height = 24,
             ProfilePicture = node.Post.AvatarUrl is { Length: > 0 } a ? new BitmapImage(new Uri(a)) : null
         });
-        var names = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var names = new StackPanel { Spacing = 1 };
         names.Children.Add(new TextBlock
         {
             Text = node.Post.AuthorDisplayName,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = (Brush)Application.Current.Resources["AppTextBrush"],
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
         });
         names.Children.Add(new TextBlock
         {
             Text = "@" + node.Post.AuthorHandle,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             FontSize = 12,
-            Opacity = 0.6,
+            Foreground = (Brush)Application.Current.Resources["AppSecondaryTextBrush"],
             VerticalAlignment = VerticalAlignment.Center
         });
         Grid.SetColumn(names, 1);

@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-20 update (Windows desktop appearance)
+
+- updated: [[app-shell]], [[design-system]], [[windows]]
+- sources: `apps/windows/Core/DesignTokens.cs`, `apps/windows/Core/SidebarScenery.cs`, `apps/windows/App/MainWindow.xaml.cs`, `apps/windows/App/Services/ThemeService.cs`
+- note: Windows adopts the desktop colors, appearance and scenery settings, fixed and scrolling sidebar areas, pane proportions and timeline metrics.
+
 ## 2026-12-20 update (desktop design, author page)
 - updated: behaviors/author-tab.md, behaviors/app-shell.md
 - note: macOS author page takes the design's head (プロフィール, … menu, close), copy menu, bio and counts; getProfile now decodes ProfileViewDetailed

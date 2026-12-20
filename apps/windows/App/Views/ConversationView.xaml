@@ -13,14 +13,14 @@
                     Padding="11,5" CornerRadius="4" BorderThickness="1"
                     BorderBrush="{ThemeResource AppHairlineBrush}" Background="{ThemeResource AppRowHoverBrush}">
                 <StackPanel Spacing="2">
-                    <TextBlock x:Name="ParentAuthor" FontWeight="SemiBold" Opacity="0.8" />
-                    <RichTextBlock x:Name="ParentBody" TextWrapping="Wrap" Opacity="0.7"
+                    <TextBlock x:Name="ParentAuthor" FontWeight="SemiBold" Foreground="{ThemeResource AppTextBrush}" />
+                    <RichTextBlock x:Name="ParentBody" TextWrapping="Wrap"
                                    IsTextSelectionEnabled="False" />
                 </StackPanel>
             </Border>
 
             <Border x:Name="FocusedCard" BorderThickness="2,0,0,0" Padding="10,2">
-                <StackPanel Spacing="4">
+                <StackPanel Spacing="{x:Bind DisplaySettings.BodySpacing, Mode=OneWay}">
                     <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -35,9 +35,11 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock x:Name="FocusedAuthor" FontWeight="SemiBold" />
-                                <TextBlock x:Name="FocusedHandle" Opacity="0.6" />
+                            <StackPanel Spacing="1">
+                                <TextBlock x:Name="FocusedAuthor" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                           Foreground="{ThemeResource AppTextBrush}" />
+                                <TextBlock x:Name="FocusedHandle" FontSize="12" TextTrimming="CharacterEllipsis"
+                                           Foreground="{ThemeResource AppSecondaryTextBrush}" />
                             </StackPanel>
                             <TextBlock x:Name="FocusedTime" Grid.Column="1" FontSize="12" FontFamily="Consolas"
                                        Foreground="{ThemeResource AppTertiaryTextBrush}" VerticalAlignment="Center" />
@@ -68,7 +70,7 @@
                                 BorderThickness="0" Padding="2" ToolTipService.ToolTip="いいね">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <FontIcon x:Name="LikeGlyph" FontSize="13" />
-                                <TextBlock x:Name="LikeCount" />
+                                <TextBlock x:Name="LikeCount" Foreground="{ThemeResource AppSecondaryTextBrush}" />
                             </StackPanel>
                         </Button>
                         <Button Click="OnFocusedCopyLinkClick" Background="Transparent"

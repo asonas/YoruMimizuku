@@ -24,7 +24,7 @@ apps/windows
     ├── Views/           XAML: Login (WebView2 OAuth), Feed, Notifications, Conversation, Composer, Settings
     ├── Services/        AppSettings, ThemeService (randoma11y), UpdateService, ...
     ├── App.xaml(.cs)    Creates the CoreClient every window shares
-    └── MainWindow       NavigationView shell, tab cycling (Ctrl+Shift+J/K), login gate
+    └── MainWindow       Three-pane shell, tab cycling (Ctrl+Shift+J/K), login gate
 ```
 
 Each window holds an `IAccountClient` for its own account, so its reads and writes
@@ -145,7 +145,7 @@ The WinUI front end is wired end-to-end (C# core -> view models -> XAML) for the
 core surfaces: login, home timeline (infinite scroll, 30s refresh, j/k, like /
 repost, n-to-compose), conversation (ancestor + re-anchor), notifications,
 composer (text + images + reply/quote), saved-filter tabs, and settings
-(density / randoma11y theme / font size).
+(appearance / sidebar scenery / density / randoma11y theme / font size).
 
 Refinements still open (parity polish): rich-text segment rendering (links /
 hashtags / mentions as tappable runs incl. hashtag-to-filter), inline image

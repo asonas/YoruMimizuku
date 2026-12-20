@@ -12,6 +12,7 @@ using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 using YoruMimizuku.App.Interop;
 using YoruMimizuku.App.ViewModels;
+using DesignMetrics = YoruMimizuku.Core.DesignMetrics;
 using TimelineLayout = YoruMimizuku.Core.TimelineLayout;
 using TimelineMediaPlacement = YoruMimizuku.Core.TimelineMediaPlacement;
 
@@ -19,6 +20,10 @@ namespace YoruMimizuku.App.Views;
 
 public sealed partial class FeedView : UserControl
 {
+    public static Thickness PostPadding => new(DesignMetrics.PostHorizontalPadding, 12, DesignMetrics.PostHorizontalPadding, 10);
+    public static Thickness ContextMargin => new(DesignMetrics.AvatarSize + DesignMetrics.AvatarGap, 0, 0, 0);
+    public static CornerRadius MediaRadius => new(DesignMetrics.MediaCornerRadius);
+
     public TimelineViewModel Vm { get; }
     private readonly WorkspaceViewModel _workspace;
     private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(30) };
@@ -151,7 +156,7 @@ public sealed partial class FeedView : UserControl
             var image = images[i];
             var border = new Border
             {
-                CornerRadius = new CornerRadius(10),
+                CornerRadius = MediaRadius,
                 BorderBrush = (Brush)Application.Current.Resources["AppHairlineBrush"],
                 BorderThickness = new Thickness(1),
                 Height = single ? TimelineLayout.SingleImageHeight(mediaWidth, image.AspectRatio) : 140,
@@ -309,7 +314,7 @@ public sealed partial class FeedView : UserControl
 
         var border = new Border
         {
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = MediaRadius,
             BorderBrush = (Brush)Application.Current.Resources["AppHairlineBrush"],
             BorderThickness = new Thickness(1),
             Background = (Brush)Application.Current.Resources["AppRowHoverBrush"],
@@ -367,7 +372,7 @@ public sealed partial class FeedView : UserControl
 
         var border = new Border
         {
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = MediaRadius,
             BorderBrush = (Brush)Application.Current.Resources["AppHairlineBrush"],
             BorderThickness = new Thickness(1),
             MaxWidth = 440,
@@ -424,7 +429,7 @@ public sealed partial class FeedView : UserControl
             content.Children.Add(new TextBlock
             {
                 Text = quote.Body,
-                Foreground = (Brush)Application.Current.Resources["AppTextBrush"],
+                Foreground = (Brush)Application.Current.Resources["AppBodyBrush"],
                 TextWrapping = TextWrapping.Wrap,
                 MaxLines = 6,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -458,7 +463,7 @@ public sealed partial class FeedView : UserControl
 
         var border = new Border
         {
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = MediaRadius,
             BorderBrush = (Brush)Application.Current.Resources["AppHairlineBrush"],
             BorderThickness = new Thickness(1),
             Background = (Brush)Application.Current.Resources["AppRowHoverBrush"],
@@ -632,7 +637,7 @@ public sealed partial class FeedView : UserControl
             CloseButtonText = "キャンセル",
             DefaultButton = ContentDialogButton.Close
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await Services.ThemeService.ShowAsync(dialog) == ContentDialogResult.Primary)
         {
             await Vm.DeletePostAsync(item.Id);
         }
@@ -912,7 +917,7 @@ public sealed partial class FeedView : UserControl
             CloseButtonText = "キャンセル",
             DefaultButton = ContentDialogButton.Close
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) await post.SetRepostAsync(false);
+        if (await Services.ThemeService.ShowAsync(dialog) == ContentDialogResult.Primary) await post.SetRepostAsync(false);
     }
 
     /// Open the post's links in the default browser, at most

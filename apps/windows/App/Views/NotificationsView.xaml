@@ -17,10 +17,10 @@
                         <PersonPicture Grid.Column="0" Width="32" Height="32"
                                        Tag="{x:Bind}" Tapped="OnActorAvatarTapped" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="{x:Bind Reason}" FontWeight="SemiBold" />
-                            <TextBlock Text="{x:Bind SubjectText}" Opacity="0.7" TextWrapping="Wrap"
+                            <TextBlock Text="{x:Bind Reason}" Foreground="{ThemeResource AppTextBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="{x:Bind SubjectText}" Foreground="{ThemeResource AppSecondaryTextBrush}" TextWrapping="Wrap"
                                        MaxLines="2" />
-                            <TextBlock Text="{x:Bind Text}" Opacity="0.7" TextWrapping="Wrap" MaxLines="3" />
+                            <TextBlock Text="{x:Bind Text}" Foreground="{ThemeResource AppSecondaryTextBrush}" TextWrapping="Wrap" MaxLines="3" />
                         </StackPanel>
                     </Grid>
                 </DataTemplate>

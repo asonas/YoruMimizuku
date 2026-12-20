@@ -18,11 +18,12 @@
         <!-- Handle entry -->
         <StackPanel x:Name="EntryPanel" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center"
                     Spacing="12" Width="360">
-            <TextBlock Text="YoruMimizuku" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center" />
-            <TextBlock Text="Bluesky のハンドルでサインイン" Opacity="0.7" HorizontalAlignment="Center" />
+            <TextBlock Text="Bluesky のハンドルでサインイン" FontWeight="SemiBold" FontSize="18" Foreground="{ThemeResource AppTextBrush}" HorizontalAlignment="Center" />
             <TextBox x:Name="HandleBox" PlaceholderText="you.bsky.social" />
-            <Button x:Name="SignInButton" Content="サインイン" HorizontalAlignment="Stretch" Click="OnSignInClick" />
-            <TextBlock x:Name="ErrorText" Foreground="Red" TextWrapping="Wrap" Visibility="Collapsed" />
+            <Button x:Name="SignInButton" Background="{ThemeResource AppAccentBrush}" Foreground="{ThemeResource AppAccentForegroundBrush}" Content="サインイン" HorizontalAlignment="Stretch" Click="OnSignInClick" />
+            <Border Background="{ThemeResource AppErrorTintBrush}" CornerRadius="6">
+                <TextBlock x:Name="ErrorText" Style="{StaticResource AppErrorStyle}" Visibility="Collapsed" />
+            </Border>
             <ProgressRing x:Name="Spinner" IsActive="False" HorizontalAlignment="Center" />
         </StackPanel>
 

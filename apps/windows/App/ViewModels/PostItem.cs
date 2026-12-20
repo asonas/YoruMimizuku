@@ -112,7 +112,7 @@ public sealed class PostItem : ObservableObject
     public string LikeGlyph => IsLiked ? "\uEB52" : "\uEB51";
     public Brush LikeBrush => Brush(IsLiked ? "AppLikeBrush" : "AppTertiaryTextBrush");
     public string RepostGlyph => "\uE8EE";
-    public Brush RepostBrush => Brush(IsReposted ? "AppAccentBrush" : "AppTertiaryTextBrush");
+    public Brush RepostBrush => Brush(IsReposted ? "AppRepostBrush" : "AppTertiaryTextBrush");
 
     // Label for the repost menu's first item: cancel when already reposted, otherwise repost.
     public string RepostActionText => IsReposted ? "リポストを取り消す" : "リポスト";

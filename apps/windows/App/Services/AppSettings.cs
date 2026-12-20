@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.ComponentModel;
 using System.Text.Json;
 using System.Globalization;
+using YoruMimizuku.Core;
 
 namespace YoruMimizuku.App.Services;
 
@@ -16,8 +18,9 @@ public enum WindowsUpdateChannel { Stable, Development }
 /// Backed by a file rather than <c>ApplicationData.Current</c>, which is only
 /// available to packaged apps and throws in an unpackaged WinUI app.
 /// </summary>
-public sealed class AppSettings
+public sealed class AppSettings : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
     public static AppSettings Shared { get; } = new();
 
     // A computed property, NOT a static field: as a field it is initialized in
@@ -57,18 +60,53 @@ public sealed class AppSettings
     private AppSettings()
     {
         _values = Load();
+        // Older builds saved the built-in monochrome pair on every first launch.
+        if (Get("themePair") == "FFFFFF|111111" && Get("display.appearance") is null)
+            _values.Remove("themePair");
+    }
+
+    public event Action? AppearanceChanged;
+
+    public AppearanceMode Appearance
+    {
+        get => AppearanceSettings.FromStored(Get("display.appearance"));
+        set
+        {
+            Set("display.appearance", value.StoredValue());
+            AppearanceChanged?.Invoke();
+        }
+    }
+
+    public bool ShowsSidebarScenery
+    {
+        get => Get("display.sidebarScenery") == "true";
+        set
+        {
+            Set("display.sidebarScenery", value ? "true" : "false");
+            AppearanceChanged?.Invoke();
+        }
     }
 
     public DisplayDensity Density
     {
         get => Get("density") == "comfortable" ? DisplayDensity.Comfortable : DisplayDensity.Compact;
-        set => Set("density", value == DisplayDensity.Comfortable ? "comfortable" : "compact");
+        set
+        {
+            Set("density", value == DisplayDensity.Comfortable ? "comfortable" : "compact");
+            PropertyChanged?.Invoke(this, new(nameof(BodySpacing)));
+        }
     }
+
+    public double BodySpacing => Density == DisplayDensity.Compact ? 2 : 4;
 
     public double FontSize
     {
-        get => double.TryParse(Get("fontSize"), out var d) ? d : 14.0;
-        set => Set("fontSize", value.ToString(CultureInfo.InvariantCulture));
+        get => double.TryParse(Get("fontSize"), CultureInfo.InvariantCulture, out var d) && d is >= 11 and <= 24 ? d : 14.0;
+        set
+        {
+            Set("fontSize", value.ToString(CultureInfo.InvariantCulture));
+            PropertyChanged?.Invoke(this, new(nameof(FontSize)));
+        }
     }
 
     /// Serialized Win32 window placement ("showCmd,left,top,right,bottom"),
@@ -117,7 +155,14 @@ public sealed class AppSettings
     public string? ThemePair
     {
         get => Get("themePair");
-        set => Set("themePair", value);
+        set
+        {
+            // Mark new, intentionally chosen white/black pairs as post-migration.
+            if (value == "FFFFFF|111111" && Get("display.appearance") is null)
+                Set("display.appearance", Appearance.StoredValue());
+            Set("themePair", value);
+            AppearanceChanged?.Invoke();
+        }
     }
 
     private string? Get(string key)

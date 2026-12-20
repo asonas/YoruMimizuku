@@ -115,7 +115,7 @@ public sealed class WorkspaceViewModel : ObservableObject
 
     public WorkspaceViewModel()
     {
-        HomeTab = new WorkspaceTab(WorkspaceTabKind.Home, "home", "ホーム");
+        HomeTab = new WorkspaceTab(WorkspaceTabKind.Home, "home", "フォロー中");
         NotificationsTab = new WorkspaceTab(WorkspaceTabKind.Notifications, "notifications", "通知");
         Tabs.Add(HomeTab);
         Tabs.Add(NotificationsTab);

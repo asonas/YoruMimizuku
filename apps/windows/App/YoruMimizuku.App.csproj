@@ -44,6 +44,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="..\..\..\design\scenery\ridge-*.svg" Link="scenery\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
     <!-- App icon staged into the output so AppWindow.SetIcon can load it. -->
     <Content Include="Assets\AppIcon.ico" Condition="Exists('Assets\AppIcon.ico')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

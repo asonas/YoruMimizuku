@@ -15,6 +15,14 @@ internal static class PostBody
 {
     public static void Fill(RichTextBlock rich, IReadOnlyList<RichSegmentDto> segments, WorkspaceViewModel workspace)
     {
+        rich.Foreground = (Brush)Application.Current.Resources["AppBodyBrush"];
+        rich.SetBinding(RichTextBlock.FontSizeProperty, new Microsoft.UI.Xaml.Data.Binding
+        {
+            Source = Services.AppSettings.Shared,
+            Path = new PropertyPath(nameof(Services.AppSettings.FontSize)),
+            Mode = Microsoft.UI.Xaml.Data.BindingMode.OneWay
+        });
+        var linkBrush = (Brush)Application.Current.Resources["AppLinkBrush"];
         rich.Blocks.Clear();
         var paragraph = new Paragraph();
         foreach (var seg in segments)
@@ -22,12 +30,12 @@ internal static class PostBody
             switch (seg.Kind)
             {
                 case "link" when TryUri(seg.Url, out var uri):
-                    var link = new Hyperlink { NavigateUri = uri };
+                    var link = new Hyperlink { NavigateUri = uri, Foreground = linkBrush };
                     link.Inlines.Add(new Run { Text = seg.Text });
                     paragraph.Inlines.Add(link);
                     break;
                 case "tag":
-                    var tagLink = new Hyperlink();
+                    var tagLink = new Hyperlink { Foreground = linkBrush };
                     tagLink.Inlines.Add(new Run { Text = seg.Text });
                     var tag = seg.Text.TrimStart('#');
                     tagLink.Click += (_, _) => workspace.OpenHashtagFilter(tag);
@@ -35,7 +43,7 @@ internal static class PostBody
                     break;
                 case "mention" when TryUri(seg.Url, out var profileUri)
                                     && Core.RichText.MentionDid(profileUri) is { Length: > 0 } actor:
-                    var mentionLink = new Hyperlink();
+                    var mentionLink = new Hyperlink { Foreground = linkBrush };
                     mentionLink.Inlines.Add(new Run { Text = seg.Text });
                     var handle = seg.Text.TrimStart('@');
                     mentionLink.Click += (_, _) => workspace.OpenAuthor(actor, handle, "", null);
@@ -45,7 +53,7 @@ internal static class PostBody
                     paragraph.Inlines.Add(new Run
                     {
                         Text = seg.Text,
-                        Foreground = (Brush)Application.Current.Resources["AppAccentBrush"]
+                        Foreground = linkBrush
                     });
                     break;
                 default:

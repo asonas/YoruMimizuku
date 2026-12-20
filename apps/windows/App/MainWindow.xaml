@@ -8,6 +8,12 @@
 
     <Grid x:Name="RootGrid" Background="{ThemeResource AppBackgroundBrush}">
         <Grid.Resources>
+            <Style x:Key="SectionLabel" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="Foreground" Value="{ThemeResource AppSecondaryTextBrush}" />
+                <Setter Property="Margin" Value="13,14,0,6" />
+            </Style>
             <Style x:Key="DetailBarButtonStyle" TargetType="Button">
                 <Setter Property="Width" Value="30" />
                 <Setter Property="Height" Value="28" />
@@ -16,11 +22,86 @@
                 <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="Foreground" Value="{ThemeResource AppTertiaryTextBrush}" />
             </Style>
+            <Style x:Key="SidebarRow" TargetType="RadioButton">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="40" />
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="Foreground" Value="{ThemeResource AppBodyBrush}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Grid CornerRadius="8" Background="Transparent">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Hover.Background" Value="{ThemeResource AppRowHoverBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Hover.Background" Value="{ThemeResource AppRowHoverBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                    <VisualStateGroup x:Name="CheckStates">
+                                        <VisualState x:Name="Unchecked" />
+                                        <VisualState x:Name="Checked">
+                                            <VisualState.Setters>
+                                                <Setter Target="Row.Background" Value="{ThemeResource AppNavSelectionBrush}" />
+                                                <Setter Target="Row.Foreground" Value="{ThemeResource AppLinkBrush}" />
+                                                <Setter Target="Row.FontWeight" Value="Bold" />
+                                                <Setter Target="Marker.Visibility" Value="Visible" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter x:Name="Row" Content="{TemplateBinding Content}"
+                                                  Foreground="{TemplateBinding Foreground}"
+                                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                                  BorderThickness="{TemplateBinding BorderThickness}"
+                                                  CornerRadius="8" HorizontalContentAlignment="Stretch"
+                                                  VerticalContentAlignment="Center" />
+                                <Border x:Name="Hover" IsHitTestVisible="False" />
+                                <Border x:Name="Marker" Visibility="Collapsed" Background="{ThemeResource AppLinkBrush}"
+                                        Width="3" Height="18" CornerRadius="2" HorizontalAlignment="Left" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </Grid.Resources>
-        <!-- Login gate; swapped for the main shell after authentication. -->
-        <ContentControl x:Name="LoginHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        <Grid.RowDefinitions>
+            <RowDefinition Height="44" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-        <Grid x:Name="ShellRoot" Visibility="Collapsed">
+        <!-- Keep the accessible window title and native caption buttons. Only the
+             empty part of the bar is draggable, leaving the controls interactive. -->
+        <Grid Background="{ThemeResource AppSideBrush}" BorderBrush="{ThemeResource AppHairlineBrush}"
+              BorderThickness="0,0,0,1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="6" Padding="12,0,0,0"
+                        Visibility="{Binding Visibility, ElementName=ShellRoot}">
+                <Button x:Name="SidebarToggle" Click="OnToggleSidebar" Style="{StaticResource DetailBarButtonStyle}"
+                        AutomationProperties.Name="サイドバーを切り替える" ToolTipService.ToolTip="サイドバーを切り替える">
+                    <FontIcon Glyph="&#xE700;" FontSize="16" />
+                </Button>
+                <AutoSuggestBox x:Name="SearchBox" Width="174" VerticalAlignment="Center"
+                                PlaceholderText="検索" QueryIcon="Find" ToolTipService.ToolTip="検索 (Ctrl+F)"
+                                AutomationProperties.Name="検索" QuerySubmitted="OnSearchSubmitted" />
+            </StackPanel>
+            <Grid x:Name="DragRegion" Grid.Column="1" Background="Transparent" />
+        </Grid>
+
+        <ContentControl x:Name="LoginHost" Grid.Row="1" HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch" />
+        <Grid x:Name="ShellRoot" Grid.Row="1" Visibility="Collapsed" SizeChanged="OnShellSizeChanged">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -34,65 +115,114 @@
                 </muxc:InfoBar.ActionButton>
             </muxc:InfoBar>
 
-            <muxc:NavigationView
-                x:Name="Nav"
-                Grid.Row="1"
-                PaneDisplayMode="Left"
-                OpenPaneLength="210"
-                IsBackButtonVisible="Collapsed"
-                IsSettingsVisible="True"
-                SelectionChanged="OnNavSelectionChanged">
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="SidebarColumn" Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid x:Name="Sidebar" Background="{ThemeResource AppSideBrush}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Padding="14,14,14,4" Spacing="2">
+                        <Button Click="OnNewPost" MinHeight="44" Padding="0" Margin="0,0,0,12"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                CornerRadius="9" BorderThickness="0" Background="{ThemeResource AppAccentBrush}"
+                                Foreground="{ThemeResource AppAccentForegroundBrush}"
+                                AutomationProperties.Name="新規投稿" ToolTipService.ToolTip="新規投稿 (Ctrl+N)">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE70F;" FontSize="18" />
+                                <Grid x:Name="ComposeLabel" Grid.Column="1" Margin="0,0,13,0" ColumnSpacing="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="新規投稿" FontWeight="Bold" FontSize="15" />
+                                    <TextBlock Grid.Column="1" Text="Ctrl+N" FontSize="13" HorizontalAlignment="Right"
+                                               VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                                </Grid>
+                            </Grid>
+                        </Button>
+                        <StackPanel x:Name="FixedItems" Spacing="2" />
+                    </StackPanel>
 
-                <!-- The macOS toolbar search (Ctrl+F): results show in the timeline
-                     column without saving; selecting any row below discards them. -->
-                <muxc:NavigationView.AutoSuggestBox>
-                    <AutoSuggestBox x:Name="SearchBox" PlaceholderText="検索" QueryIcon="Find"
-                                    AutomationProperties.Name="検索" QuerySubmitted="OnSearchSubmitted" />
-                </muxc:NavigationView.AutoSuggestBox>
+                    <Grid Grid.Row="1">
+                        <!-- A background sibling never contributes to the scroll extent. -->
+                        <Image x:Name="Scenery" VerticalAlignment="Bottom" Stretch="Fill" Visibility="Collapsed"
+                               IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+                        <ScrollViewer x:Name="Library" SizeChanged="OnLibrarySizeChanged"
+                                      HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="LibraryItems" Padding="14,0,14,10" VerticalAlignment="Top"
+                                        SizeChanged="OnLibrarySizeChanged">
+                                <StackPanel x:Name="Feeds">
+                                    <TextBlock x:Name="FeedLabel" Text="フィード" Style="{StaticResource SectionLabel}" />
+                                    <StackPanel x:Name="FeedRows" />
+                                </StackPanel>
+                                <StackPanel x:Name="Lists">
+                                    <TextBlock x:Name="ListLabel" Text="リスト" Style="{StaticResource SectionLabel}" />
+                                    <StackPanel x:Name="ListRows" />
+                                </StackPanel>
+                                <Grid>
+                                    <TextBlock x:Name="FilterLabel" Text="フィルター" Style="{StaticResource SectionLabel}" />
+                                    <Button HorizontalAlignment="Right" Margin="0,6,6,0"
+                                            Style="{StaticResource DetailBarButtonStyle}" Click="OnAddFilter"
+                                            AutomationProperties.Name="フィルターを追加" ToolTipService.ToolTip="フィルターを追加">
+                                        <FontIcon Glyph="&#xE710;" FontSize="15" />
+                                    </Button>
+                                </Grid>
+                                <StackPanel x:Name="FilterRows" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
 
-                <muxc:NavigationView.PaneFooter>
-                    <Button x:Name="AccountFooter" Padding="12,8" Background="Transparent" BorderThickness="0"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                            Visibility="Collapsed" ToolTipService.ToolTip="アカウント">
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <PersonPicture x:Name="AccountAvatar" Grid.Column="0" Width="28" Height="28" />
-                            <TextBlock x:Name="AccountHandle" Grid.Column="1" VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" Opacity="0.8" />
-                            <FontIcon Grid.Column="2" Glyph="&#xE70D;" FontSize="10" Opacity="0.6" />
-                        </Grid>
-                        <Button.Flyout>
-                            <MenuFlyout x:Name="AccountMenu" Opening="OnAccountMenuOpening" />
-                        </Button.Flyout>
-                    </Button>
-                </muxc:NavigationView.PaneFooter>
+                    <Grid x:Name="AccountBar" Grid.Row="2" BorderThickness="0,1,0,0"
+                          BorderBrush="{ThemeResource AppHairlineBrush}" Padding="14,0">
+                        <Button x:Name="AccountFooter" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Padding="4,0" Background="Transparent" BorderThickness="0" Margin="0,0,36,0"
+                                Visibility="Collapsed" ToolTipService.ToolTip="アカウント">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <PersonPicture x:Name="AccountAvatar" Width="36" Height="36" />
+                                <TextBlock x:Name="AccountHandle" Grid.Column="1" VerticalAlignment="Center" FontWeight="Bold"
+                                           Foreground="{ThemeResource AppTextBrush}" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                            <Button.Flyout>
+                                <MenuFlyout x:Name="AccountMenu" Opening="OnAccountMenuOpening" />
+                            </Button.Flyout>
+                        </Button>
+                        <Button x:Name="SettingsButton" HorizontalAlignment="Right" Click="OnSettingsClick"
+                                Style="{StaticResource DetailBarButtonStyle}"
+                                AutomationProperties.Name="設定" ToolTipService.ToolTip="設定">
+                            <FontIcon Glyph="&#xE713;" FontSize="18" />
+                        </Button>
+                    </Grid>
+                </Grid>
 
-                <!-- Three panes (ADR 0026): the sidebar above, then the selected
-                     timeline and the detail pane, at the prototype's 400 : 628 in a
-                     1240-wide window. The timeline may grow to 960 so a wide window
-                     reaches the media rail (TimelineLayout). -->
-                <Grid>
+                <Grid Grid.Column="1" x:Name="Panes">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition x:Name="TimelineColumn" Width="2*" MinWidth="360" MaxWidth="960" />
-                        <ColumnDefinition x:Name="DetailColumn" Width="3*" MinWidth="320" />
+                        <ColumnDefinition x:Name="TimelineColumn" />
+                        <ColumnDefinition x:Name="DetailColumn" />
                     </Grid.ColumnDefinitions>
-
-                    <ContentControl x:Name="ContentHost"
-                                    HorizontalContentAlignment="Stretch"
+                    <ContentControl x:Name="ContentHost" HorizontalContentAlignment="Stretch"
                                     VerticalContentAlignment="Stretch" />
 
-                    <Grid x:Name="DetailPane" Grid.Column="1" Background="{ThemeResource AppBackgroundBrush}"
+                    <Grid x:Name="DetailPane" Grid.Column="1" Background="{ThemeResource AppSideBrush}"
                           BorderBrush="{ThemeResource AppHairlineBrush}" BorderThickness="1,0,0,0">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <Border x:Name="DetailBar" Height="39" Padding="8,0" Visibility="Collapsed"
+                        <Border x:Name="DetailBar" MinHeight="44" Padding="8,0" Visibility="Collapsed"
                                 BorderBrush="{ThemeResource AppHairlineBrush}" BorderThickness="0,0,0,1">
                             <Grid ColumnSpacing="2" VerticalAlignment="Center">
                                 <Grid.ColumnDefinitions>
@@ -100,7 +230,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Button Click="OnDetailCloseClick" Style="{StaticResource DetailBarButtonStyle}"
+                                <Button x:Name="DetailClose" Click="OnDetailCloseClick" Style="{StaticResource DetailBarButtonStyle}"
                                         ToolTipService.ToolTip="閉じる" AutomationProperties.Name="閉じる">
                                     <FontIcon Glyph="&#xE711;" FontSize="12" />
                                 </Button>
@@ -119,23 +249,23 @@
                         <ContentControl x:Name="DetailHost" Grid.Row="1"
                                         HorizontalContentAlignment="Stretch"
                                         VerticalContentAlignment="Stretch" />
-
-                        <!-- Nothing open: the prototype's faint two-lens mark. -->
-                        <Grid x:Name="DetailEmpty" Grid.RowSpan="2" Width="40" Height="26"
-                              HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.35"
-                              AutomationProperties.AccessibilityView="Raw">
-                            <Ellipse Width="26" Height="26" HorizontalAlignment="Left"
-                                     Stroke="{ThemeResource AppTertiaryTextBrush}" StrokeThickness="1.5" />
-                            <Ellipse Width="26" Height="26" HorizontalAlignment="Right"
-                                     Stroke="{ThemeResource AppTertiaryTextBrush}" StrokeThickness="1.5" />
-                        </Grid>
                     </Grid>
+                    <Thumb x:Name="Divider" Grid.Column="1" HorizontalAlignment="Left" Width="5" Background="Transparent"
+                           DragDelta="OnDividerDrag" AutomationProperties.Name="タイムラインの幅" ToolTipService.ToolTip="ドラッグして幅を変更">
+                        <Thumb.Template>
+                            <ControlTemplate TargetType="Thumb">
+                                <Border Background="Transparent" />
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
                 </Grid>
-            </muxc:NavigationView>
+                <ContentControl x:Name="SettingsHost" Grid.Column="1" Visibility="Collapsed"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            </Grid>
         </Grid>
 
         <!-- In-app confirmation pill (e.g. after copying a link), above every pane. -->
-        <views:ToastView HorizontalAlignment="Center" VerticalAlignment="Bottom"
+        <views:ToastView Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                          Margin="20,20,20,28" Canvas.ZIndex="10" />
     </Grid>
 </Window>

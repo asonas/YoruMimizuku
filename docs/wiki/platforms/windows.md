@@ -3,6 +3,8 @@ title: Platform — Windows
 type: platform
 updated: 2026-12-20
 sources:
+  - apps/windows/App/MainWindow.xaml
+  - apps/windows/App/Services/ThemeService.cs
   - docs/adr/0003-app-icon.md
   - scripts/windows/make-appicon.ps1
   - docs/adr/0027-windows-csharp-core.md
@@ -96,11 +98,15 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
   like/repost/reply icons, infinite scroll, 30s refresh, j/k, n-to-compose,
   per-post separators), conversation (ancestor + descendant reply tree),
   notifications, composer, settings; a three-pane shell (ADR 0026): the
-  `NavigationView` sidebar of timelines with `Ctrl+Shift+J/K` cycling, closable
-  filter tabs and an account footer, the selected timeline, and a detail pane that
+  sidebar with fixed compose, following and notification controls, a scrolling
+  library with filter context menus and an account footer, `Ctrl+Shift+J/K`
+  cycling, the selected timeline, and a detail pane that
   shows one conversation or author page at a time, as on macOS (the tested
   `Core/DetailPaneModel.cs`); `Ctrl+Shift+N` opens a new window ([[app-shell]]).
-- The sidebar's search box (`NavigationView.AutoSuggestBox`, Ctrl+F) shows a
+- The desktop palette, system/light/dark setting and optional scenery follow
+  [[design-system]] and [[app-shell]]. `MainWindow.xaml` keeps native caption buttons
+  and a draggable split. Settings and narrow detail keep the current timeline alive.
+- The title bar search box (`AutoSuggestBox`, Ctrl+F) shows a
   submitted search in the timeline column without saving it; the timeline's
   "フィルターとして保存" keeps it as a filter, and choosing any sidebar row discards
   it. The query rule is the macOS one, in the tested `Core/SavedFilter.cs`
@@ -252,7 +258,7 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
   its displayed, possibly shortened text, and the conversation's parent and reply
   rows turn selection off so a tap re-anchors, which leaves their text uncopyable;
   both are bugs ([[app-shell]]).
-- **What a relaunch restores**: each window starts on ホーム with an empty detail
+- **What a relaunch restores**: each window starts on フォロー中 with an empty detail
   pane. `AppSettings` keeps the primary window's placement and the app settings,
   and saved filters are a per-account `filters-<DID>.json` written by
   `Services/SavedFilterStore.cs` ([[app-shell]]).

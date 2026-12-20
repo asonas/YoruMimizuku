@@ -3,6 +3,8 @@
     x:Class="YoruMimizuku.App.Views.FeedView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:core="using:YoruMimizuku.Core"
+    xmlns:views="using:YoruMimizuku.App.Views"
     xmlns:vm="using:YoruMimizuku.App.ViewModels">
 
     <Grid Background="{ThemeResource AppBackgroundBrush}">
@@ -29,12 +31,28 @@
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                     <Setter Property="Margin" Value="0" />
                     <Setter Property="MinHeight" Value="0" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListViewItem">
+                                <!-- WinUI insets the selection by 4 DIPs. Expand its fill
+                                     to the pane edges without moving the post content. -->
+                                <ListViewItemPresenter HorizontalContentAlignment="Stretch" CornerRadius="0"
+                                    Margin="-4,0" ContentMargin="4,0"
+                                    PointerOverBackground="{ThemeResource AppRowHoverBrush}"
+                                    SelectedBackground="{ThemeResource AppSelectionBrush}"
+                                    SelectedPointerOverBackground="{ThemeResource AppSelectionBrush}"
+                                    SelectedPressedBackground="{ThemeResource AppSelectionBrush}"
+                                    SelectionIndicatorVisualEnabled="True"
+                                    SelectionIndicatorBrush="{ThemeResource AppLinkBrush}" />
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
                 </Style>
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vm:PostItem">
                     <Border BorderBrush="{ThemeResource AppHairlineBrush}"
-                            BorderThickness="{x:Bind RowBorderThickness, Mode=OneWay}" Padding="16,11"
+                            BorderThickness="{x:Bind RowBorderThickness, Mode=OneWay}" Padding="{x:Bind views:FeedView.PostPadding}"
                             Background="Transparent">
                         <!-- Transparent, not null, so a right-click anywhere on the row
                              reaches this menu (the selectable body keeps its text menu).
@@ -96,54 +114,60 @@
                         </Border.ContextFlyout>
                         <StackPanel Spacing="3">
                             <!-- Repost / context header -->
-                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="53,0,0,0"
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="{x:Bind views:FeedView.ContextMargin}"
                                         Visibility="{x:Bind ContextVisibility}">
                                 <FontIcon Glyph="&#xE8EE;" FontSize="11" Foreground="{ThemeResource AppTertiaryTextBrush}" />
                                 <TextBlock Text="{x:Bind ContextLabel}" FontSize="12" Foreground="{ThemeResource AppTertiaryTextBrush}" />
                             </StackPanel>
                             <!-- Reply marker -->
-                            <Button Margin="53,0,0,0" Background="Transparent" BorderThickness="0"
+                            <Button Margin="{x:Bind views:FeedView.ContextMargin}" Background="Transparent" BorderThickness="0"
                                     Padding="0" HorizontalAlignment="Left" Visibility="{x:Bind ReplyVisibility, Mode=OneWay}"
                                     Tag="{x:Bind}" Click="OnReplyMarkerClick">
                                 <TextBlock Text="{x:Bind ReplyMarkerText}" FontSize="12"
-                                           Foreground="{ThemeResource AppAccentBrush}" />
+                                           Foreground="{ThemeResource AppLinkBrush}" />
                             </Button>
 
-                            <Grid ColumnSpacing="11">
+                            <Grid ColumnSpacing="{x:Bind core:DesignMetrics.AvatarGap}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
 
-                                <Grid Grid.Column="0" Width="42" VerticalAlignment="Stretch">
+                                <Grid Grid.Column="0" VerticalAlignment="Stretch">
                                     <!-- Web-style thread connector dropping to the grouped reply below -->
                                     <Rectangle Width="2" Fill="{ThemeResource AppHairlineBrush}"
                                                HorizontalAlignment="Center" VerticalAlignment="Stretch"
                                                Margin="0,42,0,0"
                                                Visibility="{x:Bind ConnectorBottomVisibility, Mode=OneWay}" />
-                                    <PersonPicture Width="42" Height="42" VerticalAlignment="Top"
+                                    <PersonPicture Width="{x:Bind core:DesignMetrics.AvatarSize}" Height="{x:Bind core:DesignMetrics.AvatarSize}" VerticalAlignment="Top"
                                                    ProfilePicture="{x:Bind Avatar}" Tag="{x:Bind}"
                                                    Tapped="OnAvatarTapped"
                                                    CanDrag="True" DragStarting="OnAvatarDragStarting" />
                                 </Grid>
 
                                 <StackPanel Grid.Column="1" Spacing="4">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <Button Background="Transparent" BorderThickness="0" Padding="0"
+                                    <Grid ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button MaxWidth="150" Background="Transparent" BorderThickness="0" Padding="0"
                                                 Tag="{x:Bind}" Click="OnAuthorClick">
-                                            <TextBlock Text="{x:Bind AuthorDisplayName}" FontWeight="SemiBold"
+                                            <TextBlock Text="{x:Bind AuthorDisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                                        Foreground="{ThemeResource AppTextBrush}" />
                                         </Button>
-                                        <Button Background="Transparent" BorderThickness="0" Padding="0"
+                                        <Button Grid.Column="1" HorizontalAlignment="Left"
+                                                Background="Transparent" BorderThickness="0" Padding="0"
                                                 Tag="{x:Bind}" Click="OnAuthorClick">
                                             <TextBlock Text="{x:Bind AuthorHandleAt}" FontSize="12"
                                                        Foreground="{ThemeResource AppTertiaryTextBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                         </Button>
-                                        <TextBlock Text="{x:Bind RelativeTime}" FontSize="12"
+                                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind RelativeTime}" FontSize="12"
                                                    Foreground="{ThemeResource AppTertiaryTextBrush}"
                                                    FontFamily="Consolas" />
-                                    </StackPanel>
+                                    </Grid>
 
                                     <!-- Body and media. UpdateContentLayout stacks them, or at a
                                          region width of 680 or more moves the media column into a
@@ -160,7 +184,7 @@
                                         </Grid.ColumnDefinitions>
 
                                         <!-- Rich body (facets) populated in OnContainerContentChanging -->
-                                        <RichTextBlock x:Name="BodyRich" Foreground="{ThemeResource AppTextBrush}"
+                                        <RichTextBlock x:Name="BodyRich" TextWrapping="Wrap"
                                                        IsTextSelectionEnabled="True" />
 
                                         <StackPanel x:Name="MediaColumn" Grid.Row="1" Spacing="4">
@@ -172,7 +196,7 @@
                                                           ColumnSpacing="5" RowSpacing="5" />
                                                     <Border x:Name="VideoHost" Visibility="Collapsed" HorizontalAlignment="Left" />
                                                 </StackPanel>
-                                                <Border x:Name="MediaCurtain" Visibility="Collapsed" CornerRadius="10"
+                                                <Border x:Name="MediaCurtain" Visibility="Collapsed" CornerRadius="{x:Bind views:FeedView.MediaRadius}"
                                                         Background="#E61A1A1A" Tapped="OnMediaCurtainTapped" />
                                             </Grid>
 
@@ -199,7 +223,7 @@
                                         <Button Background="Transparent" BorderThickness="0" Padding="2">
                                             <StackPanel Orientation="Horizontal" Spacing="5">
                                                 <FontIcon Glyph="{x:Bind RepostGlyph, Mode=OneWay}" FontSize="13" Foreground="{x:Bind RepostBrush, Mode=OneWay}" />
-                                                <TextBlock Text="{x:Bind RepostCount, Mode=OneWay}" Foreground="{ThemeResource AppTertiaryTextBrush}" />
+                                                <TextBlock Text="{x:Bind RepostCount, Mode=OneWay}" Foreground="{x:Bind RepostBrush, Mode=OneWay}" />
                                             </StackPanel>
                                             <Button.Flyout>
                                                 <MenuFlyout>
@@ -220,7 +244,7 @@
                                                 BorderThickness="0" Padding="2">
                                             <StackPanel Orientation="Horizontal" Spacing="5">
                                                 <FontIcon Glyph="{x:Bind LikeGlyph, Mode=OneWay}" FontSize="13" Foreground="{x:Bind LikeBrush, Mode=OneWay}" />
-                                                <TextBlock Text="{x:Bind LikeCount, Mode=OneWay}" Foreground="{ThemeResource AppTertiaryTextBrush}" />
+                                                <TextBlock Text="{x:Bind LikeCount, Mode=OneWay}" Foreground="{x:Bind LikeBrush, Mode=OneWay}" />
                                             </StackPanel>
                                         </Button>
                                         <Button Click="OnCopyLinkClick" Tag="{x:Bind}" Background="Transparent"
@@ -248,12 +272,13 @@
         <!-- Classified failed-state (offline / rate-limited / server / unknown) with retry -->
         <StackPanel Grid.Row="1" Visibility="{x:Bind Vm.ErrorVisibility, Mode=OneWay}"
                     HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Spacing="8" MaxWidth="360" Margin="24">
+                    Spacing="8" MaxWidth="360" Margin="24" Padding="16" CornerRadius="8"
+                    Background="{ThemeResource AppErrorTintBrush}">
             <TextBlock Text="{x:Bind Vm.FailureTitle, Mode=OneWay}" FontWeight="SemiBold" FontSize="16"
-                       HorizontalAlignment="Center" Foreground="{ThemeResource AppTextBrush}" />
+                       HorizontalAlignment="Center" Foreground="{ThemeResource AppErrorBrush}" />
             <TextBlock Text="{x:Bind Vm.FailureMessage, Mode=OneWay}" TextWrapping="Wrap"
                        HorizontalAlignment="Center" TextAlignment="Center"
-                       Foreground="{ThemeResource AppTertiaryTextBrush}" />
+                       Foreground="{ThemeResource AppErrorBrush}" />
             <Button Content="再試行" Click="OnRetryClick" HorizontalAlignment="Center" />
         </StackPanel>
 

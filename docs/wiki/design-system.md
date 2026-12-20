@@ -3,6 +3,13 @@ title: Design System (Vocabulary, Catalog, Snapshots)
 type: concept
 updated: 2026-12-20
 sources:
+  - apps/windows/Core/DesignTokens.cs
+  - apps/windows/Core/AppearanceMode.cs
+  - apps/windows/Core/DesignMetrics.cs
+  - apps/windows/Core.Tests/DesktopDesignTests.cs
+  - apps/windows/App/Services/ThemeService.cs
+  - apps/windows/App/Services/AppSettings.cs
+  - apps/windows/App/Views/SettingsView.xaml
   - docs/adr/0025-macos-svg-icons.md
   - design/icons/README.md
   - docs/adr/0021-macos-prototype-colors.md
@@ -18,7 +25,9 @@ This page documents the shared vocabulary for discussing layout ("PostRow の `a
 
 ## Colors (macOS)
 
-Since 2026-12-20 the macOS window takes its colors from the desktop design (the Elyx project's `night` tokens for light and `dark` tokens for dark; from 2026-11-20 until then, the Lenses prototype): `DesignTokens.light` and `.dark` (`core/Sources/YoruMimizukuKit/DesignTokens.swift`) hold content (white / #111521), chrome and side (#F5F7FC / #181D2C), field, fg (headings), body (post text), fg2/fg3 (secondary), separator, hover, selection (the selected post), navSelection (the selected sidebar item), the accent (#345DCE / #98B5FF) with its foreground and tint, link, like, repost, warn, error with its tint, and proto, and `ThemeStore` resolves each per appearance at draw time. `DesignTokensTests` checks that every text token reads at WCAG AA 4.5:1 on content, side, field and both selections, the error text on its tint, and the accent foreground on the accent. Photos are never tinted. The appearance is Settings → 表示 → 外観: システムに合わせる (the default), ライト or ダーク (`AppearanceMode`, stored as `display.appearance` and applied as `NSApp.appearance` before the first window draws); switching it rebuilds no view model, selection or draft. A randoma11y URL replaces only the background/text pair, oriented so the lighter color is the light background and the darker one the dark background; accent and reaction colors stay. The default font is the system font at body 14pt. Debug builds accept `-YMAppearance dark|light`, which wins over the setting (`docs/adr/0021-macos-prototype-colors.md`). Windows keeps its own palette for now; the desktop design asks for both platforms, and the Windows side of this update has not been done yet.
+Since 2026-12-20 the macOS window takes its colors from the desktop design (the Elyx project's `night` tokens for light and `dark` tokens for dark; from 2026-11-20 until then, the Lenses prototype): `DesignTokens.light` and `.dark` (`core/Sources/YoruMimizukuKit/DesignTokens.swift`) hold content (white / #111521), chrome and side (#F5F7FC / #181D2C), field, fg (headings), body (post text), fg2/fg3 (secondary), separator, hover, selection (the selected post), navSelection (the selected sidebar item), the accent (#345DCE / #98B5FF) with its foreground and tint, link, like, repost, warn, error with its tint, and proto, and `ThemeStore` resolves each per appearance at draw time. `DesignTokensTests` checks that every text token reads at WCAG AA 4.5:1 on content, side, field and both selections, the error text on its tint, and the accent foreground on the accent. Photos are never tinted. The appearance is Settings → 表示 → 外観: システムに合わせる (the default), ライト or ダーク (`AppearanceMode`, stored as `display.appearance` and applied as `NSApp.appearance` before the first window draws); switching it rebuilds no view model, selection or draft. A randoma11y URL replaces only the background/text pair, oriented so the lighter color is the light background and the darker one the dark background; accent and reaction colors stay. The default font is the system font at body 14pt. Debug builds accept `-YMAppearance dark|light`, which wins over the setting (`docs/adr/0021-macos-prototype-colors.md`).
+
+[[windows]] uses the same desktop colors and metrics through its own C# core (`apps/windows/Core/DesignTokens.cs`, `DesignMetrics.cs`). One secondary color covers both fg2 and fg3. `DesktopDesignTests.cs` checks the sRGB values, the same text/surface pairs, randoma11y orientation, the dimensions, the scenery threshold and the stored appearance strings. In 設定 → 表示, 外観 saves `system` (default and unknown-value fallback), `light` or `dark` under `display.appearance` in settings.json. Each window applies the setting to its WinUI root. `ThemeService.cs` binds dialogs to that root and updates brushes in place so text runs and views keep their state. Older Windows builds automatically wrote `FFFFFF|111111` as a custom pair. `AppSettings.cs` treats that exact pair in a pre-appearance settings file as the old default. Other pairs are preserved. Windows deliberately follows system colors in high contrast and hides the decorative ridge for legibility (see [[app-shell]]).
 
 ## Naming rule
 
@@ -41,10 +50,10 @@ All members of `DesignMetrics`, their values, and where each applies:
 | `thumbnailCornerRadius` | 10 | Corner radius of thumbnails, video posters, and media curtains |
 | `bodyStackSpacing(_:)` | 2 (`.compact`) / 4 (`.comfortable`) | Vertical spacing of the author/body/media/actions stack, by `DisplayDensity` |
 | `mediaMaxWidth(_:)` | 320 (`.compact`) / 440 (`.comfortable`) | Maximum media width in the vertical (non-reflow) layout, by `DisplayDensity` |
-| `desktopSidebarWidth` / `desktopTimelineWidth` / `desktopDetailWidth` | 236 / 600 / 428 | macOS split-view ideal column widths (the design's 1264 × 944 window) |
-| `desktopAccountBarHeight` | 78 | macOS sidebar account bar |
-| `desktopPostHorizontalPadding` / `desktopAvatarSize` / `desktopAvatarGap` | 24 / 42 / 14 | macOS timeline row (`TimelineRowView`): side padding, avatar, avatar-to-text gap |
-| `desktopMediaCornerRadius` | 12 | macOS large media (PostRow images, conversation anchor images); timeline thumbnails keep 4 |
+| `desktopSidebarWidth` / `desktopTimelineWidth` / `desktopDetailWidth` | 236 / 600 / 428 | Desktop reference column widths (the design's 1264 × 944 window) |
+| `desktopAccountBarHeight` | 78 | Desktop sidebar account bar |
+| `desktopPostHorizontalPadding` / `desktopAvatarSize` / `desktopAvatarGap` | 24 / 42 / 14 | Side padding, avatar and gap in `TimelineRowView` and Windows `FeedView` |
+| `desktopMediaCornerRadius` | 12 | Desktop media and conversation images. The macOS timeline uses 4 for its small thumbnails, while Windows retains full-size media ([[timeline-media-layout]]). |
 | `desktopSceneryHeight` | 204 | Sidebar scenery height and the free room it needs (`SidebarScenery`) |
 | `minimumTouchTarget` | 44 | Apple HIG minimum tappable area on touch platforms (iPad only; macOS pointer targets are exempt). Small iPad controls (PostRow avatar, sidebar close xmark, notification expand chevron) reach it via an outer `.frame(minWidth:minHeight:)` around the existing glyph-sized frame, added plan `2026-07-24-apple-hig-remediation` (git history) S2 — see [[ipados]] "Tap targets and tap accessibility (S2)" |
 
