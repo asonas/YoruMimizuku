@@ -302,7 +302,7 @@ private struct AuthenticatedRootView: View {
             wrappedValue: WorkspaceModel(
                 filterStore: filterStore,
                 makeThreadModel: { makeThreadModel($0, nil) },
-                // Filters and toolbar searches read and write as the window's
+                // Filters and searches read and write as the window's
                 // account, so likes and reposts in them work too.
                 makeFilterModel: { filter in
                     TimelineViewModel(

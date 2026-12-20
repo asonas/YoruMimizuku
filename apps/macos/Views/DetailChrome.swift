@@ -62,3 +62,99 @@ struct ChromeIconButton: View {
         .accessibilityLabel(help)
     }
 }
+
+/// The design's 68pt head of the timeline column: the page's name in bold on
+/// the left, the page's controls on the right. `leading` replaces the name,
+/// as the search field does on 検索.
+struct PaneHead<Leading: View, Trailing: View>: View {
+    @EnvironmentObject private var theme: ThemeStore
+    private let leading: () -> Leading
+    private let trailing: () -> Trailing
+
+    init(@ViewBuilder leading: @escaping () -> Leading, @ViewBuilder trailing: @escaping () -> Trailing) {
+        self.leading = leading
+        self.trailing = trailing
+    }
+
+    var body: some View {
+        HStack(spacing: 20) {
+            leading()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            trailing()
+        }
+        .padding(.horizontal, 24)
+        .frame(height: 68)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(theme.divider).frame(height: 1)
+        }
+    }
+}
+
+extension PaneHead where Leading == PaneTitle {
+    init(_ title: String, @ViewBuilder trailing: @escaping () -> Trailing) {
+        self.init(leading: { PaneTitle(title) }, trailing: trailing)
+    }
+}
+
+/// A pane head's name.
+struct PaneTitle: View {
+    @EnvironmentObject private var theme: ThemeStore
+    let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title)
+            .font(.appSize(20, weight: .bold))
+            .foregroundStyle(theme.primaryText)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The design's pen at the right end of the timeline head, which opens the
+/// composer for a new post.
+struct ComposePenButton: View {
+    @EnvironmentObject private var theme: ThemeStore
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Icon(.squarePen, size: 21)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(theme.link)
+        .help("新規投稿 (⌘N)")
+        .accessibilityLabel("新規投稿")
+    }
+}
+
+/// The search field that takes the name's place in the head of 検索.
+struct PaneSearchField: View {
+    @EnvironmentObject private var theme: ThemeStore
+    @Binding var text: String
+    var isFocused: FocusState<Bool>.Binding
+    let onSubmit: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Icon(.search, size: 16)
+                .foregroundStyle(theme.tertiaryText)
+            TextField("検索", text: $text)
+                .textFieldStyle(.plain)
+                .font(.appSize(15))
+                .foregroundStyle(theme.primaryText)
+                .focused(isFocused)
+                .onSubmit(onSubmit)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(theme.divider))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("検索")
+    }
+}

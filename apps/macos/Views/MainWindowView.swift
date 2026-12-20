@@ -108,7 +108,7 @@ struct MainWindowView: View {
                     Task { _ = await activeTimelineModel.refresh() }
                 }
             },
-            focusSearch: { isSearchFocused = true }
+            focusSearch: { openSearchField() }
         ))
         .onAppear {
             unread.setPollingInterval(pollInterval)
@@ -169,10 +169,6 @@ struct MainWindowView: View {
         }
     }
 
-    private var sidebarIsHidden: Bool {
-        columnVisibility == .doubleColumn || columnVisibility == .detailOnly
-    }
-
     private var splitView: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView(
@@ -187,7 +183,7 @@ struct MainWindowView: View {
                 showsBadges: notificationSettings.showsUnreadBadges,
                 homeUnread: model.unreadCount,
                 notificationsUnread: unread.counts[accountDID] ?? 0,
-                onCompose: { composeFromMenu() },
+                onSearch: { openSearchField() },
                 showsScenery: displaySettings.showsSidebarScenery
             )
             .overlay(alignment: .trailing) {
@@ -220,23 +216,14 @@ struct MainWindowView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 900, minHeight: 540)
-        // The prototype's unified toolbar: the selected source and account on the
-        // left, search and compose on the right.
-        .searchable(text: $searchText, placement: .toolbar, prompt: "検索")
-        .searchFocused($isSearchFocused)
-        .onSubmit(of: .search) { workspace.openSearch(query: searchText) }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { composeFromMenu() } label: {
-                    Label { Text("新規投稿") } icon: { Image.icon(.squarePen) }
-                }
-                .help("新規投稿 (⌘N)")
-            }
-        }
+        // The design's title bar holds only the window controls, the sidebar
+        // toggle and the account in the middle, so windows on different
+        // accounts stay distinguishable. Search lives in the sidebar and the
+        // pen in the timeline's head. The page's name stays the window's title
+        // for VoiceOver and the Window menu.
+        .toolbar { AccountTitle(handle: accountHandle) }
+        .toolbar(removing: .title)
         .navigationTitle(workspace.selectionTitle)
-        // The sidebar's foot names the account; with the sidebar hidden, the
-        // toolbar does, so windows on different accounts stay distinguishable.
-        .navigationSubtitle(sidebarIsHidden && !accountHandle.isEmpty ? "@\(accountHandle)" : "")
         // Tapping a hashtag opens a filter tab; tapping a mention opens the
         // author's page in the detail pane; every other link falls through to the
         // browser.
@@ -276,10 +263,13 @@ struct MainWindowView: View {
                 onMute: { mute($0) },
                 onOpenRecord: { detailPane.openRecord($0) },
                 onRevealMedia: { detailPane.toggleMediaReveal($0) },
-                registersKeyboardShortcuts: lightbox == nil
+                registersKeyboardShortcuts: lightbox == nil,
+                title: workspace.selectionTitle
             )
         case .notifications:
-            NotificationsView(
+            VStack(spacing: 0) {
+                PaneHead(workspace.selectionTitle) { ComposePenButton { composeFromMenu() } }
+                NotificationsView(
                 model: notifications, now: now,
                 onOpenAuthor: { actor in
                     detailPane.openAuthor(did: actor.handle, handle: actor.handle, displayName: actor.displayName, avatarURL: actor.avatarURL)
@@ -291,7 +281,9 @@ struct MainWindowView: View {
                     Task { await unread.markDisplayed(accountDID, through: date) }
                 },
                 registersKeyboardShortcuts: lightbox == nil
-            )
+                )
+            }
+            .background(theme.canvas)
         case let .filter(id):
             if let tab = workspace.filter(id: id) {
                 FeedView(
@@ -307,7 +299,8 @@ struct MainWindowView: View {
                     onMute: { mute($0) },
                     onOpenRecord: { detailPane.openRecord($0) },
                     onRevealMedia: { detailPane.toggleMediaReveal($0) },
-                    registersKeyboardShortcuts: lightbox == nil
+                    registersKeyboardShortcuts: lightbox == nil,
+                    title: workspace.selectionTitle
                 )
                 // Key identity on the query so editing it rebuilds the feed (and
                 // restarts its load/poll task); a relabel keeps the same identity.
@@ -331,7 +324,8 @@ struct MainWindowView: View {
                     onOpenRecord: { detailPane.openRecord($0) },
                     onRevealMedia: { detailPane.toggleMediaReveal($0) },
                     registersKeyboardShortcuts: lightbox == nil,
-                    headerAccessory: AnyView(SavedFeedInfoButton(source: source))
+                    headerAccessory: AnyView(SavedFeedInfoButton(source: source)),
+                    title: workspace.selectionTitle
                 )
                 .id(id)
             } else {
@@ -357,18 +351,38 @@ struct MainWindowView: View {
                         Button("フィルターとして保存") { workspace.saveSearchAsFilter() }
                             .buttonStyle(.borderless)
                             .help("この検索をサイドバーのフィルターに残す")
-                    )
+                    ),
+                    searchField: AnyView(searchField)
                 )
                 // Keyed on the model, not the query: submitting the same query
                 // again replaces the model and must load it.
                 .id(ObjectIdentifier(search.model))
                 .task(id: ObjectIdentifier(search.model)) { search.model.startPolling(every: pollInterval) }
             } else {
-                Color.clear.background(theme.canvas)
+                // 検索 before a query: the head's field and nothing below it yet.
+                VStack(spacing: 0) {
+                    PaneHead { searchField } trailing: { ComposePenButton { composeFromMenu() } }
+                    Spacer()
+                }
+                .background(theme.canvas)
             }
         case .conversation, .author:
             Color.clear.background(theme.canvas)
         }
+    }
+
+    /// The field in 検索's head. Submitting replaces the shown results.
+    private var searchField: some View {
+        PaneSearchField(text: $searchText, isFocused: $isSearchFocused) {
+            workspace.openSearch(query: searchText)
+        }
+    }
+
+    /// Open 検索 and put the cursor in its field (⌘F and the sidebar row).
+    private func openSearchField() {
+        workspace.selection = .search
+        // The field appears with the new selection; focus it once it is there.
+        DispatchQueue.main.async { isSearchFocused = true }
     }
 
     /// Mute `post`'s author for the window's account, then drop their posts from
@@ -564,5 +578,31 @@ struct MainWindowView: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
+    }
+}
+
+/// The account in the middle of the title bar, as plain text: on macOS 26 a
+/// toolbar item otherwise sits on a glass capsule, which the design does not
+/// have.
+private struct AccountTitle: ToolbarContent {
+    @EnvironmentObject private var theme: ThemeStore
+    let handle: String
+
+    var body: some ToolbarContent {
+        if #available(macOS 26, *) {
+            item.sharedBackgroundVisibility(.hidden)
+        } else {
+            item
+        }
+    }
+
+    private var item: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            if !handle.isEmpty {
+                Text("@\(handle)")
+                    .font(.appSize(13, weight: .semibold))
+                    .foregroundStyle(theme.secondaryText)
+            }
+        }
     }
 }

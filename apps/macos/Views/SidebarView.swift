@@ -33,8 +33,8 @@ struct SidebarView: View {
     /// Unread counts for the pinned tabs, supplied by the owner.
     var homeUnread: Int = 0
     var notificationsUnread: Int = 0
-    /// Opens the composer for a new post (⌘N).
-    var onCompose: () -> Void = {}
+    /// Opens 検索 with its field focused (⌘F).
+    var onSearch: () -> Void = {}
     /// サイドバーに夜景を表示, before checking for room.
     var showsScenery: Bool = false
 
@@ -89,11 +89,10 @@ struct SidebarView: View {
         }
     }
 
-    /// The new-post button, then home and notifications. These never scroll.
+    /// Home, notifications and search. These never scroll. New posts start from
+    /// the pen in the timeline's head, as in the design.
     private var fixedItems: some View {
         VStack(alignment: .leading, spacing: 2) {
-            composeButton
-                .padding(.bottom, 12)
             SidebarRow(
                 icon: .users,
                 title: WorkspaceModel.homeTitle,
@@ -108,33 +107,17 @@ struct SidebarView: View {
                 shortcut: shortcut(for: .notifications),
                 badge: showsBadges ? notificationsUnread : 0
             ) { workspace.selection = .notifications }
+            SidebarRow(
+                icon: .search,
+                title: "検索",
+                isSelected: workspace.selection == .search,
+                shortcut: "⌘F",
+                action: onSearch
+            )
         }
         .padding(.horizontal, 14)
         .padding(.top, 14)
         .padding(.bottom, 4)
-    }
-
-    private var composeButton: some View {
-        Button(action: onCompose) {
-            HStack(spacing: 12) {
-                Icon(.squarePen, size: 18)
-                Text("新規投稿")
-                    .font(.appSize(15, weight: .bold))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Text("⌘N")
-                    .font(.appSize(13))
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(theme.accentForeground)
-            .padding(.horizontal, 13)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(theme.accent, in: RoundedRectangle(cornerRadius: 9))
-            .contentShape(RoundedRectangle(cornerRadius: 9))
-        }
-        .buttonStyle(.plain)
-        .help("新規投稿 (⌘N)")
-        .accessibilityLabel("新規投稿")
     }
 
     /// The pinned feeds, lists and filters: the only part that scrolls. The

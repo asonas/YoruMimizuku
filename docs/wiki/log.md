@@ -21,6 +21,12 @@ Recent activity: `grep "^## " log.md | head -5`.
 - updated: [[timeline-streaming]], [[notifications]], [[app-shell]], [[windows]]
 - note: Windows holds new rows until requested and restores the reader's position. Documented shared reactions, menu commands and notification navigation.
 
+## 2026-12-21 update (desktop design, title bar and timeline head)
+
+- updated: [[app-shell]], [[filters]]
+- sources: `apps/macos/Views/MainWindowView.swift`, `apps/macos/Views/SidebarView.swift`, `apps/macos/Views/FeedView.swift`, `apps/macos/Views/DetailChrome.swift`
+- note: macOS drops the toolbar's search field and compose button. The title bar shows only the account; the timeline gets the design's 68pt head with the 新着 pill and the pen; search moves to a sidebar row (⌘F); the sidebar's 新規投稿 button is gone. Windows is not changed.
+
 ## 2026-12-20 update (Windows desktop appearance)
 
 - updated: [[app-shell]], [[design-system]], [[windows]]

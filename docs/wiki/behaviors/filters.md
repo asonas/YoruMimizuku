@@ -1,7 +1,7 @@
 ---
 title: Saved-Search Filters
 type: behavior
-updated: 2026-11-21
+updated: 2026-12-21
 sources:
   - docs/adr/0019-macos-commands-and-lists.md
   - docs/adr/0006-filter-tabs.md
@@ -58,7 +58,7 @@ data migration (`apps/ipados/Views/RootView.swift`).
 
 ## Adding from the window
 
-On macOS a filter can also start as a toolbar search ("フィルターとして保存" in the search results header) and gain people by drag and drop: dropping a post's avatar on a filter row adds a `from:` condition. An AND filter that already has a `from:` condition refuses a second person, because both could never match, and says so in a toast (`WorkspaceModel.addAuthor(handle:toFilter:)`, [[app-shell]]). People are compared by the fragments the search sends, case-insensitively, so a `from:` typed into a keyword counts in an AND filter; an OR filter counts a person as present only when one row is just that person.
+On macOS a filter can also start as a search from the sidebar's 検索 ("フィルターとして保存" in the search results head) and gain people by drag and drop: dropping a post's avatar on a filter row adds a `from:` condition. An AND filter that already has a `from:` condition refuses a second person, because both could never match, and says so in a toast (`WorkspaceModel.addAuthor(handle:toFilter:)`, [[app-shell]]). People are compared by the fragments the search sends, case-insensitively, so a `from:` typed into a keyword counts in an AND filter; an OR filter counts a person as present only when one row is just that person.
 
 [[windows]] does the same when an avatar is dropped on a filter row in the sidebar: the rule is a port of the Swift one in `SavedFilter.AddingAuthor` (`apps/windows/Core/SavedFilter.cs`, tested with the Swift cases), and the edited filter is saved to the account's `filters-<DID>.json` like an edit in the filter dialog.
 

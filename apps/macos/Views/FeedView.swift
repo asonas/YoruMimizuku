@@ -44,6 +44,12 @@ struct FeedView: View {
     var registersKeyboardShortcuts: Bool = true
     /// Extra controls at the right end of the header (e.g. a pinned feed's info).
     var headerAccessory: AnyView? = nil
+    /// The page's name for the design's head. With a title (or a search field)
+    /// the feed draws the head itself, so the 新着 pill and the pen sit in it;
+    /// without one (the author page) only the 新着 bar shows.
+    var title: String? = nil
+    /// Takes the title's place in the head (検索's field).
+    var searchField: AnyView? = nil
     /// The color behind the posts; the timeline's canvas unless the feed sits
     /// in the side-colored detail pane.
     var background: Color? = nil
@@ -85,9 +91,7 @@ struct FeedView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // The sidebar and the toolbar already name the feed, so the header
-            // row is only for the feed's own controls.
-            if let headerAccessory {
+            if !hasHead, let headerAccessory {
                 DetailHeader { headerAccessory }
             }
             timeline
@@ -175,7 +179,7 @@ struct FeedView: View {
     private var timeline: some View {
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
-                newPostsBar(proxy)
+                if hasHead { head(proxy) } else { newPostsBar(proxy) }
                 Group {
                     switch model.state {
                     case .idle, .loading:
@@ -217,6 +221,48 @@ struct FeedView: View {
         visibleRows.ids.removeAll()
     }
 
+    private var hasHead: Bool { title != nil || searchField != nil }
+
+    /// The design's head: the name, then the 新着 pill, the page's own
+    /// controls and the pen.
+    private func head(_ proxy: ScrollViewProxy) -> some View {
+        PaneHead {
+            if let searchField { searchField } else { PaneTitle(title ?? "") }
+        } trailing: {
+            newPostsPill(proxy)
+            if let headerAccessory { headerAccessory }
+            if let onCompose { ComposePenButton(action: onCompose) }
+        }
+    }
+
+    /// The design's "新着 n 件" pill in the head; clicking scrolls up to them.
+    @ViewBuilder
+    private func newPostsPill(_ proxy: ScrollViewProxy) -> some View {
+        let count = model.newArrivals
+        if count > 0 {
+            Button { showNewPosts(proxy) } label: {
+                HStack(spacing: 5) {
+                    Icon(.arrowUp, size: 15)
+                    Text("新着 \(count) 件").font(.appSize(13, weight: .bold))
+                }
+                .foregroundStyle(theme.link)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(theme.navSelection, in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("新着の投稿へ移動")
+        }
+    }
+
+    private func showNewPosts(_ proxy: ScrollViewProxy) {
+        if let first = FeedThreading.arrange(model.posts).first?.id {
+            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(first, anchor: .top) }
+        }
+        model.markHeadSeen()
+    }
+
     /// The prototype's "新着 n 件" bar: shown while posts arrived above what the
     /// viewer last saw at the top (`TimelineViewModel.newArrivals`); clicking
     /// scrolls up to them.
@@ -224,12 +270,7 @@ struct FeedView: View {
     private func newPostsBar(_ proxy: ScrollViewProxy) -> some View {
         let count = model.newArrivals
         if count > 0 {
-            Button {
-                if let first = FeedThreading.arrange(model.posts).first?.id {
-                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(first, anchor: .top) }
-                }
-                model.markHeadSeen()
-            } label: {
+            Button { showNewPosts(proxy) } label: {
                 HStack(spacing: 6) {
                     Icon(.arrowUp, size: 13.75)
                     Text("新着 \(count) 件").font(.appSize(12, weight: .semibold))
