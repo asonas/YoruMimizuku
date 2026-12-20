@@ -9,6 +9,10 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-20 update (desktop design, author page)
+- updated: behaviors/author-tab.md, behaviors/app-shell.md
+- note: macOS author page takes the design's head (プロフィール, … menu, close), copy menu, bio and counts; getProfile now decodes ProfileViewDetailed
+
 ## 2026-12-20 update (desktop design, detail pane and composer)
 
 - updated: [[app-shell]]

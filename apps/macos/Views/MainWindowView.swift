@@ -210,6 +210,7 @@ struct MainWindowView: View {
                 onReply: { post, feed in openReplyComposer(post, refreshing: feed) },
                 onQuote: { post, feed in openQuoteComposer(post, refreshing: feed) },
                 onMute: { mute($0) },
+                onMuteAuthor: { mute(did: $0, handle: $1) },
                 onComposeReply: { post, text, thread in composeReply(to: post, text: text, reloading: thread) },
                 sendReply: { post, text in await sendReply(to: post, text: text) },
                 loadRecord: { try await loadRecord($0) },
@@ -374,6 +375,10 @@ struct MainWindowView: View {
     /// every timeline in the window.
     private func mute(_ post: PostDisplay) {
         guard let did = ATURI.repo(post.id) else { return }
+        mute(did: did, handle: post.authorHandle)
+    }
+
+    private func mute(did: String, handle: String) {
         Task {
             do {
                 try await muteAuthor(did)
@@ -382,7 +387,7 @@ struct MainWindowView: View {
                 for source in savedFeeds.sources { savedFeeds.timeline(for: source.id)?.removePosts(byAuthor: did) }
                 workspace.search?.model.removePosts(byAuthor: did)
                 if case let .author(tab) = detailPane.current { tab.model.removePosts(byAuthor: did) }
-                toastCenter.show("@\(post.authorHandle) をミュートしました")
+                toastCenter.show("@\(handle) をミュートしました")
             } catch {
                 toastCenter.show("ミュートできませんでした")
             }

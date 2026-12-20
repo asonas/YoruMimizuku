@@ -2,7 +2,7 @@ import SwiftUI
 import YoruMimizukuKit
 
 /// An author page in the detail pane: a profile header (avatar / display name /
-/// @handle / bio) above the user's posts. The feed reuses `FeedView`, so infinite
+/// @handle with a copy menu / bio / counts) above the user's posts. The feed reuses `FeedView`, so infinite
 /// scroll and the post action affordances come along unchanged; its j/k keys stay
 /// with the timeline column. View-only: there is no follow or edit control. The
 /// header loads on appear; the feed is polled only while this page is shown.
@@ -51,6 +51,13 @@ struct AuthorView: View {
     var body: some View {
         VStack(spacing: 0) {
             profileHeader
+                // The window's minimum size is measured at a near-zero width,
+                // where a long bio wraps per character and grows thousands of
+                // points tall; give the header no minimum height so that
+                // never sizes the window. It still takes its full height
+                // first, being less flexible than the feed.
+                .frame(minHeight: 0)
+                .layoutPriority(1)
             FeedView(
                 model: tab.model, now: now,
                 onImageTap: onImageTap,
@@ -61,20 +68,22 @@ struct AuthorView: View {
                 onOpenQuote: onOpenQuote,
                 currentDID: currentDID,
                 onMute: onMute,
-                registersKeyboardShortcuts: false
+                registersKeyboardShortcuts: false,
+                background: theme.sidebar
             )
         }
-        .background(theme.canvas)
         .task { await header.load() }
     }
 
+    /// The desktop design's profile: face, name, handle with the copy menu,
+    /// bio, and the follower / following / post counts.
     private var profileHeader: some View {
         let profile = header.profile
         let trimmedName = profile?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmedName.flatMap { $0.isEmpty ? nil : $0 }
         let handle = profile?.handle ?? tab.handle
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 13) {
+            HStack(alignment: .center, spacing: 14) {
                 RemoteImage(url: profile?.avatarURL ?? tab.avatarURL, maxPointSize: 56) { phase in
                     if case let .success(image) = phase {
                         image.resizable().scaledToFill()
@@ -86,34 +95,106 @@ struct AuthorView: View {
                 .clipShape(Circle())
                 .overlay(Circle().strokeBorder(theme.hairline, lineWidth: 1))
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(name ?? "@\(handle)")
-                        .font(.app(.title3, weight: .semibold))
+                        .font(.appSize(20, weight: .bold))
                         .foregroundStyle(theme.primaryText)
                         .lineLimit(1)
-                    if let name, let caption = handleCaption(name: name, handle: handle) {
-                        Text(caption)
-                            .font(.app(.callout))
-                            .foregroundStyle(theme.tertiaryText)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                    HStack(spacing: 3) {
+                        if let name, let caption = handleCaption(name: name, handle: handle) {
+                            Text(caption)
+                                .font(.appSize(14))
+                                .foregroundStyle(theme.tertiaryText)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        ProfileCopyMenu(profile: profile ?? snapshot)
                     }
                 }
                 Spacer(minLength: 0)
             }
             if let bio = profile?.bio, !bio.isEmpty {
                 Text(bio)
-                    .font(.app(.callout))
-                    .foregroundStyle(theme.secondaryText)
+                    .font(.appSize(14))
+                    .lineSpacing(14 * 0.55)
+                    .foregroundStyle(theme.bodyText)
+                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            HStack(spacing: 23) {
+                stat(profile?.followersCount, "フォロワー")
+                stat(profile?.followsCount, "フォロー中")
+                stat(profile?.postsCount, "投稿")
+            }
+            .accessibilityElement(children: .combine)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 18)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 21)
+        .padding(.vertical, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) {
             Rectangle().fill(theme.divider).frame(height: 1)
         }
+    }
+
+    /// What the tapped avatar already told us, until the profile loads.
+    private var snapshot: AuthorProfile {
+        AuthorProfile(did: tab.did, handle: tab.handle, displayName: tab.displayName, avatarURL: tab.avatarURL, bio: nil)
+    }
+
+    private func stat(_ count: Int?, _ label: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(AuthorProfile.countText(count))
+                .font(.appSize(14, weight: .bold))
+                .foregroundStyle(theme.primaryText)
+                .monospacedDigit()
+            Text(label)
+                .font(.appSize(12))
+                .foregroundStyle(theme.tertiaryText)
+        }
+    }
+}
+
+/// The stacked-pages button beside the handle: a native menu that copies the
+/// handle, the DID or the follower count as plain text. An item whose value is
+/// unknown is disabled, so nothing made up is ever copied.
+private struct ProfileCopyMenu: View {
+    let profile: AuthorProfile
+    @EnvironmentObject private var theme: ThemeStore
+    @EnvironmentObject private var toastCenter: ToastCenter
+
+    var body: some View {
+        Menu {
+            item("ハンドル", value: profile.copyableHandle)
+            item("DID", value: profile.did)
+            Divider()
+            item("フォロワー数", value: profile.followersCount.map(String.init))
+        } label: {
+            Icon(.copy, size: 15)
+                .padding(7)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(theme.tertiaryText)
+        .help("コピーする項目を選択")
+        .accessibilityLabel("コピーする項目を選択")
+    }
+
+    private func item(_ title: String, value: String?) -> some View {
+        // Japanese text puts a space after a Latin word such as DID.
+        let noun = title.allSatisfy(\.isASCII) ? "\(title) " : title
+        return Button {
+            guard let value else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(value, forType: .string)
+            toastCenter.show("\(noun)をコピーしました")
+        } label: {
+            Text(title)
+            Text(value ?? "—")
+        }
+        .disabled(value == nil)
+        .accessibilityLabel("\(noun)をコピー")
     }
 }

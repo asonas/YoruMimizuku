@@ -3,12 +3,14 @@ import BlueskyCore
 import YoruMimizukuKit
 
 /// The window's right-hand column, as in the desktop design: a 68pt head with
-/// the page's name, (for a conversation) the 会話 / レコード switch, and close;
+/// the page's name, the conversation's 会話 / レコード switch or the profile's
+/// menu, and close;
 /// the page; and for a conversation a reply field at the bottom. Empty until
 /// something is opened.
 struct DetailPaneView: View {
     @ObservedObject var pane: DetailPaneModel
     @EnvironmentObject private var theme: ThemeStore
+    @Environment(\.listMembership) private var listMembership
 
     let now: Date
     var onImageTap: ([URL], Int) -> Void
@@ -18,6 +20,8 @@ struct DetailPaneView: View {
     var onReply: (PostDisplay, TimelineViewModel) -> Void
     var onQuote: (PostDisplay, TimelineViewModel) -> Void
     var onMute: (PostDisplay) -> Void
+    /// Mutes a profile's account, by DID and handle, from the profile's menu.
+    var onMuteAuthor: (String, String) -> Void
     /// Opens the reply composer for a conversation's anchor, seeded with `text`.
     var onComposeReply: (PostDisplay, String, ThreadViewModel) -> Void
     /// Sends `text` as a reply to the anchor; returns whether it was posted.
@@ -53,17 +57,15 @@ struct DetailPaneView: View {
         conversation.model.focus
     }
 
-    /// The design's pane head: the page's name in bold, the switch to the
-    /// conversation's other tab as plain text, and close on the right.
+    /// The design's pane head: the page's name in bold, then the switch to the
+    /// conversation's other tab as plain text or the profile's menu, and close
+    /// on the right.
     private func bar(for entry: DetailEntry) -> some View {
         HStack(spacing: 16) {
-            if case .conversation = entry {
-                Text(pane.tab == .thread ? "会話" : "レコード")
-                    .font(.appSize(18, weight: .bold))
-                    .foregroundStyle(theme.primaryText)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            // An author page opens with the name, so it needs no title here.
+            Text(title(for: entry))
+                .font(.appSize(18, weight: .bold))
+                .foregroundStyle(theme.primaryText)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
 
             if case .conversation = entry {
@@ -76,6 +78,10 @@ struct DetailPaneView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.secondaryText)
                 .help(other == .thread ? "会話を表示" : "レコードを表示")
+            }
+
+            if case let .author(tab) = entry {
+                profileMenu(tab)
             }
 
             Button { pane.close() } label: {
@@ -91,6 +97,39 @@ struct DetailPaneView: View {
         .padding(.leading, 21)
         .padding(.trailing, 17)
         .frame(height: 68)
+    }
+
+    private func title(for entry: DetailEntry) -> String {
+        switch entry {
+        case .conversation: pane.tab == .thread ? "会話" : "レコード"
+        case .author: "プロフィール"
+        }
+    }
+
+    /// The profile's actions that already exist on its posts: list membership
+    /// and, for someone else, mute.
+    private func profileMenu(_ tab: AuthorTab) -> some View {
+        Menu {
+            if let listMembership {
+                ListMembershipMenu(context: listMembership, actorDID: tab.did, handle: tab.handle)
+            }
+            if tab.did != currentDID {
+                Divider()
+                Button("この人をミュート") { onMuteAuthor(tab.did, tab.handle) }
+            }
+        } label: {
+            Icon(.ellipsis, size: 20)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(theme.secondaryText)
+        .help("その他の操作")
+        .accessibilityLabel("その他の操作")
+        .modifier(ListMembershipPrefetch(context: listMembership, authorDID: tab.did))
     }
 
     @ViewBuilder

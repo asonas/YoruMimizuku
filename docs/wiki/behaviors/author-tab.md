@@ -1,7 +1,7 @@
 ---
 title: Author (User) Tab
 type: behavior
-updated: 2026-11-21
+updated: 2026-12-20
 sources:
   - docs/adr/0026-macos-three-pane.md
   - docs/adr/0002-overall-design.md
@@ -35,6 +35,8 @@ Because `PostDisplay` carries no DID field, the author's DID is derived from the
 
 The tab is a profile header (avatar, display name, `@handle`, and bio when available) above the user's `app.bsky.feed.getAuthorFeed` posts, fetched with `filter=posts_and_author_threads`. The header captures the tapped avatar's basics so it renders instantly, then loads the full profile in the background; a failed profile load keeps the initial snapshot rather than surfacing an error, because the header is cosmetic. The feed reuses `FeedView`, so infinite scroll and the post action affordances come along unchanged; on macOS its j/k keys stay with the timeline column. The tab is strictly view-only — there is no follow or edit control (plan `2026-06-08-phase-c-author-tab` (git history) Tasks 1, 2, 7).
 
+On macOS the page follows the desktop design (2026-12-20): the detail pane's head names it プロフィール, with a … menu holding リストに追加 and, for someone other than the viewer, この人をミュート (the same actions a post's menu offers), and close. Below it the header shows a 56pt face, the name, the handle with a copy button whose native menu copies the handle (without @; disabled for `handle.invalid`), the DID or the follower count (digits only; disabled when unknown), the bio, and the followers / following / posts counts from `app.bsky.actor.getProfile`. A count the response leaves out shows as 「—」, never 0. The page uses the pane's side color, and the header keeps its full height above the feed (`apps/macos/Views/AuthorView.swift`, `apps/macos/Views/DetailPaneView.swift`).
+
 On [[windows]], the window's `IAccountClient` loads the feed with `AuthorFeedLoadAsync` (the C# core's `FeedService.GetAuthorFeedAsync`) and the header with `ProfileAsync` (`ProfileService.GetProfileAsync`). `AuthorViewModel` owns the profile snapshot plus a reused `TimelineViewModel` over `AuthorFeedLoadAsync`, and `AuthorView` renders the profile header above a nested `FeedView`. Feed and conversation avatars derive the DID from the post AT-URI; notification actors still open by handle because the grouped notification actor DTO has no DID, matching the accepted limitation below (`apps/windows/Interop/CoreAccountClient.cs`, `apps/windows/Core/FeedService.cs`, `apps/windows/App/ViewModels/AuthorViewModel.cs`, `apps/windows/App/Views/AuthorView.xaml.cs`).
 
 On [[ipados]], post rows use the same AT-URI DID derivation and call
@@ -52,5 +54,5 @@ A new `WorkspaceTab.author(UUID)` kind is backed by an ephemeral `AuthorTab`, wh
 
 Two limitations are accepted in this version:
 
-- **Bio is nil for now.** `ProfileService` decodes into `ProfileViewBasic`, which models only `did` / `handle` / `displayName` / `avatar` and has no `description` field, so `AuthorProfile.bio` is always nil until a detailed profile model is added. The header still renders name, handle, and avatar, and both the header view model and view already accommodate a non-nil bio for that future work.
+- **Bio and counts on macOS only.** `ProfileService` decodes `ProfileViewDetailed` (bio and the three counts) since 2026-12-20, and the macOS loader maps them into `AuthorProfile`. The iPadOS loader still passes no bio or counts, so its header shows name, handle, and avatar as before.
 - **Notification actors have no DID.** `NotificationGroup.Actor` exposes only `displayName` / `handle` / `avatarURL`, so author tabs opened from a notification dedupe by **handle** (passed as both the `actor` query value and the dedupe key), whereas tabs opened from a post dedupe by **DID**. Opening the same user from both a post and a notification can briefly create two tabs for that user.

@@ -44,6 +44,9 @@ struct FeedView: View {
     var registersKeyboardShortcuts: Bool = true
     /// Extra controls at the right end of the header (e.g. a pinned feed's info).
     var headerAccessory: AnyView? = nil
+    /// The color behind the posts; the timeline's canvas unless the feed sits
+    /// in the side-colored detail pane.
+    var background: Color? = nil
 
     @State private var focusedPostID: String?
     /// The image prefetch for the latest j/k move; a newer move replaces it.
@@ -76,6 +79,10 @@ struct FeedView: View {
     /// or removing an id does not trigger a view update.
     private final class VisibleRows { var ids: Set<String> = [] }
 
+    @ViewBuilder private var backgroundFill: some View {
+        if let background { background } else { theme.canvas }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // The sidebar and the toolbar already name the feed, so the header
@@ -85,7 +92,7 @@ struct FeedView: View {
             }
             timeline
         }
-        .background(theme.canvas)
+        .background(backgroundFill)
         .background { if registersKeyboardShortcuts { postNavShortcuts } }
         .onChange(of: model.state) { _, _ in
             guard registersKeyboardShortcuts, focusedPostID == nil else { return }
