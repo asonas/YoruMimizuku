@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-20 update (app icon)
+
+- sources: docs/adr/0003-app-icon.md, design/app-icon/generate-appicon.py
+- updated: [[macos]], [[ipados]], [[windows]]
+- note: All three apps and the iPad login screen use the centered moon and owl artwork.
+
 ## 2026-12-11 update (build output hidden from Spotlight)
 
 - sources: mise.toml

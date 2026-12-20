@@ -1,8 +1,11 @@
 ---
 title: Platform — iPadOS
 type: platform
-updated: 2026-12-08
+updated: 2026-12-20
 sources:
+  - docs/adr/0003-app-icon.md
+  - design/app-icon/generate-appicon.py
+  - apps/ipados/Views/LoginView.swift
   - docs/adr/0008-ipados.md
   - core/Sources/BlueskyCore/Models/Timeline.swift
   - apps/ipados/Workspace/UserDefaultsConversationStore.swift
@@ -36,6 +39,11 @@ Status: **implemented as a dedicated iPadOS target**. The app is not Mac Catalys
 and does not share the AppKit-bound macOS view files directly. It reuses
 `BlueskyCore`, `YoruMimizukuKit`, and `PlatformApple`, with iPad-specific SwiftUI
 and UIKit edges under `apps/ipados` (`0008-ipados.md`).
+
+The app uses the same moon and owl as [[macos]]. iPadOS masks the opaque
+square icon. The login screen rounds the same full-bleed artwork from
+`AppMark` in the view (`0003-app-icon.md`, `design/app-icon/generate-appicon.py`,
+`Views/LoginView.swift`).
 
 ## Build
 

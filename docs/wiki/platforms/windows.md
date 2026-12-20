@@ -1,8 +1,10 @@
 ---
 title: Platform — Windows
 type: platform
-updated: 2026-12-08
+updated: 2026-12-20
 sources:
+  - docs/adr/0003-app-icon.md
+  - scripts/windows/make-appicon.ps1
   - docs/adr/0027-windows-csharp-core.md
   - apps/windows/Core/Timeline.cs
   - apps/windows/App/Views/FeedView.xaml
@@ -272,7 +274,8 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
   mirroring the Swift `RelativeTimeFormatter` ("now" / "30s" / "2m" / "3h" / "2d")
   so the Windows timeline reads like the macOS one ([[timeline-streaming]]). The
   window / taskbar icon is set by `Services/AppIcon.cs` from a bundled `.ico`
-  generated off the shared macOS owl icon.
+  that embeds the 256 px [[macos]] moon and owl PNG
+  (`0003-app-icon.md`, `scripts/windows/make-appicon.ps1`).
 - Theme (randoma11y / monochrome), display density, and font size persist to a JSON
   file (not `ApplicationData.Current`, which is unavailable to an unpackaged app).
 - **Window size/placement persistence**: macOS restores the window frame for free via

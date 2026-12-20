@@ -1,7 +1,7 @@
 ---
 title: Platform — macOS
 type: platform
-updated: 2026-12-08
+updated: 2026-12-20
 sources:
   - docs/adr/0002-overall-design.md
   - apps/macos/Persistence/FilterFileStore.swift
@@ -15,6 +15,7 @@ sources:
   - docs/adr/0008-ipados.md
   - docs/adr/0009-sparkle-auto-update.md
   - docs/adr/0003-app-icon.md
+  - design/app-icon/generate-appicon.py
   - apps/macos/Views/SidebarView.swift
   - apps/macos/Views/PostRowView.swift
   - apps/macos/Views/NotificationsView.swift
@@ -111,7 +112,11 @@ Real-window verification of ⇧⌘N, window titles in Mission Control/Window men
 
 ## App icon
 
-The macOS AppIcon depicts a horned owl (ミミズク), after the app name 星月夜 (a starlit, moonlit night). The artwork starts from a CC0 owl SVG and is recolored to the app's dark-ground / blue-accent palette, then exported as the full AppIcon set (16–1024px, including @2x) (`0003-app-icon.md`, plan `2026-06-04-yorumimizuku-app-icon` (git history)). Sources live in `design/app-icon/`. The Windows taskbar icon is generated from this same owl artwork ([[windows]]).
+The AppIcon shows a horned owl peeking out against a cream moon crossed by
+mist. The artwork is centered from the top of the moon to the tip of the beak.
+The macOS exports include a transparent margin and rounded corners. The same
+artwork appears on [[ipados]] and [[windows]] (`0003-app-icon.md`,
+`design/app-icon/generate-appicon.py`).
 
 ## Auto updates
 
