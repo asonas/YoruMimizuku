@@ -1,0 +1,667 @@
+import "tokens/colors.elyx" as c
+import "resources/assets/repeat-2.svg" as rt
+import "resources/assets/ellipsis.svg" as menu
+import "resources/assets/p47.jpg" as mio
+import "resources/assets/p5.jpg" as yui
+import "blocks/thread.elyx" as t
+import "resources/assets/x.svg" as closeIcon
+import "resources/assets/liked.svg" as liked
+import "tokens/dark.elyx" as d
+import "resources/assets/mist.jpg" as mist
+import "resources/assets/copy.svg" as copyIcon
+
+@variants(authorDark)
+export authorPane = frame {
+  left: 0px,
+  top: 0px,
+  width: 428px,
+  height: 900px,
+  layout: {stack: {direction: .column}},
+  fill: c.night.side,
+  children: [head, profile, stream, rule],
+
+  head = frame {
+    width: 100%,
+    height: 68px,
+    layout: {stack: {align-items: .center, item-gap: 23px}},
+    border: {color: c.night.edge, sides: .bottom},
+    padding: [0px, 21px],
+    children: [title, more, close],
+
+    title = text {
+      width: 100%,
+      fill: c.night.ink,
+      contents: "プロフィール",
+      font-size: 18,
+      font-style: "Bold"
+    }
+
+    more = asset {
+      width: 20px,
+      height: 20px,
+      fill: c.night.muted,
+      contents: menu
+    }
+
+    close = asset {
+      width: 20px,
+      height: 20px,
+      fill: c.night.muted,
+      contents: closeIcon
+    }
+  }
+
+  profile = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 13px}},
+    border: {color: c.night.edge, sides: .bottom},
+    padding: [20px, 21px],
+    children: [identity, bio, stats],
+
+    identity = frame {
+      width: 100%,
+      layout: {stack: {align-items: .center, item-gap: 14px}},
+      children: [face, names],
+
+      face = frame {
+        width: 56px,
+        height: 56px,
+        fill: {image: {ref: mio}},
+        corner-radius: 28px
+      }
+
+      names = frame {
+        width: 100%,
+        layout: {stack: {direction: .column}},
+        children: [name, idLine],
+
+        name = text {
+          fill: c.night.ink,
+          contents: "澪 / Mio",
+          font-size: 20,
+          font-style: "Bold"
+        }
+
+        handle = text {
+          fill: c.night.muted,
+          contents: "@mio.photo",
+          font-size: 14
+        }
+      }
+    }
+
+    bio = text {
+      width: 100%,
+      fill: c.night.body,
+      contents: "山と湖、ときどき街の写真。\n旅先で出会った朝の光をフィルムに残しています。",
+      font-size: 14,
+      line-height: 1.55
+    }
+  }
+
+  stream = frame {
+    width: 100%,
+    height: 100%,
+    layout: {stack: {direction: .column}},
+    overflow: .scroll,
+    children: [latest, credit, shared, earlier],
+
+    latest = frame : t.response {
+      width: 100%,
+      padding-top: 18px,
+      border[0].color: c.night.edge,
+      border[0].sides: .bottom,
+
+      main {
+        bar {
+          like {
+            count {
+              fill[0].color: c.night.pink,
+              contents: "52"
+            }
+
+            glyph {
+              fill[0].color: c.night.pink,
+              contents: liked
+            }
+          }
+
+          repost {
+            count {
+              contents: "8"
+            }
+          }
+
+          reply {
+            count {
+              contents: "3"
+            }
+          }
+        }
+
+        photo {
+          height: 145px,
+          corner-radius: 9px,
+          display: .visible
+        }
+
+        layout.stack.item-gap: 8px
+      }
+    }
+
+    credit = frame {
+      layout: {stack: {align-items: .center, item-gap: 7px}},
+      padding: [14px, 0px, 0px, 45px],
+      children: [glyph, label],
+
+      glyph = asset {
+        width: 16px,
+        height: 16px,
+        fill: c.night.green,
+        contents: rt
+      }
+
+      label = text {
+        fill: c.night.muted,
+        contents: "澪 / Mio がリポスト",
+        font-size: 12
+      }
+    }
+
+    shared = frame : t.response {
+      width: 100%,
+      padding-top: 9px,
+      border[0].color: c.night.edge,
+      border[0].sides: .bottom,
+
+      main {
+        bar {
+          repost {
+            count {
+              fill[0].color: c.night.green,
+              contents: "12"
+            }
+
+            glyph {
+              fill[0].color: c.night.green
+            }
+          }
+
+          like {
+            count {
+              contents: "86"
+            }
+          }
+
+          reply {
+            count {
+              contents: "6"
+            }
+          }
+        }
+
+        body {
+          contents: "今夜の流星群、東京でも見えるかな。\n屋上に三脚を置いて、あとは雲が切れるのを待つだけ。"
+        }
+
+        header {
+          time {
+            contents: "18分"
+          }
+
+          handle {
+            contents: "@yui.bsky.social"
+          }
+
+          author {
+            contents: "ゆい"
+          }
+        }
+      }
+
+      face {
+        fill[0].image.ref: yui
+      }
+    }
+
+    earlier = frame : t.response {
+      width: 100%,
+
+      main {
+        photo {
+          fill[0].image.ref: mist,
+          height: 148px,
+          corner-radius: 9px,
+          display: .visible
+        }
+
+        layout.stack.item-gap: 8px,
+
+        bar {
+          like {
+            count {
+              contents: "94"
+            }
+          }
+
+          repost {
+            count {
+              contents: "13"
+            }
+          }
+
+          reply {
+            count {
+              contents: "5"
+            }
+          }
+        }
+
+        body {
+          contents: "尾根を越えたら、雲の上に出た。"
+        }
+
+        header {
+          time {
+            contents: "昨日"
+          }
+        }
+      }
+    }
+  }
+
+  rule = frame {
+    left: 0px,
+    top: 0px,
+    width: 1px,
+    height: 100%,
+    ignore-stack: .true,
+    fill: c.night.edge
+  }
+
+  copyButton = frame {
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    fill: .transparent,
+    corner-radius: 5px,
+    padding: 7px,
+    children: glyph,
+
+    glyph = asset {
+      width: 15px,
+      height: 15px,
+      fill: c.night.muted,
+      contents: copyIcon
+    }
+  }
+
+  stats = frame {
+    layout: {stack: {align-items: .center, item-gap: 23px}},
+    children: [followers, following, posts],
+
+    followers = frame : stat {}
+
+    following = frame : stat {
+      value {
+        contents: "362"
+      }
+
+      label {
+        contents: "フォロー中"
+      }
+    }
+
+    posts = frame : stat {
+      value {
+        contents: "2,516"
+      }
+
+      label {
+        contents: "投稿"
+      }
+    }
+  }
+
+  idLine = frame {
+    layout: {stack: {align-items: .center, item-gap: 3px}},
+    children: [profile.identity.names.handle, copyButton]
+  }
+}
+
+@context(appearance="dark")
+export authorDark = frame : authorPane {
+  left: 540px,
+  top: 0px,
+  fill[0].color: d.dark.side,
+
+  rule {
+    fill[0].color: d.dark.edge
+  }
+
+  stream {
+    @with-variant(t.nightResponse)
+    earlier {}
+
+    @with-variant(t.nightResponse)
+    shared {
+      border[0].color: d.dark.edge,
+
+      main {
+        bar {
+          repost {
+            count {
+              fill[0].color: d.dark.green
+            }
+
+            glyph {
+              fill[0].color: d.dark.green
+            }
+          }
+        }
+      }
+    }
+
+    credit {
+      label {
+        fill[0].color: d.dark.muted
+      }
+
+      glyph {
+        fill[0].color: d.dark.green
+      }
+    }
+
+    @with-variant(t.nightResponse)
+    latest {
+      border[0].color: d.dark.edge,
+
+      main {
+        bar {
+          like {
+            count {
+              fill[0].color: d.dark.pink
+            }
+
+            glyph {
+              fill[0].color: d.dark.pink
+            }
+          }
+        }
+      }
+    }
+  }
+
+  profile {
+    border[0].color: d.dark.edge,
+
+    stats {
+      posts {
+        label {
+          fill[0].color: d.dark.muted
+        }
+
+        value {
+          fill[0].color: d.dark.ink
+        }
+      }
+
+      following {
+        label {
+          fill[0].color: d.dark.muted
+        }
+
+        value {
+          fill[0].color: d.dark.ink
+        }
+      }
+
+      followers {
+        label {
+          fill[0].color: d.dark.muted
+        }
+
+        value {
+          fill[0].color: d.dark.ink
+        }
+      }
+    }
+
+    bio {
+      fill[0].color: d.dark.body
+    }
+
+    identity {
+      names {
+        idLine {
+          copyButton {
+            glyph {
+              fill[0].color: d.dark.muted
+            }
+          }
+
+          handle {
+            fill[0].color: d.dark.muted
+          }
+        }
+
+        name {
+          fill[0].color: d.dark.ink
+        }
+      }
+    }
+  }
+
+  head {
+    border[0].color: d.dark.edge,
+
+    close {
+      fill[0].color: d.dark.muted
+    }
+
+    more {
+      fill[0].color: d.dark.muted
+    }
+
+    title {
+      fill[0].color: d.dark.ink
+    }
+  }
+}
+
+stat = frame {
+  left: 0px,
+  top: 1030px,
+  layout: {stack: {align-items: .center, item-gap: 5px}},
+  children: [value, label],
+
+  value = text {
+    fill: c.night.ink,
+    contents: "1,284",
+    font-size: 14,
+    font-style: "Bold"
+  }
+
+  label = text {
+    fill: c.night.muted,
+    contents: "フォロワー",
+    font-size: 12
+  }
+}
+
+option = frame {
+  left: 200px,
+  top: 1030px,
+  width: 290px,
+  layout: {
+    stack: {
+      justify-content: .space-between,
+      align-items: .center,
+      item-gap: 3px
+    }
+  },
+  corner-radius: 7px,
+  padding: [10px, 11px],
+  children: [title, detail],
+
+  title = text {
+    fill: c.night.ink,
+    contents: "ハンドル",
+    font-size: 13,
+    font-style: "Regular"
+  }
+
+  detail = text {
+    fill: c.night.muted,
+    contents: "mio.photo",
+    font-size: 12
+  }
+}
+
+@variants(copyMenuDark)
+copyMenu = frame {
+  left: 580px,
+  top: 1030px,
+  layout: {stack: {direction: .column, item-gap: 2px}},
+  fill: c.night.raised,
+  border: c.night.edge,
+  shadow: {
+    drop-shadow: {
+      color: rgb(4.3137%, 9.0196%, 20.3922%, 16.8627%),
+      offset: point(0px, 6px),
+      blur-radius: 24px
+    }
+  },
+  corner-radius: 12px,
+  padding: 6px,
+  children: [handle, did, divider, followers],
+
+  handle = frame : option {
+    fill[0].color: c.night.selected
+  }
+
+  did = frame : option {
+    detail {
+      contents: "did:plc:ewvi7nxzyoun6zhxrhs64oiz"
+    }
+
+    title {
+      contents: "DID"
+    }
+  }
+
+  divider = frame {
+    width: 100%,
+    height: 1px,
+    fill: c.night.edge
+  }
+
+  followers = frame : option {
+    detail {
+      contents: "1284"
+    }
+
+    title {
+      contents: "フォロワー数"
+    }
+  }
+}
+
+@context(appearance="dark")
+copyMenuDark = frame : copyMenu {
+  left: 990px,
+  top: 1030px,
+  border[0].color: d.dark.outline,
+  fill[0].color: d.dark.raised,
+
+  followers {
+    detail {
+      fill[0].color: d.dark.body
+    }
+
+    title {
+      fill[0].color: d.dark.ink
+    }
+  }
+
+  divider {
+    fill[0].color: d.dark.stem
+  }
+
+  did {
+    detail {
+      fill[0].color: d.dark.muted
+    }
+
+    title {
+      fill[0].color: d.dark.ink
+    }
+  }
+
+  handle {
+    fill[0].color: d.dark.selected,
+
+    detail {
+      fill[0].color: d.dark.body
+    }
+
+    title {
+      fill[0].color: d.dark.ink
+    }
+  }
+}
+
+copyPreview = frame : authorPane {
+  left: 1080px,
+  top: 0px,
+  overrides: [insert(popover, after = authorPane.rule)],
+
+  profile {
+    identity {
+      names {
+        idLine {
+          copyButton {
+            fill[0].color: c.night.selected,
+
+            glyph {
+              fill[0].color: c.night.blue
+            }
+          }
+        }
+      }
+    }
+  }
+
+  popover = frame : copyMenu {
+    top: 148px,
+    right: 32px,
+    ignore-stack: .true
+  }
+}
+
+@with-context(appearance="dark")
+copyPreviewDark = frame : authorDark {
+  left: 1620px,
+  top: 0px,
+  overrides: [insert(popover, after = authorPane.rule)],
+
+  profile {
+    identity {
+      names {
+        idLine {
+          copyButton {
+            fill[0].color: d.dark.selected,
+
+            glyph {
+              fill[0].color: d.dark.blue
+            }
+          }
+        }
+      }
+    }
+  }
+
+  popover = frame : copyMenuDark {
+    top: 148px,
+    right: 32px,
+    ignore-stack: .true
+  }
+}

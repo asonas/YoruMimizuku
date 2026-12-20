@@ -1,0 +1,529 @@
+import "tokens/colors.elyx" as c
+import "blocks/post.elyx" as p
+import "resources/assets/p5.jpg" as yui
+import "resources/assets/p15.jpg" as me
+import "resources/assets/image.svg" as imageIcon
+import "resources/assets/video.svg" as videoIcon
+import "resources/assets/x.svg" as closeIcon
+import "resources/assets/corner-up-left.svg" as back
+import "resources/assets/p33.jpg" as sora
+import "tokens/dark.elyx" as d
+
+@variants(nightComposer)
+export compose = frame {
+  left: 0px,
+  top: 0px,
+  width: 388px,
+  layout: {stack: {direction: .column, item-gap: 14px}},
+  fill: c.night.raised,
+  border: c.night.outline,
+  corner-radius: 15px,
+  padding: 16px,
+  children: [to, field, tools],
+
+  to = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 8px}},
+    children: [glyph, label, cancel],
+
+    glyph = asset {
+      width: 16px,
+      height: 16px,
+      fill: c.night.blue,
+      contents: back
+    }
+
+    label = text {
+      width: 100%,
+      fill: c.night.blue,
+      contents: "@mio.photo に返信",
+      font-size: 13
+    }
+
+    cancel = asset {
+      width: 16px,
+      height: 16px,
+      fill: c.night.muted,
+      contents: closeIcon
+    }
+  }
+
+  field = frame {
+    width: 100%,
+    height: 65px,
+    layout: {stack: {item-gap: 10px}},
+    children: [face, body],
+
+    face = frame {
+      width: 29px,
+      height: 29px,
+      fill: {image: {ref: me}},
+      corner-radius: 20px
+    }
+
+    body = text {
+      width: 100%,
+      fill: c.night.ink,
+      contents: "水面が鏡みたい。何時ごろに撮ったんですか？",
+      font-size: 15,
+      line-height: 1.6
+    }
+  }
+
+  tools = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 16px}},
+    children: [image, video, remaining, send],
+
+    image = asset {
+      width: 20px,
+      height: 20px,
+      fill: c.night.blue,
+      contents: imageIcon
+    }
+
+    video = asset {
+      width: 21px,
+      height: 21px,
+      fill: c.night.blue,
+      contents: videoIcon
+    }
+
+    remaining = text {
+      width: 100%,
+      fill: c.night.muted,
+      contents: "279",
+      font-size: 13,
+      align: .right
+    }
+
+    send = frame {
+      layout: {stack: {}},
+      fill: c.night.action,
+      corner-radius: 22px,
+      padding: [9px, 18px],
+      children: label,
+
+      label = text {
+        fill: c.night.base,
+        contents: "返信  ⌘↵",
+        font-size: 14,
+        font-style: "Bold"
+      }
+    }
+  }
+}
+
+@variants(nightResponse)
+export response = frame : p.entry {
+  left: 0px,
+  top: 250px,
+  width: 428px,
+  padding-top: 14px,
+  padding-left: 20px,
+  padding-bottom: 14px,
+  padding-right: 20px,
+  border[0]: .nil,
+  fill[0].color: .transparent,
+
+  face {
+    width: 34px,
+    height: 34px
+  }
+
+  main {
+    bar {
+      height: 26px,
+
+      like {
+        count {
+          contents: "1"
+        }
+      }
+
+      repost {
+        count {
+          contents: "0"
+        }
+      }
+
+      reply {
+        count {
+          contents: "0"
+        }
+      }
+    }
+
+    photo {
+      display: .none
+    }
+
+    layout.stack.item-gap: 5px,
+
+    body {
+      font-size: 14
+    }
+
+    header {
+      author {
+        font-size: 15
+      }
+    }
+  }
+}
+
+@variants(nightThread)
+export thread = frame {
+  left: 540px,
+  top: 0px,
+  width: 428px,
+  height: 900px,
+  layout: {stack: {direction: .column}},
+  fill: c.night.side,
+  border: {color: c.night.edge, sides: .left},
+  children: [head, root, caption, branch, last, dock],
+
+  head = frame {
+    width: 100%,
+    height: 68px,
+    layout: {stack: {align-items: .center}},
+    border: {color: c.night.edge, sides: .bottom},
+    padding: [0px, 21px],
+    children: [title, record, close],
+
+    title = text {
+      width: 100%,
+      fill: c.night.ink,
+      contents: "会話",
+      font-size: 18,
+      font-style: "Bold"
+    }
+
+    close = asset {
+      width: 20px,
+      height: 20px,
+      fill: c.night.muted,
+      contents: closeIcon
+    }
+  }
+
+  root = frame : response {
+    width: 100%,
+    padding-top: 21px,
+
+    main {
+      photo {
+        height: 96px,
+
+        alt {
+          display: .none
+        }
+
+        display: .visible
+      }
+
+      bar {
+        display: .none
+      }
+
+      header {
+        time {
+          contents: "9:29"
+        }
+      }
+    }
+  }
+
+  caption = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 12px}},
+    padding: [9px, 20px],
+    children: [label, line],
+
+    label = text {
+      fill: c.night.muted,
+      contents: "返信  3",
+      font-size: 13,
+      font-style: "Bold"
+    }
+
+    line = frame {
+      width: 100%,
+      height: 1px,
+      fill: c.night.edge
+    }
+  }
+
+  branch = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [line, a, b],
+
+    line = frame {
+      left: 36px,
+      top: 50px,
+      width: 2px,
+      height: 97px,
+      ignore-stack: .true,
+      fill: c.night.stem
+    }
+
+    a = frame : response {
+      width: 100%,
+
+      face {
+        fill[0].image.ref: sora
+      }
+
+      main {
+        bar {
+          like {
+            count {
+              contents: "5"
+            }
+          }
+
+          reply {
+            count {
+              contents: "1"
+            }
+          }
+        }
+
+        body {
+          contents: "絵本の中みたい！ ここ、泳げるのかな？"
+        }
+
+        header {
+          time {
+            contents: "1分"
+          }
+
+          handle {
+            contents: "@sora.tokyo"
+          }
+
+          author {
+            contents: "空"
+          }
+        }
+      }
+    }
+
+    b = frame : response {
+      width: 100%,
+      padding-top: 4px,
+
+      main {
+        header {
+          time {
+            contents: "48秒"
+          }
+        }
+
+        body {
+          contents: "泳げるそうです。朝はかなり冷たそう！"
+        }
+
+        bar {
+          like {
+            count {
+              contents: "2"
+            }
+          }
+        }
+      }
+    }
+  }
+
+  last = frame : response {
+    width: 100%,
+    border[0].color: c.night.edge,
+    border[0].sides: .top,
+
+    face {
+      fill[0].image.ref: yui
+    }
+
+    main {
+      body {
+        contents: "この光、最高ですね。私も行ってみたい。"
+      }
+
+      header {
+        time {
+          contents: "32秒"
+        }
+
+        handle {
+          contents: "@yui.bsky.social"
+        }
+
+        author {
+          contents: "ゆい"
+        }
+      }
+    }
+  }
+
+  dock = frame {
+    width: 100%,
+    height: 100%,
+    layout: {stack: {direction: .column, justify-content: .end}},
+    padding: 20px,
+    children: editor,
+
+    editor = frame : compose {
+      width: 100%
+    }
+  }
+
+  record = text {
+    top: 26px,
+    right: 64px,
+    ignore-stack: .true,
+    fill: c.night.muted,
+    contents: "レコード",
+    font-size: 13
+  }
+}
+
+@context(appearance="dark")
+export nightComposer = frame : compose {
+  left: 1100px,
+  top: 0px,
+  border[0].color: d.dark.outline,
+  fill[0].color: d.dark.raised,
+
+  tools {
+    send {
+      fill[0].color: d.dark.action,
+
+      label {
+        fill[0].color: d.dark.base
+      }
+    }
+
+    remaining {
+      fill[0].color: d.dark.muted
+    }
+
+    video {
+      fill[0].color: d.dark.blue
+    }
+
+    image {
+      fill[0].color: d.dark.blue
+    }
+  }
+
+  field {
+    body {
+      fill[0].color: d.dark.ink
+    }
+  }
+
+  to {
+    cancel {
+      fill[0].color: d.dark.muted
+    }
+
+    label {
+      fill[0].color: d.dark.blue
+    }
+
+    glyph {
+      fill[0].color: d.dark.blue
+    }
+  }
+}
+
+@context(appearance="dark")
+export nightResponse = frame : response {
+  left: 1100px,
+  top: 250px,
+
+  main {
+    @with-variant(p.nightActions)
+    bar {
+      left: .nil
+    }
+
+    body {
+      fill[0].color: d.dark.body
+    }
+
+    header {
+      time {
+        fill[0].color: d.dark.muted
+      }
+
+      handle {
+        fill[0].color: d.dark.muted
+      }
+
+      author {
+        fill[0].color: d.dark.ink
+      }
+    }
+  }
+}
+
+@context(appearance="dark")
+export nightThread = frame : thread {
+  left: 1650px,
+  top: 0px,
+  border[0].color: d.dark.edge,
+  fill[0].color: d.dark.side,
+
+  dock {
+    @with-variant(nightComposer)
+    editor {}
+  }
+
+  @with-variant(nightResponse)
+  last {
+    border[0].color: d.dark.edge
+  }
+
+  branch {
+    @with-variant(nightResponse)
+    b {}
+
+    @with-variant(nightResponse)
+    a {}
+
+    line {
+      fill[0].color: d.dark.stem
+    }
+  }
+
+  caption {
+    line {
+      fill[0].color: d.dark.edge
+    }
+
+    label {
+      fill[0].color: d.dark.muted
+    }
+  }
+
+  @with-variant(nightResponse)
+  root {}
+
+  head {
+    border[0].color: d.dark.edge,
+
+    close {
+      fill[0].color: d.dark.muted
+    }
+
+    record {
+      fill[0].color: d.dark.muted
+    }
+
+    title {
+      fill[0].color: d.dark.ink
+    }
+  }
+}

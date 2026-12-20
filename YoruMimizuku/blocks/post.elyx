@@ -1,0 +1,232 @@
+import "tokens/colors.elyx" as c
+import "resources/assets/message-circle.svg" as bubble
+import "resources/assets/repeat-2.svg" as repeatIcon
+import "resources/assets/heart.svg" as heartIcon
+import "resources/assets/link.svg" as linkIcon
+import "resources/assets/ellipsis.svg" as dots
+import "resources/assets/p47.jpg" as avatar
+import "resources/assets/lake.jpg" as lake
+import "tokens/dark.elyx" as d
+
+@variants(nightReaction)
+export reaction = frame {
+  left: 0px,
+  top: 0px,
+  layout: {stack: {align-items: .center, item-gap: 7px}},
+  children: [glyph, count],
+
+  glyph = asset {
+    width: 17px,
+    height: 17px,
+    fill: c.night.muted,
+    contents: bubble
+  }
+
+  count = text {
+    fill: c.night.muted,
+    contents: "3",
+    font-size: 13
+  }
+}
+
+@variants(nightActions)
+export actions = frame {
+  top: 80px,
+  width: 320px,
+  height: 28px,
+  layout: {stack: {justify-content: .space-between, align-items: .center}},
+  children: [reply, repost, like, copyLink, more],
+
+  reply = frame : reaction {}
+
+  repost = frame : reaction {
+    glyph {
+      contents: repeatIcon
+    }
+
+    count {
+      contents: "8"
+    }
+  }
+
+  like = frame : reaction {
+    glyph {
+      contents: heartIcon
+    }
+
+    count {
+      contents: "52"
+    }
+  }
+
+  copyLink = asset {
+    width: 16px,
+    height: 16px,
+    fill: c.night.muted,
+    contents: linkIcon
+  }
+
+  more = asset {
+    width: 18px,
+    height: 18px,
+    fill: c.night.muted,
+    contents: dots
+  }
+}
+
+@variants(nightEntry)
+export entry = frame {
+  top: 170px,
+  width: 600px,
+  layout: {stack: {item-gap: 14px}},
+  fill: c.night.base,
+  border: {color: c.night.edge, sides: .bottom},
+  padding: [19px, 24px, 13px],
+  children: [face, main],
+
+  face = frame {
+    width: 42px,
+    height: 42px,
+    fill: {image: {ref: avatar}},
+    corner-radius: 24px
+  }
+
+  main = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 9px}},
+    children: [header, body, photo, bar],
+
+    header = frame {
+      width: 100%,
+      layout: {stack: {align-items: .center, item-gap: 8px}},
+      children: [author, handle, time],
+
+      author = text {
+        fill: c.night.ink,
+        contents: "澪 / Mio",
+        font-size: 16,
+        font-style: "Bold"
+      }
+
+      handle = text {
+        width: 100%,
+        fill: c.night.muted,
+        contents: "@mio.photo",
+        font-size: 13
+      }
+
+      time = text {
+        fill: c.night.muted,
+        contents: "2分",
+        font-size: 13
+      }
+    }
+
+    body = text {
+      width: 100%,
+      fill: c.night.body,
+      contents: "朝のブライエス湖。霧が晴れるまで、桟橋でコーヒーを一杯。もう少しだけここにいたかった。",
+      font-size: 15,
+      line-height: 1.6
+    }
+
+    photo = frame {
+      width: 100%,
+      height: 232px,
+      fill: {image: {ref: lake}},
+      corner-radius: 12px,
+      children: alt,
+
+      alt = frame {
+        left: 10px,
+        bottom: 10px,
+        layout: {stack: {}},
+        fill: rgb(6.2745%, 9.0196%, 16.0784%, 80%),
+        corner-radius: 5px,
+        padding: [3px, 6px],
+        children: label,
+
+        label = text {
+          fill: .white,
+          contents: "ALT",
+          font-size: 11,
+          font-style: "Bold"
+        }
+      }
+    }
+
+    bar = frame : actions {
+      width: 100%
+    }
+  }
+}
+
+@context(appearance="dark")
+export nightReaction = frame : reaction {
+  left: 780px,
+  top: 0px,
+
+  count {
+    fill[0].color: d.dark.muted
+  }
+
+  glyph {
+    fill[0].color: d.dark.muted
+  }
+}
+
+@context(appearance="dark")
+export nightActions = frame : actions {
+  left: 780px,
+  top: 80px,
+
+  more {
+    fill[0].color: d.dark.muted
+  }
+
+  copyLink {
+    fill[0].color: d.dark.muted
+  }
+
+  @with-variant(nightReaction)
+  like {}
+
+  @with-variant(nightReaction)
+  repost {}
+
+  @with-variant(nightReaction)
+  reply {}
+}
+
+@context(appearance="dark")
+export nightEntry = frame : entry {
+  left: 780px,
+  top: 170px,
+  border[0].color: d.dark.edge,
+  fill[0].color: d.dark.base,
+
+  main {
+    @with-variant(nightActions)
+    bar {
+      left: .nil
+    }
+
+    body {
+      fill[0].color: d.dark.body
+    }
+
+    header {
+      time {
+        fill[0].color: d.dark.muted
+      }
+
+      handle {
+        fill[0].color: d.dark.muted
+      }
+
+      author {
+        fill[0].color: d.dark.ink
+      }
+    }
+  }
+}

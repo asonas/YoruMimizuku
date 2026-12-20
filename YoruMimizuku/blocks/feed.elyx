@@ -1,0 +1,382 @@
+import "tokens/colors.elyx" as c
+import "blocks/post.elyx" as p
+import "resources/assets/repeat-2.svg" as rt
+import "resources/assets/p5.jpg" as yui
+import "resources/assets/p12.jpg" as ken
+import "resources/assets/p60.jpg" as yoru
+import "resources/assets/liked.svg" as liked
+import "resources/assets/arrow-up.svg" as up
+import "resources/assets/sliders-horizontal.svg" as options
+import "tokens/dark.elyx" as d
+import "resources/assets/square-pen.svg" as pen
+
+export fresh = frame {
+  left: 0px,
+  top: 0px,
+  layout: {stack: {align-items: .center, item-gap: 5px}},
+  fill: c.night.selected,
+  corner-radius: 20px,
+  padding: [6px, 12px],
+  children: [arrow, label],
+
+  arrow = asset {
+    width: 15px,
+    height: 15px,
+    fill: c.night.blue,
+    contents: up
+  }
+
+  label = text {
+    fill: c.night.blue,
+    contents: "新着 12 件",
+    font-size: 13,
+    font-style: "Bold"
+  }
+}
+
+@variants(nightFeed)
+export feed = frame {
+  top: 100px,
+  width: 600px,
+  height: 900px,
+  layout: {stack: {direction: .column}},
+  fill: c.night.base,
+  overflow: .clip,
+  children: [head, first, second, credit, third, fourth],
+
+  head = frame {
+    width: 100%,
+    height: 68px,
+    layout: {stack: {align-items: .center, item-gap: 20px}},
+    border: {color: c.night.edge, sides: .bottom},
+    padding: [0px, 24px],
+    children: [title, newer, settings, compose],
+
+    title = text {
+      width: 100%,
+      fill: c.night.ink,
+      contents: "ホーム",
+      font-size: 20,
+      font-style: "Bold"
+    }
+
+    newer = frame : fresh {}
+
+    settings = asset {
+      width: 19px,
+      height: 19px,
+      fill: c.night.body,
+      contents: options
+    }
+  }
+
+  first = frame : p.entry {
+    width: 100%,
+    border[0].color: c.night.action,
+    border[0].sides: .left,
+    border[0].width: 3px,
+    border[1].color: c.night.edge,
+    border[1].sides: .bottom,
+    fill[0].color: c.night.focus,
+
+    main {
+      bar {
+        like {
+          count {
+            fill[0].color: c.night.pink
+          }
+
+          glyph {
+            fill[0].color: c.night.pink,
+            contents: liked
+          }
+        }
+      }
+    }
+  }
+
+  second = frame : p.entry {
+    width: 100%,
+
+    face {
+      fill[0].image.ref: ken
+    }
+
+    main {
+      photo {
+        display: .none
+      }
+
+      bar {
+        like {
+          count {
+            contents: "28"
+          }
+        }
+
+        repost {
+          count {
+            contents: "4"
+          }
+        }
+
+        reply {
+          count {
+            contents: "2"
+          }
+        }
+      }
+
+      body {
+        contents: "自分で作ったフィードに、初めて知らない人が写真を投稿してくれた。ちょっとした広場ができたみたいで嬉しい。"
+      }
+
+      header {
+        time {
+          contents: "6分"
+        }
+
+        handle {
+          contents: "@nao.dev"
+        }
+
+        author {
+          contents: "川瀬 直"
+        }
+      }
+    }
+  }
+
+  credit = frame {
+    layout: {stack: {align-items: .center, item-gap: 7px}},
+    padding: [16px, 0px, 0px, 53px],
+    children: [glyph, label],
+
+    glyph = asset {
+      width: 16px,
+      height: 16px,
+      fill: c.night.green,
+      contents: rt
+    }
+
+    label = text {
+      fill: c.night.muted,
+      contents: "澪 / Mio がリポスト",
+      font-size: 12
+    }
+  }
+
+  third = frame : p.entry {
+    width: 100%,
+    padding-top: 9px,
+
+    main {
+      bar {
+        repost {
+          count {
+            fill[0].color: c.night.green,
+            contents: "12"
+          }
+
+          glyph {
+            fill[0].color: c.night.green
+          }
+        }
+
+        like {
+          count {
+            contents: "86"
+          }
+        }
+
+        reply {
+          count {
+            contents: "6"
+          }
+        }
+      }
+
+      photo {
+        display: .none
+      }
+
+      body {
+        contents: "今夜の流星群、東京でも見えるかな。\n屋上に三脚を置いて、あとは雲が切れるのを待つだけ。"
+      }
+
+      header {
+        time {
+          contents: "18分"
+        }
+
+        handle {
+          contents: "@yui.bsky.social"
+        }
+
+        author {
+          contents: "ゆい"
+        }
+      }
+    }
+
+    face {
+      fill[0].image.ref: yui
+    }
+  }
+
+  fourth = frame : p.entry {
+    width: 100%,
+
+    face {
+      fill[0].image.ref: yoru
+    }
+
+    main {
+      photo {
+        display: .none
+      }
+
+      bar {
+        like {
+          count {
+            contents: "9"
+          }
+        }
+
+        repost {
+          count {
+            contents: "0"
+          }
+        }
+
+        reply {
+          count {
+            contents: "1"
+          }
+        }
+      }
+
+      body {
+        contents: "週末は久しぶりにレコード屋さん巡り。おすすめありますか？"
+      }
+
+      header {
+        time {
+          contents: "23分"
+        }
+
+        handle {
+          contents: "@hki.jp"
+        }
+
+        author {
+          contents: "ひろき"
+        }
+      }
+    }
+  }
+
+  compose = asset {
+    width: 21px,
+    height: 21px,
+    fill: c.night.blue,
+    contents: pen
+  }
+}
+
+@context(appearance="dark")
+export nightFeed = frame : feed {
+  left: 850px,
+  top: 100px,
+  fill[0].color: d.dark.base,
+
+  @with-variant(p.nightEntry)
+  fourth {
+    left: .nil
+  }
+
+  @with-variant(p.nightEntry)
+  third {
+    main {
+      bar {
+        repost {
+          count {
+            fill[0].color: d.dark.green
+          }
+
+          glyph {
+            fill[0].color: d.dark.green
+          }
+        }
+      }
+    }
+
+    left: .nil
+  }
+
+  credit {
+    label {
+      fill[0].color: d.dark.muted
+    }
+
+    glyph {
+      fill[0].color: d.dark.green
+    }
+  }
+
+  @with-variant(p.nightEntry)
+  second {
+    left: .nil
+  }
+
+  @with-variant(p.nightEntry)
+  first {
+    border[1].color: d.dark.edge,
+    fill[0].color: d.dark.focus,
+    border[0].color: d.dark.action,
+
+    main {
+      bar {
+        like {
+          count {
+            fill[0].color: d.dark.pink
+          }
+
+          glyph {
+            fill[0].color: d.dark.pink
+          }
+        }
+      }
+    }
+
+    left: .nil
+  }
+
+  head {
+    border[0].color: d.dark.edge,
+
+    compose {
+      fill[0].color: d.dark.blue
+    }
+
+    settings {
+      fill[0].color: d.dark.body
+    }
+
+    newer {
+      fill[0].color: d.dark.selected,
+
+      label {
+        fill[0].color: d.dark.blue
+      }
+
+      arrow {
+        fill[0].color: d.dark.blue
+      }
+    }
+
+    title {
+      fill[0].color: d.dark.ink
+    }
+  }
+}

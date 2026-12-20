@@ -1,0 +1,160 @@
+import "tokens/colors.elyx" as c
+import "blocks/sidebar.elyx" as nav
+import "resources/assets/list.svg" as listsIcon
+import "resources/assets/list-filter.svg" as filterIcon
+
+export preference = frame {
+  left: 0px,
+  top: 0px,
+  width: 390px,
+  layout: {stack: {align-items: .center, item-gap: 12px}},
+  fill: c.night.raised,
+  corner-radius: 12px,
+  padding: 20px,
+  children: [copy, toggle],
+
+  copy = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 5px}},
+    children: [label, hint],
+
+    label = text {
+      fill: c.night.ink,
+      contents: "サイドバーに夜景を表示",
+      font-size: 15,
+      font-style: "Bold"
+    }
+
+    hint = text {
+      fill: c.night.muted,
+      contents: "一覧の下に余白があるときだけ表示します。",
+      font-size: 13
+    }
+  }
+
+  toggle = frame {
+    width: 40px,
+    height: 24px,
+    fill: c.night.blue,
+    corner-radius: 14px,
+    children: knob,
+
+    knob = shape {
+      left: 19px,
+      top: 3px,
+      width: 18px,
+      height: 18px,
+      fill: .white,
+      type: .ellipse
+    }
+  }
+}
+
+off = frame : preference {
+  left: 0px,
+  top: 138px,
+
+  toggle {
+    fill[0].color: rgb(33.7255%, 37.6471%, 47.0588%),
+
+    knob {
+      left: 3px
+    }
+  }
+}
+
+night = frame : nav.sidebar {
+  left: 480px,
+  top: 0px
+}
+
+disabled = frame : nav.sidebar {
+  left: 780px,
+  top: 0px,
+
+  library {
+    sky {
+      display: .none
+    }
+  }
+}
+
+full = frame : nav.sidebar {
+  left: 1080px,
+  top: 0px,
+
+  library {
+    overrides: [
+      insert(local, after = nav.sidebar.team),
+      insert(music, after = local),
+      insert(studio, after = music),
+      insert(dev, after = nav.sidebar.stars),
+      insert(camera, after = dev),
+      insert(book, after = camera)
+    ],
+
+    sky {
+      display: .none
+    }
+  }
+
+  local = frame : nav.item {
+    glyph {
+      contents: listsIcon
+    }
+
+    label {
+      contents: "ご近所"
+    }
+  }
+
+  music = frame : nav.item {
+    glyph {
+      contents: listsIcon
+    }
+
+    label {
+      contents: "音楽仲間"
+    }
+  }
+
+  studio = frame : nav.item {
+    glyph {
+      contents: listsIcon
+    }
+
+    label {
+      contents: "デザイン"
+    }
+  }
+
+  dev = frame : nav.item {
+    glyph {
+      contents: filterIcon
+    }
+
+    label {
+      contents: "開発メモ"
+    }
+  }
+
+  camera = frame : nav.item {
+    glyph {
+      contents: filterIcon
+    }
+
+    label {
+      contents: "フィルム写真"
+    }
+  }
+
+  book = frame : nav.item {
+    glyph {
+      contents: filterIcon
+    }
+
+    label {
+      contents: "読書記録"
+    }
+  }
+}

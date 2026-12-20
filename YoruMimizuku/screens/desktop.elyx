@@ -1,0 +1,626 @@
+import "tokens/colors.elyx" as c
+import "resources/assets/repeat-2.svg" as repostIcon
+import "blocks/thread.elyx" as chat
+import "resources/assets/p15.jpg" as me
+import "resources/assets/image.svg" as imageIcon
+import "resources/assets/video.svg" as videoIcon
+import "resources/assets/x.svg" as xIcon
+import "blocks/feed.elyx" as tl
+import "blocks/sidebar.elyx" as nav
+import "resources/assets/panel-left.svg" as panel
+import "resources/assets/minus.svg" as minIcon
+import "resources/assets/square.svg" as square
+import "tokens/dark.elyx" as d
+import "blocks/author.elyx" as author
+
+macOS = frame {
+  left: 0px,
+  top: 0px,
+  width: 1264px,
+  height: 944px,
+  layout: {stack: {direction: .column}},
+  fill: c.night.side,
+  corner-radius: 14px,
+  overflow: .clip,
+  children: [chrome, workspace],
+
+  chrome = frame {
+    width: 100%,
+    height: 44px,
+    border: {color: c.night.edge, sides: .bottom},
+    children: [red, yellow, green, toggle, title],
+
+    red = shape {
+      left: 18px,
+      top: 16px,
+      width: 12px,
+      height: 12px,
+      fill: rgb(100%, 37.6471%, 34.5098%),
+      type: .ellipse
+    }
+
+    yellow = shape {
+      left: 38px,
+      top: 16px,
+      width: 12px,
+      height: 12px,
+      fill: rgb(100%, 74.1176%, 26.6667%),
+      type: .ellipse
+    }
+
+    green = shape {
+      left: 58px,
+      top: 16px,
+      width: 12px,
+      height: 12px,
+      fill: rgb(16.4706%, 79.2157%, 27.0588%),
+      type: .ellipse
+    }
+
+    toggle = asset {
+      left: 198px,
+      top: 13px,
+      width: 18px,
+      height: 18px,
+      fill: c.night.muted,
+      contents: panel
+    }
+
+    title = text {
+      top: 13px,
+      width: 100%,
+      fill: c.night.muted,
+      contents: "@aoi.bsky.social",
+      font-size: 13,
+      font-style: "Bold",
+      align: .center
+    }
+  }
+
+  workspace = frame {
+    layout: {stack: {}},
+    children: [sidebar, timeline, conversation],
+
+    sidebar = frame : nav.sidebar {}
+
+    timeline = frame : tl.feed {}
+
+    conversation = frame : chat.thread {}
+  }
+}
+
+windows = frame {
+  left: 1540px,
+  top: 0px,
+  width: 1264px,
+  height: 944px,
+  layout: {stack: {direction: .column}},
+  fill: c.night.side,
+  corner-radius: 8px,
+  overflow: .clip,
+  children: [chrome, workspace],
+
+  chrome = frame {
+    width: 100%,
+    height: 44px,
+    layout: {stack: {align-items: .center, item-gap: 10px}},
+    border: {color: c.night.edge, sides: .bottom},
+    padding: [0px, 16px],
+    children: [title, minimize, maximize, close],
+
+    title = text {
+      width: 100%,
+      fill: c.night.body,
+      contents: "@aoi.bsky.social",
+      font-size: 13
+    }
+
+    minimize = asset {
+      width: 14px,
+      height: 14px,
+      fill: c.night.body,
+      contents: minIcon
+    }
+
+    maximize = asset {
+      width: 54px,
+      height: 12px,
+      fill: c.night.body,
+      contents: square
+    }
+
+    close = asset {
+      width: 15px,
+      height: 15px,
+      fill: c.night.body,
+      contents: xIcon
+    }
+  }
+
+  workspace = frame {
+    layout: {stack: {}},
+    children: [sidebar, timeline, quote],
+
+    sidebar = frame : nav.sidebar {
+      find {
+        key {
+          contents: "Ctrl+F"
+        }
+      }
+
+      home {
+        corner-radius: 5px,
+
+        key {
+          contents: "Ctrl+1"
+        }
+      }
+    }
+
+    timeline = frame : tl.feed {
+      head {
+        newer {
+          corner-radius: 6px
+        }
+      }
+
+      first {
+        main {
+          photo {
+            corner-radius: 7px
+          }
+        }
+      }
+    }
+
+    quote = frame {
+      width: 428px,
+      height: 900px,
+      layout: {stack: {direction: .column}},
+      border: {color: c.night.edge, sides: .left},
+      children: [head, form],
+
+      head = frame {
+        width: 100%,
+        height: 68px,
+        layout: {stack: {align-items: .center, item-gap: 10px}},
+        border: {color: c.night.edge, sides: .bottom},
+        padding: [0px, 21px],
+        children: [glyph, title, close],
+
+        glyph = asset {
+          width: 20px,
+          height: 20px,
+          fill: c.night.blue,
+          contents: repostIcon
+        }
+
+        title = text {
+          width: 100%,
+          fill: c.night.ink,
+          contents: "引用して投稿",
+          font-size: 18,
+          font-style: "Bold"
+        }
+
+        close = asset {
+          width: 18px,
+          height: 18px,
+          fill: c.night.muted,
+          contents: xIcon
+        }
+      }
+
+      form = frame {
+        width: 100%,
+        layout: {stack: {direction: .column, item-gap: 20px}},
+        padding: 22px,
+        children: [author, field, source, tools, error, footer],
+
+        author = frame {
+          layout: {stack: {align-items: .center, item-gap: 10px}},
+          children: [face, name, handle],
+
+          face = frame {
+            width: 36px,
+            height: 36px,
+            fill: {image: {ref: me}},
+            corner-radius: 18px
+          }
+
+          name = text {
+            fill: c.night.ink,
+            contents: "あおい",
+            font-size: 15,
+            font-style: "Bold"
+          }
+
+          handle = text {
+            fill: c.night.muted,
+            contents: "@aoi.bsky.social",
+            font-size: 14
+          }
+        }
+
+        field = frame {
+          width: 100%,
+          height: 140px,
+          layout: {stack: {}},
+          fill: c.night.base,
+          border: {color: c.night.blue, width: 2px, sides: .bottom},
+          corner-radius: 6px,
+          padding: 15px,
+          children: body,
+
+          body = text {
+            width: 100%,
+            fill: c.night.ink,
+            contents: "次の旅はここに決めた。\n朝の湖を眺めながら飲むコーヒー、きっとおいしいだろうな。",
+            font-size: 16,
+            line-height: 1.65
+          }
+        }
+
+        source = frame : chat.response {
+          width: 100%,
+          corner-radius: 8px,
+          padding-left: 14px,
+          padding-right: 14px,
+          border[0].color: c.night.edge,
+          fill[0].color: c.night.base,
+
+          main {
+            photo {
+              height: 136px,
+              corner-radius: 5px,
+              display: .visible
+            }
+
+            bar {
+              display: .none
+            }
+          }
+        }
+
+        tools = frame {
+          width: 100%,
+          layout: {stack: {align-items: .center, item-gap: 20px}},
+          children: [photo, video, leftCount],
+
+          photo = asset {
+            width: 21px,
+            height: 21px,
+            fill: c.night.blue,
+            contents: imageIcon
+          }
+
+          video = asset {
+            width: 22px,
+            height: 22px,
+            fill: c.night.blue,
+            contents: videoIcon
+          }
+
+          leftCount = text {
+            width: 100%,
+            fill: c.night.muted,
+            contents: "残り 260 文字",
+            font-size: 13,
+            align: .right
+          }
+        }
+
+        error = frame {
+          width: 100%,
+          layout: {stack: {direction: .column, item-gap: 6px}},
+          fill: c.night.warning,
+          corner-radius: 6px,
+          padding: 15px,
+          children: [title, detail],
+
+          title = text {
+            fill: c.night.warningText,
+            contents: "オフラインのため投稿できません",
+            font-size: 14,
+            font-style: "Bold"
+          }
+
+          detail = text {
+            fill: c.night.body,
+            contents: "本文と引用元は下書きに保存しました。\n接続が戻ったら、もう一度送信してください。",
+            font-size: 14,
+            line-height: 1.6
+          }
+        }
+
+        footer = frame {
+          width: 100%,
+          layout: {
+            stack: {justify-content: .space-between, align-items: .center}
+          },
+          children: [keep, retry],
+
+          keep = text {
+            fill: c.night.blue,
+            contents: "下書きを閉じる",
+            font-size: 14
+          }
+
+          retry = frame {
+            layout: {stack: {}},
+            fill: c.night.action,
+            corner-radius: 5px,
+            padding: [11px, 24px],
+            children: label,
+
+            label = text {
+              fill: c.night.base,
+              contents: "再送信",
+              font-size: 15,
+              font-style: "Bold"
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@with-context(appearance="dark")
+macOSDark = frame : macOS {
+  left: 0px,
+  top: 1120px,
+  fill[0].color: d.dark.side,
+
+  workspace {
+    @with-variant(chat.nightThread)
+    conversation {}
+
+    @with-variant(tl.nightFeed)
+    timeline {
+      left: .nil
+    }
+
+    @with-variant(nav.nightSidebar)
+    sidebar {}
+  }
+
+  chrome {
+    border[0].color: d.dark.edge,
+
+    title {
+      fill[0].color: d.dark.muted
+    }
+
+    toggle {
+      fill[0].color: d.dark.muted
+    }
+  }
+}
+
+@with-context(appearance="dark")
+windowsDark = frame : windows {
+  left: 1540px,
+  top: 1120px,
+  fill[0].color: d.dark.side,
+
+  workspace {
+    quote {
+      border[0].color: d.dark.edge,
+
+      form {
+        footer {
+          retry {
+            fill[0].color: d.dark.action,
+
+            label {
+              fill[0].color: d.dark.base
+            }
+          }
+
+          keep {
+            fill[0].color: d.dark.blue
+          }
+        }
+
+        error {
+          fill[0].color: d.dark.warning,
+
+          detail {
+            fill[0].color: d.dark.body
+          }
+
+          title {
+            fill[0].color: d.dark.warningText
+          }
+        }
+
+        tools {
+          leftCount {
+            fill[0].color: d.dark.muted
+          }
+
+          video {
+            fill[0].color: d.dark.blue
+          }
+
+          photo {
+            fill[0].color: d.dark.blue
+          }
+        }
+
+        @with-variant(chat.nightResponse)
+        source {
+          border[0].color: d.dark.edge,
+          fill[0].color: d.dark.base,
+
+          main {
+            @with-variant(chat.p.actions)
+            bar {}
+          }
+        }
+
+        field {
+          fill[0].color: d.dark.base,
+          border[0].color: d.dark.blue,
+
+          body {
+            fill[0].color: d.dark.ink
+          }
+        }
+
+        author {
+          handle {
+            fill[0].color: d.dark.muted
+          }
+
+          name {
+            fill[0].color: d.dark.ink
+          }
+        }
+      }
+
+      head {
+        border[0].color: d.dark.edge,
+
+        close {
+          fill[0].color: d.dark.muted
+        }
+
+        title {
+          fill[0].color: d.dark.ink
+        }
+
+        glyph {
+          fill[0].color: d.dark.blue
+        }
+      }
+    }
+
+    @with-variant(tl.nightFeed)
+    timeline {
+      left: .nil
+    }
+
+    @with-variant(nav.nightSidebar)
+    sidebar {}
+  }
+
+  chrome {
+    border[0].color: d.dark.edge,
+
+    close {
+      fill[0].color: d.dark.body
+    }
+
+    maximize {
+      fill[0].color: d.dark.body
+    }
+
+    minimize {
+      fill[0].color: d.dark.body
+    }
+
+    title {
+      fill[0].color: d.dark.body
+    }
+  }
+}
+
+macOSProfile = frame : macOS {
+  left: 3140px,
+  top: 0px,
+
+  workspace {
+    overrides: [
+      insert(profile, after = macOS.workspace.timeline),
+      remove(macOS.workspace.conversation)
+    ],
+
+    timeline {
+      first {
+        face {
+          border[0].color: c.night.action,
+          border[0].width: 2px,
+          border[0].position: .outside
+        }
+      }
+    }
+  }
+
+  profile = frame : author.authorPane {}
+}
+
+windowsProfile = frame : windows {
+  left: 4680px,
+  top: 0px,
+
+  workspace {
+    overrides: [
+      insert(profile, after = windows.workspace.timeline),
+      remove(windows.workspace.quote)
+    ],
+
+    timeline {
+      first {
+        face {
+          border[0].color: c.night.action,
+          border[0].width: 2px,
+          border[0].position: .outside
+        }
+      }
+    }
+  }
+
+  profile = frame : author.authorPane {}
+}
+
+@with-context(appearance="dark")
+macOSProfileDark = frame : macOSDark {
+  left: 3140px,
+  top: 1120px,
+
+  workspace {
+    overrides: [
+      insert(profile, after = macOS.workspace.timeline),
+      remove(macOS.workspace.conversation)
+    ],
+
+    timeline {
+      first {
+        face {
+          border[0].color: d.dark.action,
+          border[0].width: 2px,
+          border[0].position: .outside
+        }
+      }
+    }
+  }
+
+  profile = frame : author.authorDark {}
+}
+
+@with-context(appearance="dark")
+windowsProfileDark = frame : windowsDark {
+  left: 4680px,
+  top: 1120px,
+
+  workspace {
+    overrides: [
+      insert(profile, after = windows.workspace.timeline),
+      remove(windows.workspace.quote)
+    ],
+
+    timeline {
+      first {
+        face {
+          border[0].color: d.dark.action,
+          border[0].width: 2px,
+          border[0].position: .outside
+        }
+      }
+    }
+  }
+
+  profile = frame : author.authorDark {}
+}
