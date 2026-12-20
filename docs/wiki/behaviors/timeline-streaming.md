@@ -1,8 +1,16 @@
 ---
 title: Timeline Fetching and Streaming
 type: behavior
-updated: 2026-12-08
+updated: 2026-12-20
 sources:
+  - apps/windows/Core/FeedReading.cs
+  - apps/windows/Core/PostReactions.cs
+  - apps/windows/Core/PostDisplay.cs
+  - apps/windows/App/ViewModels/TimelineViewModel.cs
+  - apps/windows/App/ViewModels/ReadingState.cs
+  - apps/windows/App/Views/ReadingList.cs
+  - apps/windows/App/Views/PostActions.xaml.cs
+  - apps/windows/App/MainWindow.xaml.cs
   - docs/adr/0026-macos-three-pane.md
   - docs/adr/0002-overall-design.md
   - docs/adr/0012-ipados-parity.md
@@ -53,12 +61,18 @@ features:
     windows: full
     ios: full
     android: planned
+  - name: Hold new rows and return to the reading position
+    macos: none
+    windows: full
+    ios: none
+    android: planned
+    note: "The Windows desktop reading design deliberately holds polled rows until requested (`FeedReading.cs`, `ReadingList.cs`). Apple timelines retain the immediate merge in `TimelineViewModel.swift` for this Windows-only change ([[macos]], [[ipados]])."
   - name: Jetstream live updates (home / list)
     macos: none
     windows: none
     ios: none
     android: planned
-    note: "Designed in the v1 spec but deferred by decision on 2026-06-11 (`0002-overall-design.md` §14): interval polling is the permanent supported mode for v1.0.0 on macOS and Windows alike (the Windows 30s `RefreshAsync` top-merges like `TimelineViewModel.startPolling`). No WebSocket port, Jetstream decoder, or watchdog exists in core ([[macos]], [[windows]], [[ipados]])."
+    note: "Designed in the v1 spec but deferred by decision on 2026-06-11 (`0002-overall-design.md` §14): interval polling is the permanent supported mode for v1.0.0 on macOS and Windows alike (the Windows 30s poll holds the new rows for the reader). No WebSocket port, Jetstream decoder, or watchdog exists in core ([[macos]], [[windows]], [[ipados]])."
   - name: Rich text + image grid / lightbox rendering
     macos: full
     windows: full
@@ -83,10 +97,10 @@ features:
     note: "iPadOS keeps the earlier keys ([[ipados]]). Windows binds the same keys in FeedView, focus-scoped like its other plain keys ([[windows]])."
   - name: Likes and reposts shared between the timeline and the conversation
     macos: full
-    windows: none
+    windows: full
     ios: full
     android: planned
-    note: "bug: https://github.com/asonas/YoruMimizuku/issues/40 (the Windows conversation shows its own PostItem). iPadOS shares them between its timelines and conversation tabs ([[windows]], [[ipados]])."
+    note: "Windows shares live counts and pending requests across windows for the same viewer DID and post URI (`PostReactions.cs`). Apple shares changes within each workspace ([[macos]], [[ipados]])."
   - name: Copy post permalink
     macos: full
     windows: full
@@ -94,10 +108,10 @@ features:
     android: planned
   - name: Copy post text (本文をコピー, links as full URLs)
     macos: full
-    windows: limited
+    windows: full
     ios: none
     android: planned
-    note: "macOS copies the text with each link as its full URL from the timeline row menu, the 投稿 menu and the conversation pane's menus ([[app-shell]]). Windows has no menu item: the feed body and the conversation anchor are selectable text, which WinUI allows alongside clickable links where macOS cannot ([[macos]]), so a selection is copied. bug: a Windows selection copies a link as its shortened displayed text (PostBody.cs), and the conversation's parent and reply rows turn selection off so a tap re-anchors and have no menu, so their text cannot be copied from the row itself; tapping a row makes it the selectable anchor ([[windows]]). bug: iPadOS has neither selectable body text nor a copy-text menu item (PostRowView.swift) ([[ipados]])."
+    note: "Windows keeps native text selection and offers the full-URL command in the row and conversation menus (`PostDisplay.cs`, `PostActions.xaml.cs`, [[app-shell]]). iPadOS still lacks a copy-text command ([[ipados]])."
   - name: Delete own post
     macos: full
     windows: full
@@ -145,7 +159,7 @@ features:
     windows: differs
     ios: planned
     android: planned
-    note: "macOS's relative-time label in the author line is tappable and opens that post's conversation in the window's detail pane, independent of the reply-count button and reply marker; documented as an iPadOS parity follow-up (whole-row tap already opens the thread there) ([[ipados]]). Windows opens the conversation from a click anywhere on the row, the timestamp included, in the feed (FeedView.OnPostClick) and in the conversation view's reply rows, so the timestamp has no handler of its own and no hover underline ([[windows]])."
+    note: "macOS's relative-time label in the author line is tappable and opens that post's conversation in the window's detail pane, independent of the reply-count button and reply marker; documented as an iPadOS parity follow-up (whole-row tap already opens the thread there) ([[ipados]]). Windows opens the conversation from a click anywhere on the row, the timestamp included, in the feed (FeedView.OnRowTapped) and in the conversation view's reply rows, so the timestamp has no handler of its own and no hover underline ([[windows]])."
   - name: Copy-link toast confirmation
     macos: full
     windows: full
@@ -176,6 +190,12 @@ The original v1 design (§6.1) called for Jetstream live updates on home and lis
 
 **On 2026-06-11 Jetstream was deferred out of the v1.0.0 scope entirely** (design spec §14 addendum, the landed plan `2026-06-11-yorumimizuku-v1.0.0-roadmap` (removed; see git history)): nothing of it exists in the codebase — no WebSocket port, no Jetstream decoder, no watchdog in `BlueskyCore` — and interval polling, originally specified as the fallback for users whose follow count exceeds Jetstream's `wantedDids` limit (§6.2), is now the permanent supported mode for every source including home. Revisiting Jetstream would start from a new dedicated design spec; it is not scheduled.
 
+## Holding new rows on Windows
+
+The Windows desktop design separates receiving a page from inserting it so reading stays uninterrupted (2026-12-20, `apps/windows/Core/FeedReading.cs`, `apps/windows/App/ViewModels/TimelineViewModel.cs`). The selected feed polls every 30 seconds. Each poll updates 新着 N 件 without moving the shown rows or changing the older-page cursor. The count button, 更新 or Ctrl+R accepts the held rows, regroups self-threads and shows the head. 読んでいた位置へ restores the previous viewport. [[notifications]] uses the same interaction with its own polling interval. Apple retains the immediate merge in `core/Sources/YoruMimizukuKit/TimelineViewModel.swift` while the new interaction is scoped to Windows.
+
+Each window keeps the first visible row, its top offset and the displayed order per account and timeline, including a repeated search. A repost adds the reposter DID and indexing time to the post URI for reading, while reactions use the original URI. A deleted anchor falls back to the closest surviving neighbor, preferring the following row on ties. The virtualized list measures after layout, including after late media loads and narrow-pane navigation. This state lasts for the window session (`MainWindow.xaml.cs`, `ReadingList.cs`, `PostDisplay.cs`).
+
 ## Other sources (polling)
 
 Custom feed / search / author / notifications are server-computed or target non-follows, so they use interval polling + backoff + pull-to-refresh. Notifications additionally use `getUnreadCount` for the badge (§6.3); the in-app tab, OS banner, and Dock badge are described in [[notifications]].
@@ -193,11 +213,11 @@ On macOS the timeline column also binds (2026-11-21):
 
 The 投稿 menu titles name these keys. While the image lightbox is open, neither the keys nor the 投稿 menu act on the timeline (`apps/macos/Views/FeedView.swift`, `apps/macos/Views/WorkspaceCommands.swift`). The conversation view used to bind the same `f` / `o` shortcuts to its anchor post (`0010-timeline-ux-enhancements.md` §5.3). On macOS the conversation now sits in the detail pane next to the timeline, so those keys belong to the timeline column only and act on its focused row; the conversation's anchor is liked or opened through its action bar and context menu (`docs/adr/0026-macos-three-pane.md`).
 
-While a like or repost is being sent, the Swift core (macOS and iPadOS) ignores another toggle of the same kind on that post, and a refresh or thread reload whose copy may predate the change (it is still being sent, or the fetch started before it succeeded) shows the viewer's change on top. If the request fails, only that change is undone on the post as it is by then, so counts from a refresh in between are kept, a like or repost a newer copy already shows stays, and the result of an earlier successful request is not lost (`PendingInteractions` in `core/Sources/YoruMimizukuKit/PostInteractionController.swift`, 2026-11-21). A window's timelines and its conversation share one `SharedPostInteractions`, so a like or repost made in the timeline shows on the conversation's anchor in the detail pane (or on its preview until the thread loads) and the other way round, a change being sent from one is not sent again from the other, and a conversation opened while it is being sent shows it; each step leaves a copy already in its target state alone, and a failed unlike or unrepost is undone only on the copies it changed (`apps/macos/Views/RootView.swift`, `apps/ipados/Views/RootView.swift`). Windows does not share them yet (bug: https://github.com/asonas/YoruMimizuku/issues/40). The Windows `PostItem` also ignores a second change of the same kind while one is being sent, and undoes a failed unlike or unrepost as it does a failed like or repost. It needs no ledger for refreshes: the Windows refresh only inserts posts it does not already show and never replaces a shown row, so a refresh cannot bring back an older copy of a post the viewer just changed; only the first load and 再試行 rebuild the rows ([[windows]], `apps/windows/App/ViewModels/PostItem.cs`, `apps/windows/App/ViewModels/TimelineViewModel.cs`).
+While a like or repost is being sent, the Swift core (macOS and iPadOS) ignores another toggle of the same kind on that post, and a refresh or thread reload whose copy may predate the change (it is still being sent, or the fetch started before it succeeded) shows the viewer's change on top. If the request fails, only that change is undone on the post as it is by then, so counts from a refresh in between are kept, a like or repost a newer copy already shows stays, and the result of an earlier successful request is not lost (`PendingInteractions` in `core/Sources/YoruMimizukuKit/PostInteractionController.swift`, 2026-11-21). A window's timelines and its conversation share one `SharedPostInteractions`, so a like or repost made in the timeline shows on the conversation's anchor in the detail pane (or on its preview until the thread loads) and the other way round, a change being sent from one is not sent again from the other, and a conversation opened while it is being sent shows it; each step leaves a copy already in its target state alone, and a failed unlike or unrepost is undone only on the copies it changed (`apps/macos/Views/RootView.swift`, `apps/ipados/Views/RootView.swift`). On Windows the same viewer DID and post URI share like and repost state across live windows, including the thread's replies. A request already in flight blocks a second toggle of its kind. The count is an optimistic change over the latest received baseline. Failure drops that change, while a response begun before a successful write cannot reverse it (`apps/windows/Core/PostReactions.cs`, `apps/windows/App/Views/PostActions.xaml.cs`).
 
-Every interactive post row also carries a copy-link action: a `link` icon in the action bar copies the post's public permalink to the clipboard. The permalink is `https://bsky.app/profile/{handle-or-did}/post/{rkey}`, assembled by the pure, unit-tested `PostPermalink.url(for:)` helper in `YoruMimizukuKit` (backed by `ATURI.repo` / `ATURI.rkey` in `BlueskyCore`); it prefers the author handle and falls back to the author DID when the handle is empty or the sentinel `handle.invalid`. The icon appears only on interactive rows, so the non-interactive ancestor rows in the conversation view do not show it (`0010-timeline-ux-enhancements.md` §5.4). Since 2026-12-08 the macOS menus also offer 本文をコピー, which copies the post's text with each link as its full URL; Windows copies from a text selection instead and iPadOS has no way to copy the text yet ([[app-shell]]).
+Every interactive post row also carries a copy-link action: a `link` icon in the action bar copies the post's public permalink to the clipboard. The permalink is `https://bsky.app/profile/{handle-or-did}/post/{rkey}`, assembled by the pure, unit-tested `PostPermalink.url(for:)` helper in `YoruMimizukuKit` (backed by `ATURI.repo` / `ATURI.rkey` in `BlueskyCore`); it prefers the author handle and falls back to the author DID when the handle is empty or the sentinel `handle.invalid`. The icon appears only on interactive rows, so the non-interactive ancestor rows in the conversation view do not show it (`0010-timeline-ux-enhancements.md` §5.4). Since 2026-12-08 the macOS menus also offer 本文をコピー, which copies the post's text with each link as its full URL; Windows offers this command alongside native selection and iPadOS has no way to copy the text yet ([[app-shell]]).
 
-On [[windows]], `FeedView` binds the macOS keys on the selected row: `j` / `k` / `n` / `f` / `r` / `⇧R` / `l` / `s` / `o`. `f` toggles the like through the optimistic `PostItem.ToggleLikeAsync`; `r` asks 「リポストを取り消しますか？」 before undoing a repost and does nothing while one is being sent, and Ctrl+Shift+R and the post menus' リポスト go through the same path; `l` opens the links from the core's `PostDisplay.WebLinks` (at most `LinkOpenLimit`, with the same two toasts); `s` toggles the labeled media in the detail pane's conversation (`WorkspaceViewModel.ToggleMediaReveal`, `ConversationPage.RevealsMedia`); and `o` opens the post's permalink in the default browser. While the lightbox is open only its own keys (Esc, ←, →) work. The keys are focus-scoped, so they act in the timeline that has focus; the conversation pane takes `f` (like) and `o` for its anchor post (2026-11-21, #39). Feed rows and the conversation focus row both show the copy-link action; it calls `ICoreClient.PostPermalinkAsync` (the core's port of `PostPermalink.url(id:authorHandle:)`), then writes the URL to the WinUI clipboard (`apps/windows/App/Views/FeedView.xaml.cs`, `apps/windows/App/Views/ConversationView.xaml.cs`).
+On [[windows]], `FeedView` binds the macOS keys on the selected row: `j` / `k` / `n` / `f` / `r` / `⇧R` / `l` / `s` / `o`. `f` toggles the like through the optimistic `PostItem.ToggleLikeAsync`; `r` asks 「リポストを取り消しますか？」 before undoing a repost and does nothing while one is being sent, and Ctrl+Shift+R and the post menus' リポスト go through the same path; `l` opens the links from the core's `PostDisplay.WebLinks` (at most `LinkOpenLimit`, with the same two toasts); `s` toggles the labeled media in the detail pane's conversation (`WorkspaceViewModel.ToggleMediaReveal`, `ConversationPage.RevealsMedia`); and `o` opens the post's permalink in the default browser. While the lightbox is open only its own keys (Esc, ←, →) work. The keys are focus-scoped, so they act in the timeline that has focus; the conversation pane takes `f` (like) and `o` for its anchor post (2026-11-21, #39). Feed rows, conversation anchors and replies show the copy-link action; it calls `ICoreClient.PostPermalinkAsync` (the core's port of `PostPermalink.url(id:authorHandle:)`), then writes the URL to the WinUI clipboard (`apps/windows/App/Views/FeedView.xaml.cs`, `apps/windows/App/Views/ConversationView.xaml.cs`).
 
 On [[ipados]], rows expose visible touch actions for reply, repost, like, quote,
 copy permalink, and open permalink. The hardware-keyboard path is wired without
@@ -219,7 +239,7 @@ All three affordances are macOS-only for now. [[ipados]] keeps its existing whol
 
 ## Deleting your own posts
 
-A row whose author is the signed-in account carries a destructive **「削除」** action in its context menu. Ownership is decided by the host, not the row: `FeedView` compares the post URI's repo authority (`ATURI.repo(post.id)`) against the window's `currentDID` and only sets the row's `canDelete` flag for a match, so the action never appears on other people's posts (and is disabled entirely in previews where `currentDID` is nil). Choosing it raises a confirmation dialog (「この投稿を削除しますか？」); confirming calls the shared `TimelineViewModel.deletePost(_:)`, which **optimistically** removes the row from the loaded list, asks the injected `PostInteracting.deletePost(uri:)` to delete the record, and — if that throws — reinserts the post at its original index so a transient failure never silently drops a post the server still holds. The delete capability flows down the view hierarchy as `currentDID` (RootView → MainWindowView → FeedView / AuthorView). The pure prune/restore logic is unit-tested in `TimelineViewModelTests` (success, failure, and no-op when the post is absent). The delete capability is shared (`PostInteracting.deletePost`, `TimelineViewModel.deletePost`), but the delete UI exists only on macOS so far; [[ipados]] and [[windows]] do not wire it yet (`PostInteracting.swift`, `TimelineViewModel.swift`, `apps/macos/Views/PostRowView.swift`, `apps/macos/Views/FeedView.swift`).
+A row whose author is the signed-in account carries a destructive **「削除」** action in its context menu. Ownership is decided by the host, not the row: `FeedView` compares the post URI's repo authority (`ATURI.repo(post.id)`) against the window's `currentDID` and only sets the row's `canDelete` flag for a match, so the action never appears on other people's posts (and is disabled entirely in previews where `currentDID` is nil). Choosing it raises a confirmation dialog (「この投稿を削除しますか？」); confirming calls the shared `TimelineViewModel.deletePost(_:)`, which **optimistically** removes the row from the loaded list, asks the injected `PostInteracting.deletePost(uri:)` to delete the record, and — if that throws — reinserts the post at its original index so a transient failure never silently drops a post the server still holds. The delete capability flows down the view hierarchy as `currentDID` (RootView → MainWindowView → FeedView / AuthorView). The pure prune/restore logic is unit-tested in `TimelineViewModelTests` (success, failure, and no-op when the post is absent). The delete capability is shared (`PostInteracting.deletePost`, `TimelineViewModel.deletePost`), but the Windows menu also checks ownership, confirms deletion and restores an optimistically removed feed row on failure (`PostActions.xaml.cs`, `MainWindow.xaml.cs`, `TimelineViewModel.cs`).
 
 ## Error states and retry
 
@@ -229,7 +249,7 @@ When a tab's *first* load fails, the feed shows a tailored error screen rather t
 
 A post row can carry a link card styled after X's full large summary card: one bordered, rounded container stacking a wide 1.91:1 hero image, the page title in bold (2 lines), the description in grey (2 lines, comfortable density only), and a link-icon host line; links without a thumbnail render the same text section alone. The card sits between the body / image grid and the action bar; clicking it opens the URL in the default browser. Two sources feed the card. When the post's embed is `app.bsky.embed.external#view`, the card renders directly from the hydrated data the posting client captured (`PostEmbed.external` → `PostDisplay.linkCard`, `Timeline.swift`, `PostDisplay+Mapping.swift`). When a text-only post has no embed but its body contains a link facet, the first link's OGP metadata is fetched on demand and the same card is built client-side: `LinkPreviewLoader` (an actor) caches one result per URL — including misses — and deduplicates concurrent fetches, and the pure `OGP` parser extracts `og:title` / `og:description` / `og:image` with `<title>` / `meta description` fallbacks (`LinkPreviewLoader.swift`, `OGP.swift`, `apps/macos/Views/LinkCardView.swift`).
 
-The fallback is intentionally skipped for posts that already attach images, keeping rows tight, and a page that yields no usable title renders nothing rather than an empty card. Note the privacy trade-off of the fallback path: resolving a bare link's preview fetches that page from the viewer's machine, so linked sites can observe the viewer's IP (the embed-provided path has no such fetch — its thumbnail comes from the Bluesky CDN). The card UI exists on [[macos]] only today; Windows and iPadOS rows render body text and images without link cards.
+The fallback is intentionally skipped for posts that already attach images, keeping rows tight, and a page that yields no usable title renders nothing rather than an empty card. Note the privacy trade-off of the fallback path: resolving a bare link's preview fetches that page from the viewer's machine, so linked sites can observe the viewer's IP (the embed-provided path has no such fetch — its thumbnail comes from the Bluesky CDN). Windows also renders these cards in the feed (`FeedView.xaml.cs`).
 
 ## Gallery embeds
 

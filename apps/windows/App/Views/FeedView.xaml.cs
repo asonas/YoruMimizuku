@@ -8,7 +8,6 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
-using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 using YoruMimizuku.App.Interop;
 using YoruMimizuku.App.ViewModels;
@@ -26,8 +25,8 @@ public sealed partial class FeedView : UserControl
 
     public TimelineViewModel Vm { get; }
     private readonly WorkspaceViewModel _workspace;
+    private readonly Core.MutedAuthors _muted;
     private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(30) };
-    private ScrollViewer? _scrollViewer;
 
     private List<string> _lightboxUrls = new();
     private int _lightboxIndex;
@@ -36,13 +35,16 @@ public sealed partial class FeedView : UserControl
     {
         Vm = vm;
         _workspace = workspace;
+        _muted = workspace.Muted;
         InitializeComponent();
-        _refreshTimer.Tick += async (_, _) => await Vm.RefreshAsync();
+        var reading = new ReadingList<PostItem>(PostsList, Vm.Posts, post => post.RowKey, Vm.Reading);
+        reading.NearEnd += async () => await Vm.LoadMoreAsync();
+        _refreshTimer.Tick += async (_, _) => await Vm.PollAsync();
         Loaded += OnLoaded;
         Unloaded += (_, _) =>
         {
             _refreshTimer.Stop();
-            _workspace.Muted.AuthorMuted -= OnAuthorMuted;
+            _muted.AuthorMuted -= OnAuthorMuted;
         };
         KeyDown += OnFeedKeyDown;
         PreviewKeyDown += OnFeedPreviewKeyDown;
@@ -65,13 +67,9 @@ public sealed partial class FeedView : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        _scrollViewer = FindScrollViewer(PostsList);
-        if (_scrollViewer is not null) _scrollViewer.ViewChanged += OnViewChanged;
         if (_hasLoaded) _refreshTimer.Start();
-        // Only the timelines on screen hold posts to drop: the others are built again,
-        // and filtered, when they are shown. Loaded can repeat, so unsubscribe first.
-        _workspace.Muted.AuthorMuted -= OnAuthorMuted;
-        _workspace.Muted.AuthorMuted += OnAuthorMuted;
+        _muted.AuthorMuted -= OnAuthorMuted;
+        _muted.AuthorMuted += OnAuthorMuted;
         Vm.RemoveMutedPosts();
     }
 
@@ -89,12 +87,10 @@ public sealed partial class FeedView : UserControl
         if (root.FindName("MediaCurtain") is Border curtain) PopulateCurtain(curtain, post);
         if (root.FindName("LinkCardHost") is Border cardHost) PopulateLinkCard(cardHost, post);
         if (root.FindName("QuoteHost") is Border quoteHost) PopulateQuote(quoteHost, post);
-        if (root.FindName("DeleteButton") is Button deleteButton)
+        if (root.FindName("Actions") is PostActions actions)
         {
-            deleteButton.Visibility =
-                post.AuthorDid is { } did && did == Vm.Account.Did
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
+            actions.Bind(post, _workspace);
+            root.ContextFlyout = actions.Menu(() => PostsList.SelectedItem = post);
         }
     }
 
@@ -149,7 +145,7 @@ public sealed partial class FeedView : UserControl
         var rows = (int)Math.Ceiling(images.Count / (double)columns);
         for (var r = 0; r < rows; r++) host.RowDefinitions.Add(new RowDefinition());
 
-        var fullsizeUrls = images.Select(i => i.FullsizeUrl ?? i.ThumbUrl ?? "").Where(u => u.Length > 0).ToList();
+        var fullsizeUrls = images.Select(i => i.FullsizeUrl ?? i.ThumbUrl ?? "").ToList();
 
         for (var i = 0; i < images.Count; i++)
         {
@@ -178,10 +174,15 @@ public sealed partial class FeedView : UserControl
                 {
                     tile.Children.Add(TallCropHint());
                 }
+                if (!string.IsNullOrWhiteSpace(image.Alt)) tile.Children.Add(AltButton(image.Alt));
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tile, image.Alt.Length > 0 ? image.Alt : "画像を全体表示");
                 border.Child = tile;
             }
             var index = i;
-            border.Tapped += (_, e) => { e.Handled = true; OpenLightbox(fullsizeUrls, index); };
+            border.Tapped += (sender, e) =>
+            {
+                if (PostBody.IsRowTap(border, e) && TryUri(fullsizeUrls[index], out _)) OpenLightbox(fullsizeUrls, index);
+            };
             Grid.SetColumn(border, i % columns);
             Grid.SetRow(border, i / columns);
             host.Children.Add(border);
@@ -189,6 +190,27 @@ public sealed partial class FeedView : UserControl
     }
 
     /// The "全体表示" badge on a single image cut to 5:4: the lightbox shows all of it.
+    internal static Button AltButton(string text)
+    {
+        var button = new Button
+        {
+            Content = "ALT", MinHeight = 28, MinWidth = 28, Margin = new Thickness(6),
+            VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left,
+            Background = (Brush)Application.Current.Resources["AppFieldBrush"],
+            Foreground = (Brush)Application.Current.Resources["AppTextBrush"],
+            Flyout = new Flyout
+            {
+                Content = new ScrollViewer
+                {
+                    MaxHeight = 320, MaxWidth = 340,
+                    Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true }
+                }
+            }
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "画像の説明を表示");
+        return button;
+    }
+
     private static FrameworkElement TallCropHint()
     {
         var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
@@ -378,7 +400,7 @@ public sealed partial class FeedView : UserControl
             MaxWidth = 440,
             Child = grid
         };
-        border.Tapped += async (_, e) => { e.Handled = true; await OpenPermalinkAsync(post); };
+        border.Tapped += async (_, e) => { e.Handled = true; await PostActions.OpenAsync(post); };
         ToolTipService.SetToolTip(border, "ブラウザで開く");
         return border;
     }
@@ -596,123 +618,14 @@ public sealed partial class FeedView : UserControl
 
     // -- Scrolling / refresh / compose --
 
-    private async void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+    private async void OnIncomingClick(object sender, RoutedEventArgs e)
     {
-        if (_scrollViewer is null) return;
-        if (_scrollViewer.VerticalOffset >= _scrollViewer.ScrollableHeight - 600 && Vm.CanLoadMore)
-        {
-            await Vm.LoadMoreAsync();
-        }
+        if (!Vm.Reading.Return()) await Vm.AcceptAsync();
     }
 
-    private async void OnRefreshClick(object sender, RoutedEventArgs e) => await Vm.RefreshAsync();
+    private async void OnRefreshClick(object sender, RoutedEventArgs e) => await Vm.AcceptAsync();
     private async void OnRetryClick(object sender, RoutedEventArgs e) => await Vm.RetryAsync();
     private void OnComposeClick(object sender, RoutedEventArgs e) => OpenComposer();
-
-    // The action bar's buttons and the post menu's items.
-    private async void OnLikeClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: PostItem item }) await item.ToggleLikeAsync();
-    }
-
-    private async void OnCopyLinkClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: PostItem item }) await CopyPermalinkAsync(item);
-    }
-
-    private async void OnReplyMenuClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is MenuFlyoutItem { Tag: PostItem item }) await OpenReplyComposer(item);
-    }
-
-    private async void OnDeleteClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: PostItem item }) return;
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = "投稿を削除",
-            Content = "この投稿を削除しますか？",
-            PrimaryButtonText = "削除",
-            CloseButtonText = "キャンセル",
-            DefaultButton = ContentDialogButton.Close
-        };
-        if (await Services.ThemeService.ShowAsync(dialog) == ContentDialogResult.Primary)
-        {
-            await Vm.DeletePostAsync(item.Id);
-        }
-    }
-
-    private async void OnRepostMenuClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is MenuFlyoutItem { Tag: PostItem item }) await RepostOrConfirmUndoAsync(item);
-    }
-
-    private async void OnQuoteMenuClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is MenuFlyoutItem { Tag: PostItem item }) await OpenQuoteComposer(item);
-    }
-
-    /// The reply count opens the conversation in the detail pane, where the reply
-    /// button is.
-    private void OnReplyClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: PostItem item })
-        {
-            _workspace.OpenConversation(item.Id, item.AuthorDisplayName);
-        }
-    }
-
-    /// The row's right-click menu, the macOS 投稿 menu: it selects the post, as the
-    /// macOS row menu does, so the keys then act on it too. "リストに追加" is for the
-    /// post's author, on the timeline's account; a post whose URI names no repo has
-    /// no author to add.
-    private void OnPostMenuOpening(object sender, object e)
-    {
-        if (sender is not MenuFlyout flyout ||
-            flyout.Items.OfType<MenuFlyoutSubItem>().FirstOrDefault() is not { Tag: PostItem post } menu)
-        {
-            return;
-        }
-        PostsList.SelectedItem = post;
-        menu.Visibility = post.AuthorDid is null ? Visibility.Collapsed : Visibility.Visible;
-        if (flyout.Items.OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Name == "MuteItem") is { } mute)
-        {
-            mute.Visibility = post.AuthorDid is { } author && author != Vm.Account.Did ? Visibility.Visible : Visibility.Collapsed;
-        }
-        if (post.AuthorDid is not { } did) return;
-        ListMembershipMenu.Attach(flyout, menu, Vm.Account.ListMembership, did, post.AuthorHandle);
-    }
-
-    private void OnOpenRecordClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is MenuFlyoutItem { Tag: PostItem item }) _workspace.OpenRecord(item);
-    }
-
-    private async void OnMuteClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is MenuFlyoutItem { Tag: PostItem item }) await MuteAuthorAsync(item);
-    }
-
-    /// Mute the post's author for the window's account, then drop their posts from
-    /// every timeline in the window. No confirmation, as on macOS.
-    private async Task MuteAuthorAsync(PostItem post)
-    {
-        if (post.AuthorDid is not { } did) return;
-        var origin = XamlRoot;
-        try
-        {
-            await Vm.Account.MuteActorAsync(did);
-        }
-        catch (Exception ex)
-        {
-            Services.AppLog.Write("mute failed", ex);
-            Services.ToastCenter.Shared.Show(origin, "ミュートできませんでした");
-            return;
-        }
-        _workspace.Muted.Mute(did);
-        Services.ToastCenter.Shared.Show(origin, $"@{post.AuthorHandle} をミュートしました");
-    }
 
     /// The avatar drags its post's author onto a sidebar list.
     private void OnAvatarDragStarting(UIElement sender, DragStartingEventArgs args)
@@ -752,17 +665,11 @@ public sealed partial class FeedView : UserControl
         }
     }
 
-    private void OnPostClick(object sender, ItemClickEventArgs e)
+    private void OnRowTapped(object sender, TappedRoutedEventArgs e)
     {
-        // Tapping an image opens the lightbox via the image Border's Tapped handler,
-        // but the ListView still raises ItemClick — without this guard the row would
-        // also navigate to the conversation behind the lightbox. Skip navigation
-        // while the lightbox is open.
-        if (Lightbox.Visibility == Visibility.Visible) return;
-        if (e.ClickedItem is PostItem item)
-        {
-            _workspace.OpenConversation(item.Id, item.AuthorDisplayName);
-        }
+        if (sender is not Border { Tag: PostItem post } row || !PostBody.IsRowTap(row, e)) return;
+        PostsList.SelectedItem = post;
+        _workspace.OpenConversation(post.Id, post.AuthorDisplayName);
     }
 
     // -- Keyboard --
@@ -772,7 +679,16 @@ public sealed partial class FeedView : UserControl
     /// click and the selectable body takes Ctrl+C-like chords.
     private async void OnFeedPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (!IsKeyDown(VirtualKey.Control)) return;
+        if (Lightbox.Visibility == Visibility.Visible || PostBody.Editing(XamlRoot)) return;
+        if (!IsKeyDown(VirtualKey.Control))
+        {
+            if (e.Key == VirtualKey.Enter && e.OriginalSource is ListViewItem && FocusedPost is { } selected)
+            {
+                _workspace.OpenConversation(selected.Id, selected.AuthorDisplayName);
+                e.Handled = true;
+            }
+            return;
+        }
         var shift = IsKeyDown(VirtualKey.Shift);
         var alt = IsKeyDown(VirtualKey.Menu);
         Func<PostItem, Task>? command = (e.Key, shift, alt) switch
@@ -791,6 +707,7 @@ public sealed partial class FeedView : UserControl
 
     private async void OnFeedKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (PostBody.Editing(XamlRoot)) return;
         // The plain keys only: Ctrl+Shift+J/K and Ctrl+Shift+N belong to the window.
         if (IsKeyDown(VirtualKey.Control) || IsKeyDown(VirtualKey.Menu)) return;
         // While the lightbox covers the posts, the post keys would act on a post the
@@ -871,26 +788,18 @@ public sealed partial class FeedView : UserControl
         PostsList.ScrollIntoView(Vm.Posts[i]);
     }
 
-    private async void OpenComposer()
+    private void OpenComposer() => _workspace.Compose();
+
+    private Task OpenReplyComposer(PostItem item)
     {
-        var dialog = new ComposerDialog(Vm.Account) { XamlRoot = XamlRoot };
-        var posted = await dialog.ShowComposeAsync();
-        if (posted) await Vm.RefreshAsync();
+        _workspace.Compose(item, false);
+        return Task.CompletedTask;
     }
 
-    private async Task OpenReplyComposer(PostItem item)
+    private Task OpenQuoteComposer(PostItem item)
     {
-        var dialog = new ComposerDialog(Vm.Account, replyParentUri: item.Id) { XamlRoot = XamlRoot };
-        var posted = await dialog.ShowComposeAsync();
-        if (posted) await Vm.RefreshAsync();
-    }
-
-    private async Task OpenQuoteComposer(PostItem item)
-    {
-        var preview = $"{item.AuthorDisplayName}\n{item.Body}";
-        var dialog = new ComposerDialog(Vm.Account, quote: (item.Id, item.Cid), quotePreview: preview) { XamlRoot = XamlRoot };
-        var posted = await dialog.ShowComposeAsync();
-        if (posted) await Vm.RefreshAsync();
+        _workspace.Compose(item, true);
+        return Task.CompletedTask;
     }
 
     private async Task ToggleFocusedLikeAsync()
@@ -898,27 +807,7 @@ public sealed partial class FeedView : UserControl
         if (FocusedPost is { } post) await post.ToggleLikeAsync();
     }
 
-    /// Repost <paramref name="post"/>, or ask before undoing an existing repost.
-    /// Nothing happens while a repost change for it is still being sent. The r key,
-    /// Ctrl+Shift+R and the menus share it, as macOS's r and 投稿 > リポスト do.
-    private async Task RepostOrConfirmUndoAsync(PostItem post)
-    {
-        if (post.IsSendingRepost) return;
-        if (!post.IsReposted)
-        {
-            await post.SetRepostAsync(true);
-            return;
-        }
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = "リポストを取り消しますか？",
-            PrimaryButtonText = "取り消す",
-            CloseButtonText = "キャンセル",
-            DefaultButton = ContentDialogButton.Close
-        };
-        if (await Services.ThemeService.ShowAsync(dialog) == ContentDialogResult.Primary) await post.SetRepostAsync(false);
-    }
+    private Task RepostOrConfirmUndoAsync(PostItem post) => PostActions.RepostAsync(post, XamlRoot);
 
     /// Open the post's links in the default browser, at most
     /// <c>PostDisplay.LinkOpenLimit</c> of them, and say so when there are none or more.
@@ -942,27 +831,10 @@ public sealed partial class FeedView : UserControl
 
     private async Task OpenFocusedPermalinkAsync()
     {
-        if (FocusedPost is { } post) await OpenPermalinkAsync(post);
+        if (FocusedPost is { } post) await PostActions.OpenAsync(post);
     }
 
-    private async Task CopyPermalinkAsync(PostItem post)
-    {
-        var permalink = await App.Client.PostPermalinkAsync(post.Id, post.AuthorHandle);
-        if (permalink.Url is not { Length: > 0 } url) return;
-        var data = new DataPackage();
-        data.SetText(url);
-        Clipboard.SetContent(data);
-        Services.ToastCenter.Shared.Show(XamlRoot, "リンクをコピーしました");
-    }
-
-    private async Task OpenPermalinkAsync(PostItem post)
-    {
-        var permalink = await App.Client.PostPermalinkAsync(post.Id, post.AuthorHandle);
-        if (permalink.Url is { Length: > 0 } url && Uri.TryCreate(url, UriKind.Absolute, out var uri))
-        {
-            await Launcher.LaunchUriAsync(uri);
-        }
-    }
+    private Task CopyPermalinkAsync(PostItem post) => PostActions.CopyLinkAsync(post, XamlRoot);
 
     private static bool IsKeyDown(VirtualKey key) =>
         Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
@@ -979,15 +851,4 @@ public sealed partial class FeedView : UserControl
         return false;
     }
 
-    private static ScrollViewer? FindScrollViewer(DependencyObject root)
-    {
-        if (root is ScrollViewer sv) return sv;
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var i = 0; i < count; i++)
-        {
-            var result = FindScrollViewer(VisualTreeHelper.GetChild(root, i));
-            if (result is not null) return result;
-        }
-        return null;
-    }
 }

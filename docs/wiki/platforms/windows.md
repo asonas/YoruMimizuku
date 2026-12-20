@@ -3,6 +3,10 @@ title: Platform — Windows
 type: platform
 updated: 2026-12-20
 sources:
+  - apps/windows/App/Views/PostActions.xaml.cs
+  - apps/windows/App/Views/ReadingList.cs
+  - apps/windows/Core/PostReactions.cs
+  - apps/windows/Core/FeedReading.cs
   - apps/windows/App/MainWindow.xaml
   - apps/windows/App/Services/ThemeService.cs
   - docs/adr/0003-app-icon.md
@@ -95,7 +99,7 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
   Login / Composer / Workspace / SavedFilter (+ `PostItem` with optimistic like/repost).
 - Views: WebView2 OAuth login, a feed (facet-aware rich text, image grid + lightbox,
   external link preview cards, web-style thread grouping, relative timestamps,
-  like/repost/reply icons, infinite scroll, 30s refresh, j/k, n-to-compose,
+  like/repost/reply icons, infinite scroll, 30s polling with held arrivals, j/k, n-to-compose,
   per-post separators), conversation (ancestor + descendant reply tree),
   notifications, composer, settings; a three-pane shell (ADR 0026): the
   sidebar with fixed compose, following and notification controls, a scrolling
@@ -159,12 +163,16 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
   focus row takes f/o/copy and shows the anchor's images and video poster behind
   the 閲覧注意 bar ([[timeline-streaming]], [[sensitive-media]]).
 - The macOS menu bar commands are keys and the post's right-click menu, with Ctrl
-  for ⌘: Ctrl+1…Ctrl+9 select the first nine sidebar rows, Ctrl+R reloads the
+  for ⌘: Ctrl+1…Ctrl+9 select the first nine sidebar rows, Ctrl+R accepts new rows in the
   timeline, and on the selected post Ctrl+Enter replies, Ctrl+Shift+R reposts and
   Ctrl+Shift+C copies its link. The right-click menu selects its post and lists
   返信, リポスト, 引用して投稿, いいね, リンクをコピー, レコードを表示 (Ctrl+Alt+I),
-  リストに追加 and この人をミュート with their keys (`App/MainWindow.xaml.cs`,
-  `App/Views/FeedView.xaml`) ([[app-shell]]).
+  本文をコピー, ブラウザで開く, リストに追加 and the applicable mute or delete action
+  (`App/MainWindow.xaml.cs`, `App/Views/PostActions.xaml.cs`) ([[app-shell]]).
+- The window remembers the reading position per account and tab. A poll updates the
+  count until the reader accepts the rows and can return to the prior position.
+  Likes and reposts share pending state and rollback by viewer DID and post URI
+  across the feed and conversation ([[timeline-streaming]], `ReadingList.cs`, `PostReactions.cs`).
 - レコードを表示 opens the conversation on the detail pane's レコード tab, whose
   bar switch (スレッド / レコード) every conversation has; この人をミュート mutes
   the author for the window's account and the window's `MutedAuthors` drops their

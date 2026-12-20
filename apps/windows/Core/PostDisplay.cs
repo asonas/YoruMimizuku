@@ -107,6 +107,12 @@ public sealed record PostDisplay(
     string? ViewerLikeUri,
     string? ViewerRepostUri)
 {
+    /// <summary>Reading identity includes the repost. Reactions still use the post URI.</summary>
+    public string RowKey { get; init; } = Id;
+
+    public string CopyText => string.Concat(Segments.Select(segment =>
+        segment.Kind == RichTextSegmentKind.Link && segment.Url is { } url ? url.OriginalString : segment.Text));
+
     public bool IsLiked => ViewerLikeUri is not null;
 
     public bool IsReposted => ViewerRepostUri is not null;
@@ -155,6 +161,7 @@ public sealed record PostDisplay(
     public static PostDisplay From(FeedViewPost item) =>
         From(item.Post) with
         {
+            RowKey = item.Reason is { } repost ? $"{item.Post.Uri}\n{repost.By.Did}\n{repost.IndexedAt}" : item.Post.Uri,
             ContextLabel = item.Reason is { } reason ? $"{DisplayName.Of(reason.By)} がリポスト" : null,
             ReplyParent = item.Reply?.Parent is { } parent ? From(parent) : null,
         };

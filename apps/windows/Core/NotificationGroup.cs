@@ -1,7 +1,7 @@
 namespace YoruMimizuku.Core;
 
 /// <summary>One person in a notification row, such as one of the people who liked a post.</summary>
-public sealed record NotificationActor(string DisplayName, string Handle, Uri? AvatarUrl);
+public sealed record NotificationActor(string Did, string DisplayName, string Handle, Uri? AvatarUrl);
 
 /// <summary>
 /// A notifications-tab row. Likes of one post collapse into one row, as do reposts of
@@ -21,6 +21,8 @@ public sealed record NotificationGroup(
     DateTimeOffset LatestCreatedAt,
     bool IsRead)
 {
+    public string? TargetUri { get; init; }
+
     /// <summary>
     /// The Bluesky-style summary, such as "aliceおよび他2人があなたの投稿をいいねしました":
     /// the lead actor, the others as a count, then what they did.
@@ -60,13 +62,21 @@ public sealed record NotificationGroup(
                     members.Key,
                     first.Reason,
                     members.Select(n => new NotificationActor(
-                        DisplayName.Of(n.Author), n.Author.Handle, DisplayUrl.Parse(n.Author.Avatar))).ToList(),
+                        n.Author.Did, DisplayName.Of(n.Author), n.Author.Handle, DisplayUrl.Parse(n.Author.Avatar))).ToList(),
                     first.ReasonSubject,
                     null,
                     null,
                     first.RecordText,
                     members.Max(n => Timestamp.Parse(n.IndexedAt)),
-                    members.All(n => n.IsRead));
+                    members.All(n => n.IsRead))
+                {
+                    TargetUri = first.Reason switch
+                    {
+                        NotificationReason.Like or NotificationReason.Repost => first.ReasonSubject,
+                        NotificationReason.Reply or NotificationReason.Mention or NotificationReason.Quote => first.Uri,
+                        _ => null,
+                    },
+                };
             })
             .ToList();
 

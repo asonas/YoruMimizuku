@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using YoruMimizuku.App.Interop;
 using YoruMimizuku.App.ViewModels;
 
@@ -13,6 +15,23 @@ namespace YoruMimizuku.App.Views;
 /// and @mentions open the account in the detail pane, as on macOS.
 internal static class PostBody
 {
+    public static bool Editing(XamlRoot root) =>
+        FocusManager.GetFocusedElement(root) is TextBox or PasswordBox or RichEditBox;
+
+    // Handle only unclaimed taps on a row. ListView.ItemClick fires independently
+    // even when an image or another child has already handled the gesture.
+    public static bool IsRowTap(FrameworkElement row, TappedRoutedEventArgs e)
+    {
+        if (e.Handled) return false;
+        for (var node = e.OriginalSource as DependencyObject; node is not null && node != row; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is ButtonBase or PostActions or Hyperlink or TextBox) return false;
+            if (node is RichTextBlock rich && (rich.Tag is Hyperlink || !string.IsNullOrEmpty(rich.SelectedText))) return false;
+        }
+        e.Handled = true;
+        return true;
+    }
+
     public static void Fill(RichTextBlock rich, IReadOnlyList<RichSegmentDto> segments, WorkspaceViewModel workspace)
     {
         rich.Foreground = (Brush)Application.Current.Resources["AppBodyBrush"];
@@ -60,6 +79,15 @@ internal static class PostBody
                     paragraph.Inlines.Add(new Run { Text = seg.Text });
                     break;
             }
+        }
+        foreach (var inline in paragraph.Inlines)
+        {
+            if (inline is not Hyperlink target) continue;
+            target.Click += (_, _) =>
+            {
+                rich.Tag = target;
+                rich.DispatcherQueue.TryEnqueue(() => rich.Tag = null);
+            };
         }
         rich.Blocks.Add(paragraph);
     }

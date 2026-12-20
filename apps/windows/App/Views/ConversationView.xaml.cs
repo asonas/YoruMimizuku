@@ -5,7 +5,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
-using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 using YoruMimizuku.App.Interop;
 using YoruMimizuku.App.ViewModels;
@@ -54,9 +53,8 @@ public sealed partial class ConversationView : UserControl
         FocusedTime.Text = post.RelativeTime;
         PostBody.Fill(FocusedBody, post.Segments, _workspace);
         FocusedAvatar.ProfilePicture = post.AvatarUrl is { Length: > 0 } url ? new BitmapImage(new Uri(url)) : null;
-        LikeGlyph.Glyph = post.LikeGlyph;
-        LikeGlyph.Foreground = post.LikeBrush;
-        LikeCount.Text = post.LikeCount.ToString();
+        Actions.Bind(post, _workspace);
+        FocusedCard.ContextFlyout = Actions.Menu();
         RenderMedia();
 
         if (post.ReplyParent is { } parent)
@@ -64,6 +62,21 @@ public sealed partial class ConversationView : UserControl
             ParentAuthor.Text = parent.AuthorDisplayName;
             PostBody.Fill(ParentBody, parent.Segments, _workspace);
             ParentCard.Tag = parent;
+            var menu = new MenuFlyout();
+            if (parent.CopyText.Length > 0)
+            {
+                var text = new MenuFlyoutItem { Text = "本文をコピー" };
+                text.Click += (_, _) => PostActions.Copy(parent.CopyText, XamlRoot, "本文をコピーしました");
+                menu.Items.Add(text);
+            }
+            var link = new MenuFlyoutItem { Text = "リンクをコピー" };
+            link.Click += async (_, _) =>
+            {
+                if ((await App.Client.PostPermalinkAsync(parent.Id, parent.AuthorHandle)).Url is { } url)
+                    PostActions.Copy(url, XamlRoot, "リンクをコピーしました");
+            };
+            menu.Items.Add(link);
+            ParentCard.ContextFlyout = menu;
             ParentCard.Visibility = Visibility.Visible;
         }
         else
@@ -98,31 +111,28 @@ public sealed partial class ConversationView : UserControl
         foreach (var image in post.Images)
         {
             if (!Uri.TryCreate(image.FullsizeUrl ?? image.ThumbUrl, UriKind.Absolute, out var url)) continue;
+            var tile = new Grid();
+            tile.Children.Add(new Image { Source = new BitmapImage(url), Stretch = Stretch.Uniform });
+            if (!string.IsNullOrWhiteSpace(image.Alt)) tile.Children.Add(FeedView.AltButton(image.Alt));
+            tile.Tapped += async (_, e) =>
+            {
+                if (!PostBody.IsRowTap(tile, e)) return;
+                var full = new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    Content = new Image { Source = new BitmapImage(url), Stretch = Stretch.Uniform },
+                    CloseButtonText = "閉じる"
+                };
+                await Services.ThemeService.ShowAsync(full);
+            };
             MediaHost.Children.Add(new Border
             {
                 CornerRadius = new CornerRadius(Core.DesignMetrics.MediaCornerRadius),
                 BorderBrush = (Brush)Application.Current.Resources["AppHairlineBrush"],
                 BorderThickness = new Thickness(1),
                 HorizontalAlignment = HorizontalAlignment.Left,
-                Child = new Image { Source = new BitmapImage(url), Stretch = Stretch.Uniform }
+                Child = tile
             });
-            if (!string.IsNullOrEmpty(image.Alt))
-            {
-                MediaHost.Children.Add(new Border
-                {
-                    BorderBrush = (Brush)Application.Current.Resources["AppHairlineBrush"],
-                    BorderThickness = new Thickness(2, 0, 0, 0),
-                    Padding = new Thickness(10, 0, 0, 0),
-                    Child = new TextBlock
-                    {
-                        Text = image.Alt,
-                        FontSize = 12.5,
-                        TextWrapping = TextWrapping.Wrap,
-                        IsTextSelectionEnabled = true,
-                        Foreground = (Brush)Application.Current.Resources["AppSecondaryTextBrush"]
-                    }
-                });
-            }
         }
 
         if (post.HasVideo && Uri.TryCreate(post.Video!.ThumbUrl, UriKind.Absolute, out var thumb))
@@ -152,25 +162,13 @@ public sealed partial class ConversationView : UserControl
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Child = poster
             };
-            border.Tapped += async (_, e) => { e.Handled = true; await OpenPermalinkAsync(post); };
+            border.Tapped += async (_, e) => { e.Handled = true; await PostActions.OpenAsync(post); };
             ToolTipService.SetToolTip(border, "ブラウザで開く");
             MediaHost.Children.Add(border);
         }
     }
 
     private void OnMediaRevealClick(object sender, RoutedEventArgs e) => _page.RevealsMedia = !_page.RevealsMedia;
-
-    private async void OnFocusedLikeClick(object sender, RoutedEventArgs e)
-    {
-        if (_vm.Focused is null) return;
-        await _vm.Focused.ToggleLikeAsync();
-        Render();
-    }
-
-    private async void OnFocusedCopyLinkClick(object sender, RoutedEventArgs e)
-    {
-        if (_vm.Focused is { } post) await CopyPermalinkAsync(post);
-    }
 
     private void OnFocusedAvatarTapped(object sender, TappedRoutedEventArgs e)
     {
@@ -181,21 +179,18 @@ public sealed partial class ConversationView : UserControl
         }
     }
 
-    /// Replies to the anchor as this page's account, then reloads the thread so the
-    /// reply shows up under it.
-    private async void OnFocusedReplyClick(object sender, RoutedEventArgs e)
-    {
-        if (_vm.Focused is not { } post) return;
-        var dialog = new ComposerDialog(_vm.Account, replyParentUri: post.Id) { XamlRoot = XamlRoot };
-        if (!await dialog.ShowComposeAsync()) return;
-        await LoadAsync();
-    }
-
     /// The parent and every reply re-anchor the pane: each opens its own conversation
     /// in place of this one, as on macOS.
+    private void OnParentAuthorTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (ParentCard.Tag is not ReplyParentDto parent) return;
+        e.Handled = true;
+        _workspace.OpenAuthor(parent.AuthorDid ?? parent.AuthorHandle, parent.AuthorHandle, parent.AuthorDisplayName, parent.AvatarUrl);
+    }
+
     private void OnParentTapped(object sender, TappedRoutedEventArgs e)
     {
-        if (sender is Border { Tag: ReplyParentDto parent })
+        if (sender is Border { Tag: ReplyParentDto parent } row && PostBody.IsRowTap(row, e))
         {
             _workspace.OpenConversation(parent.Id, parent.AuthorDisplayName);
         }
@@ -206,6 +201,13 @@ public sealed partial class ConversationView : UserControl
     /// Render the conversation's child reply tree below the focused post,
     /// mirroring the macOS ConversationView: each reply is indented by depth,
     /// carries a left connector line, and opens its own conversation when tapped.
+    public void RemoveDeleted(string id)
+    {
+        foreach (var child in RepliesHost.Children)
+            if (child is Border { Tag: PostItem post } row && post.Id == id) row.Visibility = Visibility.Collapsed;
+        if (ParentCard.Tag is ReplyParentDto parent && parent.Id == id) ParentCard.Visibility = Visibility.Collapsed;
+    }
+
     private void RenderReplies()
     {
         RepliesHost.Children.Clear();
@@ -220,6 +222,7 @@ public sealed partial class ConversationView : UserControl
 
     private FrameworkElement BuildReplyRow(ThreadNodeDto node)
     {
+        var post = new PostItem(node.Post, _vm.Account, _vm.ReadAt);
         var content = new StackPanel { Spacing = 2 };
 
         // Avatar, name and handle, then the time in its own column so a long name
@@ -228,13 +231,21 @@ public sealed partial class ConversationView : UserControl
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.Children.Add(new PersonPicture
+        var avatar = new PersonPicture
         {
             Width = 24,
             Height = 24,
             ProfilePicture = node.Post.AvatarUrl is { Length: > 0 } a ? new BitmapImage(new Uri(a)) : null
-        });
-        var names = new StackPanel { Spacing = 1 };
+        };
+        header.Children.Add(avatar);
+        var names = new StackPanel { Spacing = 1, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        avatar.Tapped += OpenAuthor;
+        names.Tapped += OpenAuthor;
+        void OpenAuthor(object sender, TappedRoutedEventArgs e)
+        {
+            e.Handled = true;
+            _workspace.OpenAuthor(post);
+        }
         names.Children.Add(new TextBlock
         {
             Text = node.Post.AuthorDisplayName,
@@ -269,6 +280,9 @@ public sealed partial class ConversationView : UserControl
         var body = new RichTextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = false };
         PostBody.Fill(body, node.Post.Segments, _workspace);
         content.Children.Add(body);
+        var actions = new PostActions();
+        actions.Bind(post, _workspace);
+        content.Children.Add(actions);
 
         // A Border, not a Button: a Button captures the pointer, so the links in the
         // body would never get their click.
@@ -277,12 +291,17 @@ public sealed partial class ConversationView : UserControl
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderBrush = (Brush)Application.Current.Resources["AppHairlineBrush"],
             BorderThickness = new Thickness(1, 0, 0, 0),
-            Margin = new Thickness(node.Depth * 16, 0, 0, 0),
+            Tag = post,
+            ContextFlyout = actions.Menu(),
+            Margin = new Thickness(Math.Min(node.Depth, 5) * 16, 0, 0, 0),
             Padding = new Thickness(10, 4, 4, 4),
             Child = content
         };
         HighlightOnHover(row);
-        row.Tapped += (_, _) => _workspace.OpenConversation(node.Post.Id, node.Post.AuthorDisplayName);
+        row.Tapped += (_, e) =>
+        {
+            if (PostBody.IsRowTap(row, e)) _workspace.OpenConversation(post.Id, post.AuthorDisplayName);
+        };
         return row;
     }
 
@@ -295,6 +314,7 @@ public sealed partial class ConversationView : UserControl
 
     private async void OnConversationKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (PostBody.Editing(XamlRoot)) return;
         // The plain keys only: Ctrl+F belongs to the window's search box.
         if (IsKeyDown(VirtualKey.Control) || IsKeyDown(VirtualKey.Menu)) return;
         switch (e.Key)
@@ -319,31 +339,11 @@ public sealed partial class ConversationView : UserControl
     {
         if (_vm.Focused is null) return;
         await _vm.Focused.ToggleLikeAsync();
-        Render();
     }
 
     private async Task OpenFocusedPermalinkAsync()
     {
-        if (_vm.Focused is { } post) await OpenPermalinkAsync(post);
-    }
-
-    private async Task CopyPermalinkAsync(PostItem post)
-    {
-        var permalink = await App.Client.PostPermalinkAsync(post.Id, post.AuthorHandle);
-        if (permalink.Url is not { Length: > 0 } url) return;
-        var data = new DataPackage();
-        data.SetText(url);
-        Clipboard.SetContent(data);
-        Services.ToastCenter.Shared.Show(XamlRoot, "リンクをコピーしました");
-    }
-
-    private async Task OpenPermalinkAsync(PostItem post)
-    {
-        var permalink = await App.Client.PostPermalinkAsync(post.Id, post.AuthorHandle);
-        if (permalink.Url is { Length: > 0 } url && System.Uri.TryCreate(url, System.UriKind.Absolute, out var uri))
-        {
-            await Launcher.LaunchUriAsync(uri);
-        }
+        if (_vm.Focused is { } post) await PostActions.OpenAsync(post);
     }
 
 }

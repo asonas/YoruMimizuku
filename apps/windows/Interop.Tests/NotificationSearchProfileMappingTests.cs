@@ -225,4 +225,17 @@ public class NotificationSearchProfileMappingTests
             """, profile);
         BridgeJson.Equal("""{ "avatarUrl": "https://cdn.example/alice.jpg" }""", avatar);
     }
+
+    [Fact]
+    public async Task NotificationNavigationUsesActorDidAndOpensTheReplyItself()
+    {
+        var http = new StubHttp(request => StubHttp.Json(
+            request.Path == "/xrpc/app.bsky.feed.getPosts" ? SubjectBody : LivePage));
+
+        var groups = await Client(http).NotificationsLoadAsync();
+
+        Assert.Equal("did:plc:replier", groups[1].LeadActor!.Did);
+        Assert.Equal("at://did:plc:replier/app.bsky.feed.post/3mnwdnozac22s", groups[1].TargetUri);
+        Assert.Equal("at://did:plc:me/app.bsky.feed.post/3mnwc34o2ai2m", groups[0].TargetUri);
+    }
 }

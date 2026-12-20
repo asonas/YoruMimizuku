@@ -13,7 +13,7 @@ namespace YoruMimizuku.App.ViewModels;
 /// <summary>
 /// Drives a feed (home timeline or a saved-filter search). Mirrors the Swift
 /// TimelineViewModel state machine: initial load, infinite-scroll loadMore via
-/// the cursor, and head refresh that merges fresh posts on top (deduped).
+/// the cursor, and a deduplicated head held for explicit display.
 /// </summary>
 public sealed class TimelineViewModel : ObservableObject
 {
@@ -49,6 +49,10 @@ public sealed class TimelineViewModel : ObservableObject
 
     public Visibility ErrorVisibility => HasError ? Visibility.Visible : Visibility.Collapsed;
 
+    public ReadingState Reading { get; } = new();
+    private readonly Core.PendingRows<PostItem> _pending = new(post => post.RowKey);
+    private Task? _poll;
+    private bool _loaded;
     private string? _cursor;
     public bool CanLoadMore => _cursor is not null;
 
@@ -66,13 +70,22 @@ public sealed class TimelineViewModel : ObservableObject
 
     public async Task LoadAsync()
     {
+        if (IsLoading) return;
+        if (_loaded)
+        {
+            RemoveMutedPosts();
+            await PollAsync();
+            return;
+        }
         IsLoading = true;
         HasError = false;
         try
         {
+            var readAt = PostItem.Interactions.Version;
             var page = await _loadPage(null);
             Posts.Clear();
-            foreach (var dto in Visible(page)) Posts.Add(new PostItem(dto, Account));
+            foreach (var dto in Visible(page)) Posts.Add(new PostItem(dto, Account, readAt));
+            _loaded = true;
             _cursor = page.Cursor;
             OnPropertyChanged(nameof(CanLoadMore));
             await ApplyThreadingAsync();
@@ -110,12 +123,16 @@ public sealed class TimelineViewModel : ObservableObject
         IsLoadingMore = true;
         try
         {
+            var readAt = PostItem.Interactions.Version;
             var page = await _loadPage(_cursor);
+            var existing = Posts.Select(p => p.RowKey).ToHashSet();
             foreach (var dto in Visible(page))
             {
-                if (!Contains(dto.Id)) Posts.Add(new PostItem(dto, Account));
+                if (existing.Add(dto.RowKey)) Posts.Add(new PostItem(dto, Account, readAt));
             }
-            _cursor = page.Cursor;
+            _pending.RemoveWhere(p => existing.Contains(p.RowKey));
+            Reading.PendingCount = _pending.Count;
+            _cursor = page.Cursor == _cursor ? null : page.Cursor;
             OnPropertyChanged(nameof(CanLoadMore));
             await ApplyThreadingAsync();
         }
@@ -123,50 +140,68 @@ public sealed class TimelineViewModel : ObservableObject
         finally { IsLoadingMore = false; }
     }
 
-    public async Task RefreshAsync()
+    public Task PollAsync()
+    {
+        if (!_loaded || IsLoading) return Task.CompletedTask;
+        if (_poll is not { IsCompleted: false }) _poll = ReceiveAsync();
+        return _poll;
+    }
+
+    private async Task ReceiveAsync()
     {
         try
         {
+            var readAt = PostItem.Interactions.Version;
             var page = await _loadPage(null);
-            var insertAt = 0;
-            foreach (var dto in Visible(page))
-            {
-                if (Contains(dto.Id)) continue;
-                Posts.Insert(insertAt++, new PostItem(dto, Account));
-            }
-            await ApplyThreadingAsync();
+            _pending.Receive(Visible(page).Select(dto => new PostItem(dto, Account, readAt)),
+                Posts.Select(post => post.RowKey));
+            Reading.PendingCount = _pending.Count;
         }
-        catch { /* keep showing the current feed */ }
+        catch { /* A later poll retries, leaving held and visible posts intact. */ }
     }
 
-    private IEnumerable<PostDisplayDto> Visible(TimelinePageDto page) => page.Posts.Where(p => !_muted.Hides(p.Id));
+    public async Task AcceptAsync()
+    {
+        if (HasError) { await RetryAsync(); return; }
+        if (_pending.Count == 0) await PollAsync();
+        if (_pending.Count == 0) return;
+        Reading.Remember();
+        var index = 0;
+        foreach (var post in _pending.Take()) Posts.Insert(index++, post);
+        Reading.PendingCount = 0;
+        await ApplyThreadingAsync();
+        Reading.ShowHead();
+    }
+
+    private IEnumerable<PostDisplayDto> Visible(TimelinePageDto page) =>
+        page.Posts.Where(p => !_muted.Hides(p.Id)).DistinctBy(p => p.RowKey);
 
     /// <summary>Drop the shown posts by authors muted since they loaded.</summary>
     public void RemoveMutedPosts()
     {
+        var before = Posts.Count;
+        _pending.RemoveWhere(p => _muted.Hides(p.Id));
+        Reading.PendingCount = _pending.Count;
         for (var i = Posts.Count - 1; i >= 0; i--)
         {
             if (_muted.Hides(Posts[i].Id)) Posts.RemoveAt(i);
         }
+        if (before != Posts.Count) _ = ApplyThreadingAsync();
     }
 
-    private bool Contains(string id)
-    {
-        foreach (var p in Posts) if (p.Id == id) return true;
-        return false;
-    }
-
-    /// Regroup the current posts web-style: send each post's id, author DID (the repo
-    /// of its AT-URI), createdAt, and reply-parent id to the tested core
+    /// Use a distinct key per repost. Resolve a parent URI to the original row
+    /// when present, falling back to its first repost before grouping in the core
     /// (FeedThreading), then reorder the collection in place with Move (preserving
     /// item containers and scroll) and stamp each row's connector flags.
     private async Task ApplyThreadingAsync()
     {
         if (Posts.Count == 0) return;
         var items = new List<ArrangeItemDto>(Posts.Count);
+        var parentKeys = Posts.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.FirstOrDefault(p => p.RowKey == p.Id)?.RowKey ?? g.First().RowKey);
         foreach (var p in Posts)
         {
-            items.Add(new ArrangeItemDto(p.Id, AtUri.Repo(p.Id) ?? "", p.CreatedAt, p.ReplyParent?.Id));
+            var parent = p.ReplyParent is { } reply ? parentKeys.GetValueOrDefault(reply.Id) : null;
+            items.Add(new ArrangeItemDto(p.RowKey, p.AuthorDid ?? "", p.CreatedAt, parent));
         }
 
         List<ArrangeResultDto> arranged;
@@ -175,14 +210,14 @@ public sealed class TimelineViewModel : ObservableObject
         if (arranged.Count != Posts.Count) return;
 
         var byId = new Dictionary<string, PostItem>(Posts.Count);
-        foreach (var p in Posts) byId[p.Id] = p;
+        foreach (var p in Posts) byId[p.RowKey] = p;
 
         for (var target = 0; target < arranged.Count; target++)
         {
             var a = arranged[target];
             if (!byId.TryGetValue(a.Id, out var item)) return;
             item.SetThreadConnectors(a.ConnectsToPrevious, a.ConnectsToNext);
-            if (Posts[target].Id == a.Id) continue;
+            if (Posts[target].RowKey == a.Id) continue;
             var cur = IndexOf(a.Id);
             if (cur > target) Posts.Move(cur, target);
         }
@@ -190,26 +225,33 @@ public sealed class TimelineViewModel : ObservableObject
 
     private int IndexOf(string id)
     {
-        for (var i = 0; i < Posts.Count; i++) if (Posts[i].Id == id) return i;
+        for (var i = 0; i < Posts.Count; i++) if (Posts[i].RowKey == id) return i;
         return -1;
     }
 
-    /// Optimistically remove the viewer's own post, then delete it through the
-    /// core; restore the row at its original position if the delete fails.
-    /// Mirrors the macOS TimelineViewModel.deletePost.
     public async Task DeletePostAsync(string id)
     {
-        var index = IndexOf(id);
-        if (index < 0) return;
-        var removed = Posts[index];
-        Posts.RemoveAt(index);
+        if (AtUri.Repo(id) != Account.Did) return;
+        var removed = Posts.Select((post, index) => (post, index)).Where(x => x.post.Id == id).ToList();
+        foreach (var (post, _) in removed) Posts.Remove(post);
         try
         {
             await Account.DeletePostAsync(id);
         }
         catch
         {
-            Posts.Insert(Math.Min(index, Posts.Count), removed);
+            foreach (var (post, index) in removed) Posts.Insert(Math.Min(index, Posts.Count), post);
+            throw;
         }
+        finally { await ApplyThreadingAsync(); }
+    }
+
+    public void RemoveDeleted(string id)
+    {
+        _pending.RemoveWhere(post => post.Id == id);
+        Reading.PendingCount = _pending.Count;
+        var removed = Posts.Where(post => post.Id == id).ToList();
+        foreach (var post in removed) Posts.Remove(post);
+        if (removed.Count != 0) _ = ApplyThreadingAsync();
     }
 }

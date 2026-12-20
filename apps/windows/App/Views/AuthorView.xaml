@@ -25,6 +25,7 @@
                                TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="BioText" Foreground="{ThemeResource AppTertiaryTextBrush}"
                                TextWrapping="Wrap" Visibility="Collapsed" />
+                    <Button x:Name="More" Visibility="Collapsed" Content="リスト・ミュート" Click="OnMore" />
                 </StackPanel>
             </Grid>
         </Border>

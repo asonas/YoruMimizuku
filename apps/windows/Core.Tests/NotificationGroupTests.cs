@@ -35,7 +35,7 @@ public class NotificationGroupTests
         ]));
 
         Assert.Equal(new NotificationReason.Reply(), group.Reason);
-        Assert.Equal(new NotificationActor("Bob", "bob.bsky.social", new Uri("https://cdn.example/bob.jpg")), Assert.Single(group.Actors));
+        Assert.Equal(new NotificationActor("did:plc:bob.bsky.social", "Bob", "bob.bsky.social", new Uri("https://cdn.example/bob.jpg")), Assert.Single(group.Actors));
         Assert.Equal("nice work!", group.Text);
         Assert.False(group.IsRead);
     }

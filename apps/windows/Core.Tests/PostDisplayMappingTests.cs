@@ -429,4 +429,30 @@ public class PostDisplayMappingTests
     {
         Assert.Equal(DateTimeOffset.UnixEpoch, Feed(Post(createdAt: "yesterday")).CreatedAt);
     }
+
+    [Fact]
+    public void SamePostInDifferentRepostsHasDistinctStableRowKeys()
+    {
+        var post = Post();
+        var by = new ProfileViewBasic("did:plc:bob", "handle.invalid", "Bob", null, false);
+        var reason = new ReasonRepost(by, "2026-06-04T11:45:00.000Z");
+        string Key(ReasonRepost? r) => PostDisplay.From(new FeedViewPost(post, r, null)).RowKey;
+
+        Assert.NotEqual(Key(null), Key(reason));
+        Assert.Equal(Key(reason), Key(reason with { By = by with { Handle = "bob.test" } }));
+        Assert.NotEqual(Key(reason), Key(reason with { By = by with { Did = "did:plc:other" } }));
+        Assert.NotEqual(Key(reason), Key(reason with { IndexedAt = "2026-06-05T00:00:00Z" }));
+    }
+
+    [Fact]
+    public void CopyTextExpandsShortenedLinksButLeavesTagsAndMentionsAlone()
+    {
+        var post = Feed(Post(text: "see site... #tag @bob", facets:
+        [
+            new Facet(4, 11, [new FacetFeature.Link("https://example.com/full")]),
+            new Facet(12, 16, [new FacetFeature.Tag("tag")]),
+            new Facet(17, 21, [new FacetFeature.Mention("did:plc:bob")]),
+        ]));
+        Assert.Equal("see https://example.com/full #tag @bob", post.CopyText);
+    }
 }

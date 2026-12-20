@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-20 update (Windows desktop reading and reactions)
+
+- sources: `FeedReading.cs`, `ReadingList.cs`, `PostReactions.cs`, `PostActions.xaml.cs`, `NotificationGroup.cs`
+- updated: [[timeline-streaming]], [[notifications]], [[app-shell]], [[windows]]
+- note: Windows holds new rows until requested and restores the reader's position. Documented shared reactions, menu commands and notification navigation.
+
 ## 2026-12-20 update (Windows desktop appearance)
 
 - updated: [[app-shell]], [[design-system]], [[windows]]

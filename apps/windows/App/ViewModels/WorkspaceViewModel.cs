@@ -82,7 +82,7 @@ public sealed class WorkspaceViewModel : ObservableObject
 
     /// <summary>The authors this window's account muted (この人をミュート); every
     /// timeline in the window leaves their posts out.</summary>
-    public Core.MutedAuthors Muted { get; } = new();
+    public Core.MutedAuthors Muted { get; set; } = new();
 
     /// <summary>This window's account. Every account-scoped call made from this
     /// window goes through it, so another window's switch never redirects it.
@@ -95,6 +95,19 @@ public sealed class WorkspaceViewModel : ObservableObject
     /// the navigation pane and show the selected tab's content.</summary>
     public event Action? Changed;
     public event Action? FiltersChanged;
+    public event Action<PostItem?, bool>? ComposeRequested;
+    public event Action<PostItem>? DeleteRequested;
+
+    public void Compose(PostItem? target = null, bool quote = false)
+    {
+        if (Account is null || target is not null && target.Account.Did != Account.Did) return;
+        ComposeRequested?.Invoke(target, quote);
+    }
+
+    public void Delete(PostItem post)
+    {
+        if (post.IsOwnPost && AccountDid == post.Account.Did) DeleteRequested?.Invoke(post);
+    }
 
     private WorkspaceTab _selected;
     public WorkspaceTab Selected
@@ -258,7 +271,7 @@ public sealed class WorkspaceViewModel : ObservableObject
 
     public void OpenAuthor(PostItem post)
     {
-        var actor = AtUri.Repo(post.Id);
+        var actor = post.AuthorDid;
         if (actor is null) return;
         OpenAuthor(actor, post.AuthorHandle, post.AuthorDisplayName, post.AvatarUrl);
     }

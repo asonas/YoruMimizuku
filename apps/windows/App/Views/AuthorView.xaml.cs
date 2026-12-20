@@ -32,8 +32,31 @@ public sealed partial class AuthorView : UserControl
         RenderHeader();
     }
 
+    public void RemoveDeleted(string id) => _feed?.Vm.RemoveDeleted(id);
+
+    private void OnMore(object sender, RoutedEventArgs e)
+    {
+        if (_vm.Profile is not { } profile || _workspace.AccountDid != _account.Did) return;
+        var flyout = new MenuFlyout();
+        var lists = new MenuFlyoutSubItem { Text = "リストに追加" };
+        flyout.Items.Add(lists);
+        flyout.Opening += (_, _) => ListMembershipMenu.Attach(flyout, lists, _account.ListMembership, profile.Did, profile.Handle);
+        if (profile.Did != _account.Did)
+        {
+            var mute = new MenuFlyoutItem { Text = "この人をミュート" };
+            mute.Click += async (_, _) => await PostActions.MuteAsync(_workspace, XamlRoot, profile.Did, profile.Handle);
+            flyout.Items.Add(mute);
+        }
+        flyout.ShowAt(More);
+    }
+
     private void RenderHeader()
     {
+        if (_vm.Profile is { } profile)
+        {
+            More.Content = profile.Did == _account.Did ? "リストに追加" : "リスト・ミュート";
+            More.Visibility = Visibility.Visible;
+        }
         DisplayNameText.Text = _vm.HeaderName;
         HandleText.Text = _vm.HeaderHandle;
         if (_vm.HeaderAvatarUrl is { Length: > 0 } avatarUrl)

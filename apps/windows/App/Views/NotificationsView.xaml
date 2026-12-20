@@ -6,10 +6,17 @@
     xmlns:interop="using:YoruMimizuku.App.Interop">
 
     <Grid>
-        <ListView x:Name="List" ItemsSource="{x:Bind Vm.Items, Mode=OneWay}" SelectionMode="None">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Button Margin="8" HorizontalAlignment="Center" Click="OnIncomingClick"
+                Content="{x:Bind Vm.Reading.Label, Mode=OneWay}"
+                Visibility="{x:Bind Vm.Reading.ButtonVisibility, Mode=OneWay}" />
+        <ListView Grid.Row="1" x:Name="List" ItemsSource="{x:Bind Vm.Items, Mode=OneWay}" SelectionMode="Single" KeyDown="OnListKeyDown">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="interop:NotificationGroupDto">
-                    <Grid Padding="4,8" ColumnSpacing="10">
+                    <Grid Padding="16,10" ColumnSpacing="10" Background="Transparent" Tag="{x:Bind}" Tapped="OnNotificationTapped">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -17,6 +24,7 @@
                         <PersonPicture Grid.Column="0" Width="32" Height="32"
                                        Tag="{x:Bind}" Tapped="OnActorAvatarTapped" />
                         <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="{x:Bind LeadActor.DisplayName}" Foreground="{ThemeResource AppTextBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{x:Bind Reason}" Foreground="{ThemeResource AppTextBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{x:Bind SubjectText}" Foreground="{ThemeResource AppSecondaryTextBrush}" TextWrapping="Wrap"
                                        MaxLines="2" />
@@ -26,7 +34,7 @@
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
-        <ProgressRing IsActive="{x:Bind Vm.IsLoading, Mode=OneWay}"
+        <ProgressRing Grid.Row="1" IsActive="{x:Bind Vm.IsLoading, Mode=OneWay}"
                       HorizontalAlignment="Center" VerticalAlignment="Center" />
     </Grid>
 </UserControl>

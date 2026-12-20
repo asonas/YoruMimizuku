@@ -41,11 +41,12 @@ internal static class CoreDtos
             p.ViewerRepostUri,
             p.IsLiked,
             p.IsReposted,
-            p.WebLinks.Select(u => u.OriginalString).ToList());
+            p.WebLinks.Select(u => u.OriginalString).ToList()) { RowKey = p.RowKey, AuthorDid = p.AuthorDid, CopyText = p.CopyText };
 
     /// <summary>One level only: the parent's own parent is not carried.</summary>
     private static ReplyParentDto ReplyParent(PostDisplay p) =>
-        new(p.Id, p.AuthorDisplayName, p.AuthorHandle, Url(p.AvatarUrl), p.Body, p.Segments.Select(Segment).ToList());
+        new(p.Id, p.AuthorDisplayName, p.AuthorHandle, Url(p.AvatarUrl), p.Body, p.Segments.Select(Segment).ToList())
+        { CopyText = p.CopyText, AuthorDid = p.AuthorDid };
 
     public static ThreadNodeDto ThreadNode(ThreadNode node) =>
         new(Post(node.Post), node.Replies.Select(ThreadNode).ToList(), node.Depth);
@@ -63,13 +64,13 @@ internal static class CoreDtos
                 NotificationReason.Quote => "quote",
                 _ => "other",
             },
-            g.Actors.Select(a => new NotificationActorDto(a.DisplayName, a.Handle, Url(a.AvatarUrl))).ToList(),
+            g.Actors.Select(a => new NotificationActorDto(a.DisplayName, a.Handle, Url(a.AvatarUrl)) { Did = a.Did }).ToList(),
             g.SubjectUri,
             g.SubjectText,
             Url(g.SubjectImageUrl),
             g.Text,
             Time(g.LatestCreatedAt),
-            g.IsRead);
+            g.IsRead) { TargetUri = g.TargetUri };
 
     /// <summary>The bridge never fills the bio.</summary>
     public static ProfileDto Profile(ProfileViewBasic p) => new(p.Did, p.Handle, p.DisplayName, p.Avatar, null);

@@ -2,9 +2,8 @@ namespace YoruMimizuku.Core;
 
 /// <summary>
 /// The authors a window's account muted while the window is open (この人をミュート).
-/// Windows builds a timeline each time it is shown, so the window, not each timeline,
-/// remembers them: every timeline drops their posts from the pages it fetches, and
-/// the timelines on screen drop the posts they show when <see cref="AuthorMuted"/> is
+/// One set per account in the window. Cached timelines remove muted posts
+/// when shown again, and visible timelines react when <see cref="AuthorMuted"/> is
 /// raised. The port of the Swift TimelineViewModel.removePosts(byAuthor:).
 /// </summary>
 public sealed class MutedAuthors

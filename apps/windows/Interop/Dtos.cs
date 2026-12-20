@@ -49,7 +49,11 @@ public sealed record ReplyParentDto(
     string AuthorHandle,
     string? AvatarUrl,
     string Body,
-    List<RichSegmentDto> Segments);
+    List<RichSegmentDto> Segments)
+{
+    [JsonIgnore] public string CopyText { get; init; } = Body;
+    [JsonIgnore] public string? AuthorDid { get; init; }
+}
 
 public sealed record PostDisplayDto(
     string Id,
@@ -74,7 +78,12 @@ public sealed record PostDisplayDto(
     string? ViewerRepostUri,
     bool IsLiked,
     bool IsReposted,
-    List<string> WebLinks);
+    List<string> WebLinks)
+{
+    [JsonIgnore] public string CopyText { get; init; } = Body;
+    [JsonIgnore] public string RowKey { get; init; } = Id;
+    [JsonIgnore] public string? AuthorDid { get; init; }
+}
 
 public sealed record TimelinePageDto(List<PostDisplayDto> Posts, string? Cursor);
 
@@ -84,7 +93,10 @@ public sealed record ConversationThreadDto(PostDisplayDto Focus, List<ThreadNode
 
 public sealed record ProfileDto(string Did, string Handle, string? DisplayName, string? AvatarUrl, string? Bio);
 
-public sealed record NotificationActorDto(string DisplayName, string Handle, string? AvatarUrl);
+public sealed record NotificationActorDto(string DisplayName, string Handle, string? AvatarUrl)
+{
+    [JsonIgnore] public string? Did { get; init; }
+}
 
 public sealed record NotificationGroupDto(
     string Id,
@@ -97,6 +109,7 @@ public sealed record NotificationGroupDto(
     string LatestCreatedAt,
     bool IsRead)
 {
+    [JsonIgnore] public string? TargetUri { get; init; }
     [JsonIgnore]
     public NotificationActorDto? LeadActor => Actors.FirstOrDefault();
 }

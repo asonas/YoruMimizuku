@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -23,9 +24,11 @@ public sealed partial class MainWindow : Window
 {
     private readonly Microsoft.UI.System.ThemeSettings _themeSettings;
     private readonly WorkspaceViewModel _workspace = new();
-    private readonly NotificationsViewModel _notifications;
+    private NotificationsViewModel? _notifications;
+    private readonly Dictionary<string, NotificationsViewModel> _notificationsByAccount = [];
+    private readonly Dictionary<string, Core.MutedAuthors> _mutedByAccount = [];
+    private readonly Dictionary<(string Did, WorkspaceTabKind Kind, string Id, string? Query), TimelineViewModel> _timelines = [];
     private readonly DispatcherTimer _notificationsTimer = new() { Interval = TimeSpan.FromSeconds(30) };
-    private int _contentRequest;
     private SavedFilterStore? _filterStore;
     // Last unread count we already alerted on, so a steady or falling count does
     // not re-toast. Starts at 0; the first load anchors unread to 0 (see
@@ -48,7 +51,6 @@ public sealed partial class MainWindow : Window
     public MainWindow(bool isPrimary)
     {
         _isPrimary = isPrimary;
-        _notifications = new NotificationsViewModel(_workspace);
         OpenWindows.Add(this);
         InitializeComponent();
         Title = "YoruMimizuku";
@@ -74,6 +76,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             OpenWindows.Remove(this);
+            _notificationsTimer.Stop();
             AppSettings.Shared.AppearanceChanged -= ApplyAppearance;
             _themeSettings.Changed -= OnContrastChanged;
             AppSettings.Shared.NotificationSettingsChanged -= OnNotificationSettingsChanged;
@@ -88,22 +91,15 @@ public sealed partial class MainWindow : Window
         WindowPlacement.SetMinimumSize(this, 500, 540);
         _workspace.Changed += OnWorkspaceChanged;
         _workspace.FiltersChanged += SaveFilters;
+        _workspace.ComposeRequested += OnComposeRequested;
+        _workspace.DeleteRequested += OnDeleteRequested;
         _workspace.SavedFeedsChanged += BuildTabs;
         _workspace.Detail.Changed += ShowDetail;
-        _notifications.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName != nameof(NotificationsViewModel.UnreadCount)) return;
-            BuildTabs();
-            if (!_isPrimary) return;
-            var unread = _notifications.UnreadCount;
-            if (unread > _lastNotifiedUnread && unread > 0)
-            {
-                NotificationAlerts.Shared.NotifyNewActivity(unread, this);
-            }
-            _lastNotifiedUnread = unread;
-        };
         _notificationsTimer.Interval = TimeSpan.FromSeconds(AppSettings.Shared.NotificationPollIntervalSeconds);
-        _notificationsTimer.Tick += async (_, _) => await _notifications.RefreshAsync();
+        _notificationsTimer.Tick += async (_, _) =>
+        {
+            if (_notifications is { } notifications) await notifications.LoadAsync();
+        };
         AppSettings.Shared.NotificationSettingsChanged += OnNotificationSettingsChanged;
         App.Client.SessionExpired += OnSessionExpired;
         RootGrid.KeyDown += OnRootKeyDown;
@@ -291,25 +287,41 @@ public sealed partial class MainWindow : Window
     /// fresh client and freshly loaded tabs replace the expired ones.
     private void EnterShell(AccountDto? account)
     {
+        if (account is null) { ShowLogin(); return; }
         HideSettings();
         _account = account;
         _reauth = null;
         ReauthBar.IsOpen = false;
         // Detail pages were built on the previous client, so they go with it.
         _workspace.Detail.Close();
-        // Mutes are the account's, so another account's timelines show everyone. Signing
-        // in again to the same account keeps them, since that account still mutes them.
-        if (account?.Did != _workspace.AccountDid) _workspace.Muted.Clear();
-        _workspace.Account = account is null ? null : App.Client.ForAccount(account.Did);
+        var client = App.Client.ForAccount(account.Did);
+        _workspace.Account = client;
+        if (!_mutedByAccount.TryGetValue(account.Did, out var muted))
+            _mutedByAccount[account.Did] = muted = new();
+        _workspace.Muted = muted;
+        if (!_notificationsByAccount.TryGetValue(account.Did, out var notifications))
+        {
+            _notificationsByAccount[account.Did] = notifications = new(client);
+            notifications.PropertyChanged += (_, e) =>
+            {
+                if (notifications != _notifications || e.PropertyName != nameof(NotificationsViewModel.UnreadCount)) return;
+                BuildTabs();
+                var unread = notifications.UnreadCount;
+                if (_isPrimary && unread > _lastNotifiedUnread) NotificationAlerts.Shared.NotifyNewActivity(unread, this);
+                _lastNotifiedUnread = unread;
+            };
+        }
+        _notifications = notifications;
+        _lastNotifiedUnread = notifications.UnreadCount;
+        AccountAvatar.ProfilePicture = null;
         // Pins belong to the account, so the previous account's go, and the new one's load.
         _workspace.ClearSavedFeeds();
         _ = _workspace.ReloadSavedFeedsAsync();
-        _filterStore = account is null ? null : new SavedFilterStore(account.Did);
+        _filterStore = new SavedFilterStore(account.Did);
         _workspace.LoadFilters(_filterStore?.Load() ?? Array.Empty<SavedFilterModel>());
         LoginHost.Visibility = Visibility.Collapsed;
         ShellRoot.Visibility = Visibility.Visible;
         BuildTabs();
-        _ = ShowSelectedAsync();
         _ = LoadAccountFooterAsync(account);
         if (_isPrimary) _notificationsTimer.Start();
     }
@@ -340,7 +352,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var avatar = await client.AvatarAsync();
-            if (avatar.AvatarUrl is { Length: > 0 } url)
+            if (_workspace.AccountDid == account.Did && avatar.AvatarUrl is { Length: > 0 } url)
             {
                 AccountAvatar.ProfilePicture = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(url));
             }
@@ -421,6 +433,13 @@ public sealed partial class MainWindow : Window
             if (_workspace.AccountDid is { Length: > 0 } did)
             {
                 var next = await App.Client.RemoveAndAdvanceAsync(did);
+                foreach (var window in OpenWindows)
+                {
+                    window._notificationsByAccount.Remove(did);
+                    window._mutedByAccount.Remove(did);
+                    foreach (var key in window._timelines.Keys.Where(k => k.Did == did).ToList())
+                        window._timelines.Remove(key);
+                }
                 if (next.NextDid is { Length: > 0 })
                 {
                     var account = await App.Client.CurrentAccountAsync();
@@ -432,6 +451,8 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) { AppLog.Write("log out failed", ex); }
         _notificationsTimer.Stop();
         _account = null;
+        _notifications = null;
+        ContentHost.Content = null;
         _reauth = null;
         ReauthBar.IsOpen = false;
         _workspace.Detail.Close();
@@ -494,7 +515,7 @@ public sealed partial class MainWindow : Window
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
         row.Children.Add(IconFor(tab));
         int unread = tab.Kind == WorkspaceTabKind.Notifications && AppSettings.Shared.ShowsUnreadBadges
-            ? _notifications.UnreadCount : 0;
+            ? _notifications?.UnreadCount ?? 0 : 0;
         string hint = index < 9 ? $"Ctrl+{index + 1}" : "";
         AutomationProperties.SetName(item, unread > 0 ? $"{tab.Title}、未読 {unread}" : tab.Title);
         AutomationProperties.SetAcceleratorKey(item, hint);
@@ -612,12 +633,49 @@ public sealed partial class MainWindow : Window
 
     private async void OnAddFilter(object sender, RoutedEventArgs e) => await OpenFilterEditorAsync(null);
 
-    private async void OnNewPost(object sender, RoutedEventArgs e)
+    private void OnNewPost(object sender, RoutedEventArgs e) => _workspace.Compose();
+
+    private async void OnComposeRequested(PostItem? target, bool quote)
     {
         if (_workspace.Account is not { } account || ShellRoot.Visibility != Visibility.Visible) return;
         if (VisualTreeHelper.GetOpenPopupsForXamlRoot(RootGrid.XamlRoot).Any(p => p.Child is ContentDialog)) return;
-        var dialog = new ComposerDialog(account) { XamlRoot = RootGrid.XamlRoot };
-        if (await dialog.ShowComposeAsync()) await ReloadTimelineAsync();
+        if (target is not null) _workspace.OpenConversation(target.Id, target.AuthorDisplayName);
+        var dialog = quote && target is not null
+            ? new ComposerDialog(account, quote: (target.Id, target.Cid), quotePreview: $"{target.AuthorDisplayName}\n{target.Body}")
+            : new ComposerDialog(account, replyParentUri: target?.Id);
+        dialog.XamlRoot = RootGrid.XamlRoot;
+        if (!await dialog.ShowComposeAsync()) return;
+        if (ContentHost.Content is FeedView feed) await feed.Vm.PollAsync();
+        if (DetailHost.Content is ConversationPane pane) await pane.ReloadAsync();
+    }
+
+    private async void OnDeleteRequested(PostItem post)
+    {
+        if (VisualTreeHelper.GetOpenPopupsForXamlRoot(RootGrid.XamlRoot).Any(p => p.Child is ContentDialog)) return;
+        var confirm = new ContentDialog
+        {
+            XamlRoot = RootGrid.XamlRoot,
+            Title = "投稿を削除",
+            Content = "この投稿を削除しますか？",
+            PrimaryButtonText = "削除",
+            CloseButtonText = "キャンセル",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await ThemeService.ShowAsync(confirm) != ContentDialogResult.Primary || _workspace.AccountDid != post.Account.Did) return;
+        try
+        {
+            if (ContentHost.Content is FeedView active) await active.Vm.DeletePostAsync(post.Id);
+            else await post.Account.DeletePostAsync(post.Id);
+            foreach (var window in OpenWindows)
+            {
+                foreach (var model in window._timelines.Values) model.RemoveDeleted(post.Id);
+                if (window._workspace.Detail.Current is ConversationPage page && page.AnchorUri == post.Id)
+                    window._workspace.Detail.Close();
+                else if (window.DetailHost.Content is AuthorView profile) profile.RemoveDeleted(post.Id);
+                else if (window.DetailHost.Content is ConversationPane thread) thread.RemoveDeleted(post.Id);
+            }
+        }
+        catch { ToastCenter.Shared.Show(RootGrid.XamlRoot, "投稿を削除できませんでした"); }
     }
 
     private void OnSettingsClick(object sender, RoutedEventArgs e)
@@ -655,53 +713,43 @@ public sealed partial class MainWindow : Window
 
     private async Task ShowSelectedAsync()
     {
-        if (_workspace.Account is not { } account) return;
-        var request = ++_contentRequest;
+        if (_workspace.Account is not { } account || _notifications is null) return;
         var tab = _workspace.Selected;
         _notifications.SetActive(tab.Kind == WorkspaceTabKind.Notifications);
-        switch (tab.Kind)
+        if (tab.Kind == WorkspaceTabKind.Notifications)
         {
-            case WorkspaceTabKind.Home:
-                var feed = new FeedView(TimelineViewModel.Home(account, _workspace.Muted), _workspace);
-                await feed.LoadAsync();
-                if (IsCurrentContentRequest(request, tab)) ShowTimeline(feed);
-                break;
-            case WorkspaceTabKind.Notifications:
-                var notifications = new NotificationsView(_workspace, _notifications);
-                await notifications.LoadAsync();
-                if (IsCurrentContentRequest(request, tab)) ShowTimeline(notifications);
-                break;
-            case WorkspaceTabKind.SavedFeed when tab.SavedFeed is { } pin:
-                // A new view per selection, and FeedView polls only while on screen, so
-                // only the selected pin polls, as on macOS.
-                var pinned = new FeedView(
-                    new TimelineViewModel(account, _workspace.Muted, cursor => account.SavedFeedLoadAsync(pin, cursor)), _workspace);
-                await pinned.LoadAsync();
-                if (IsCurrentContentRequest(request, tab)) ShowTimeline(pinned);
-                break;
-            case WorkspaceTabKind.Filter or WorkspaceTabKind.Search when tab.Filter is { } filter:
-                var search = new FeedView(
-                    new TimelineViewModel(account, _workspace.Muted, cursor => account.SearchLoadAsync(filter.ToSearchJson(), cursor)),
-                    _workspace);
-                if (tab.Kind == WorkspaceTabKind.Search)
-                {
-                    // Windows timelines have no header, so the macOS header button sits
-                    // beside 更新 and 投稿.
-                    var save = new AppBarButton { Icon = new SymbolIcon(Symbol.Save), Label = "フィルターとして保存" };
-                    ToolTipService.SetToolTip(save, "この検索をサイドバーのフィルターに残す");
-                    save.Click += (_, _) => _workspace.SaveSearchAsFilter();
-                    search.AddCommand(save);
-                }
-                await search.LoadAsync();
-                if (IsCurrentContentRequest(request, tab)) ShowTimeline(search);
-                break;
+            if (ContentHost.Content is NotificationsView previous && previous.Vm == _notifications) return;
+            var notifications = new NotificationsView(_workspace, _notifications);
+            ShowTimeline(notifications);
+            await notifications.LoadAsync();
+            return;
         }
-    }
 
-    private bool IsCurrentContentRequest(int request, WorkspaceTab tab) =>
-        request == _contentRequest &&
-        ReferenceEquals(tab, _workspace.Selected) &&
-        (tab.Kind == WorkspaceTabKind.Search || _workspace.Tabs.Contains(tab));
+        var query = tab.Kind == WorkspaceTabKind.Search ? tab.Filter?.Name : tab.Filter?.ToSearchJson().ToJsonString();
+        var key = (account.Did, tab.Kind, tab.Id, query);
+        if (!_timelines.TryGetValue(key, out var model))
+        {
+            model = tab switch
+            {
+                { SavedFeed: { } pin } => new(account, _workspace.Muted, cursor => account.SavedFeedLoadAsync(pin, cursor)),
+                { Filter: { } filter } => new(account, _workspace.Muted, cursor => account.SearchLoadAsync(filter.ToSearchJson(), cursor)),
+                _ => TimelineViewModel.Home(account, _workspace.Muted),
+            };
+            _timelines[key] = model;
+        }
+        if (ContentHost.Content is FeedView current && current.Vm == model) return;
+        var feed = new FeedView(model, _workspace);
+        if (tab.Kind == WorkspaceTabKind.Search)
+        {
+            var save = new AppBarButton { Icon = new SymbolIcon(Symbol.Save), Label = "フィルターとして保存" };
+            ToolTipService.SetToolTip(save, "この検索をサイドバーのフィルターに残す");
+            save.Click += (_, _) => _workspace.SaveSearchAsFilter();
+            feed.AddCommand(save);
+        }
+        // Install the account's view before any await. A late page can update only its own model.
+        ShowTimeline(feed);
+        await feed.LoadAsync();
+    }
 
     private void OnSearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) =>
         _workspace.OpenSearch(args.QueryText);
@@ -775,6 +823,7 @@ public sealed partial class MainWindow : Window
 
     private void OnRootKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (FocusManager.GetFocusedElement(RootGrid.XamlRoot) is TextBox or RichEditBox or PasswordBox) return;
         // Ctrl+F, the macOS 検索 ⌘F: focus the search box.
         if (ShellRoot.Visibility == Visibility.Visible && IsKeyDown(VirtualKey.Control) && !IsKeyDown(VirtualKey.Shift))
         {
@@ -833,8 +882,8 @@ public sealed partial class MainWindow : Window
 
     private Task ReloadTimelineAsync() => ContentHost.Content switch
     {
-        FeedView feed => feed.Vm.RefreshAsync(),
-        NotificationsView notifications => notifications.Vm.RefreshAsync(),
+        FeedView feed => feed.Vm.AcceptAsync(),
+        NotificationsView notifications => notifications.Vm.AcceptAsync(),
         _ => Task.CompletedTask,
     };
 

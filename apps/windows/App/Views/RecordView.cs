@@ -30,6 +30,9 @@ public sealed class ConversationPane : UserControl
         _ = _thread.LoadAsync();
     }
 
+    public Task ReloadAsync() => _thread.LoadAsync();
+    public void RemoveDeleted(string id) => _thread.RemoveDeleted(id);
+
     public void Show(DetailTab tab)
     {
         if (tab == DetailTab.Record && _record is null)

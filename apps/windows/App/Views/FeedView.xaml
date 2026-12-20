@@ -13,7 +13,12 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <CommandBar x:Name="Commands" Grid.Row="0" DefaultLabelPosition="Right" HorizontalAlignment="Left" Background="Transparent">
+        <CommandBar x:Name="Commands" Grid.Row="0" DefaultLabelPosition="Right" Background="Transparent">
+            <CommandBar.Content>
+                <Button Margin="8,3" Click="OnIncomingClick" Content="{x:Bind Vm.Reading.Label, Mode=OneWay}"
+                        Visibility="{x:Bind Vm.Reading.ButtonVisibility, Mode=OneWay}"
+                        Background="{ThemeResource AppNavSelectionBrush}" Foreground="{ThemeResource AppLinkBrush}" />
+            </CommandBar.Content>
             <AppBarButton Icon="Refresh" Label="更新" Click="OnRefreshClick" ToolTipService.ToolTip="新着を読み込む (Ctrl+R)" />
             <AppBarButton Icon="Add" Label="投稿" Click="OnComposeClick" />
         </CommandBar>
@@ -22,8 +27,6 @@
                   Grid.Row="1"
                   ItemsSource="{x:Bind Vm.Posts, Mode=OneWay}"
                   SelectionMode="Single"
-                  IsItemClickEnabled="True"
-                  ItemClick="OnPostClick"
                   ContainerContentChanging="OnContainerContentChanging">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
@@ -53,65 +56,7 @@
                 <DataTemplate x:DataType="vm:PostItem">
                     <Border BorderBrush="{ThemeResource AppHairlineBrush}"
                             BorderThickness="{x:Bind RowBorderThickness, Mode=OneWay}" Padding="{x:Bind views:FeedView.PostPadding}"
-                            Background="Transparent">
-                        <!-- Transparent, not null, so a right-click anywhere on the row
-                             reaches this menu (the selectable body keeps its text menu).
-                             The macOS 投稿 menu: opening it selects the post, and the
-                             shortcuts shown are FeedView's keys for the selected post. -->
-                        <Border.ContextFlyout>
-                            <MenuFlyout Opening="OnPostMenuOpening">
-                                <MenuFlyoutItem Text="返信" Tag="{x:Bind}" Click="OnReplyMenuClick"
-                                                KeyboardAcceleratorTextOverride="Ctrl+Enter">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE97A;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="{x:Bind RepostActionText, Mode=OneWay}" Tag="{x:Bind}"
-                                                Click="OnRepostMenuClick" KeyboardAcceleratorTextOverride="Ctrl+Shift+R">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE8EE;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="引用して投稿" Tag="{x:Bind}" Click="OnQuoteMenuClick"
-                                                KeyboardAcceleratorTextOverride="Shift+R">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE90A;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="{x:Bind LikeActionText, Mode=OneWay}" Tag="{x:Bind}"
-                                                Click="OnLikeClick" KeyboardAcceleratorTextOverride="F">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xEB51;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="リンクをコピー" Tag="{x:Bind}" Click="OnCopyLinkClick"
-                                                KeyboardAcceleratorTextOverride="Ctrl+Shift+C">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE71B;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="レコードを表示" Tag="{x:Bind}" Click="OnOpenRecordClick"
-                                                KeyboardAcceleratorTextOverride="Ctrl+Alt+I">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE943;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutSubItem Text="リストに追加" Tag="{x:Bind}">
-                                    <MenuFlyoutSubItem.Icon>
-                                        <FontIcon Glyph="&#xE8FD;" />
-                                    </MenuFlyoutSubItem.Icon>
-                                </MenuFlyoutSubItem>
-                                <!-- Hidden on the viewer's own posts, which the row's delete
-                                     button covers, as the macOS row menu does. -->
-                                <MenuFlyoutItem x:Name="MuteItem" Text="この人をミュート" Tag="{x:Bind}" Click="OnMuteClick">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE74F;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                            </MenuFlyout>
-                        </Border.ContextFlyout>
+                            Background="Transparent" Tag="{x:Bind}" Tapped="OnRowTapped">
                         <StackPanel Spacing="3">
                             <!-- Repost / context header -->
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="{x:Bind views:FeedView.ContextMargin}"
@@ -210,54 +155,7 @@
                                     <Border x:Name="QuoteHost" Margin="0,3,0,0" Visibility="Collapsed"
                                             HorizontalAlignment="Left" />
 
-                                    <!-- Action bar -->
-                                    <StackPanel Orientation="Horizontal" Spacing="24" Margin="0,3,0,0">
-                                        <Button Click="OnReplyClick" Tag="{x:Bind}" Background="Transparent"
-                                                ToolTipService.ToolTip="会話を表示"
-                                                BorderThickness="0" Padding="2">
-                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <FontIcon Glyph="&#xE8BD;" FontSize="13" Foreground="{ThemeResource AppTertiaryTextBrush}" />
-                                                <TextBlock Text="{x:Bind ReplyCount}" Foreground="{ThemeResource AppTertiaryTextBrush}" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button Background="Transparent" BorderThickness="0" Padding="2">
-                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <FontIcon Glyph="{x:Bind RepostGlyph, Mode=OneWay}" FontSize="13" Foreground="{x:Bind RepostBrush, Mode=OneWay}" />
-                                                <TextBlock Text="{x:Bind RepostCount, Mode=OneWay}" Foreground="{x:Bind RepostBrush, Mode=OneWay}" />
-                                            </StackPanel>
-                                            <Button.Flyout>
-                                                <MenuFlyout>
-                                                    <MenuFlyoutItem Text="{x:Bind RepostActionText, Mode=OneWay}" Click="OnRepostMenuClick" Tag="{x:Bind}">
-                                                        <MenuFlyoutItem.Icon>
-                                                            <FontIcon Glyph="&#xE8EE;" />
-                                                        </MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
-                                                    <MenuFlyoutItem Text="引用" Click="OnQuoteMenuClick" Tag="{x:Bind}">
-                                                        <MenuFlyoutItem.Icon>
-                                                            <FontIcon Glyph="&#xE90A;" />
-                                                        </MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
-                                                </MenuFlyout>
-                                            </Button.Flyout>
-                                        </Button>
-                                        <Button Click="OnLikeClick" Tag="{x:Bind}" Background="Transparent"
-                                                BorderThickness="0" Padding="2">
-                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <FontIcon Glyph="{x:Bind LikeGlyph, Mode=OneWay}" FontSize="13" Foreground="{x:Bind LikeBrush, Mode=OneWay}" />
-                                                <TextBlock Text="{x:Bind LikeCount, Mode=OneWay}" Foreground="{x:Bind LikeBrush, Mode=OneWay}" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button Click="OnCopyLinkClick" Tag="{x:Bind}" Background="Transparent"
-                                                ToolTipService.ToolTip="リンクをコピー"
-                                                BorderThickness="0" Padding="2">
-                                            <FontIcon Glyph="&#xE71B;" FontSize="13" Foreground="{ThemeResource AppTertiaryTextBrush}" />
-                                        </Button>
-                                        <Button x:Name="DeleteButton" Click="OnDeleteClick" Tag="{x:Bind}" Background="Transparent"
-                                                ToolTipService.ToolTip="削除" Visibility="Collapsed"
-                                                BorderThickness="0" Padding="2">
-                                            <FontIcon Glyph="&#xE74D;" FontSize="13" Foreground="{ThemeResource AppTertiaryTextBrush}" />
-                                        </Button>
-                                    </StackPanel>
+                                    <views:PostActions x:Name="Actions" Margin="0,3,0,0" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
