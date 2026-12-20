@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-20 update (desktop design, detail pane and composer)
+
+- updated: [[app-shell]]
+- sources: `apps/macos/Views/DetailPaneView.swift`, `apps/macos/Views/ConversationView.swift`, `apps/macos/Views/ComposerView.swift`
+- note: macOS takes the design's pane head (tab name, the other tab as text, close on the right), the side color for the pane, one post layout for the anchor and replies with a 「返信 N」 heading, and the design's compose look in the composer sheet. Behavior is unchanged; actions on replies (B) and the in-pane composer (C) are not done. Windows is not changed.
+
 ## 2026-12-20 update (desktop design, appearance and sidebar)
 
 - updated: [[design-system]], [[app-shell]]

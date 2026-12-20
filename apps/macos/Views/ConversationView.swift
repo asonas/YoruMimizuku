@@ -37,7 +37,7 @@ struct ConversationView: View {
 
     var body: some View {
         content
-            .background(theme.canvas)
+            .background(theme.sidebar.ignoresSafeArea())
             // A page shown again while its previous load is still winding down
             // (the pane was left mid-load) starts a fresh load; the model drops
             // the older one's late result.
@@ -70,7 +70,7 @@ struct ConversationView: View {
                         compactRow(ancestor, depth: 0, hasReplies: true, help: "この投稿から会話を開く")
                     }
                     anchor(focus).id(Self.anchorScrollID)
-                    Rectangle().fill(theme.divider).frame(height: 1)
+                    repliesCaption(focus.replyCount)
                     if case let .loaded(thread) = model.state {
                         replies(thread.replies)
                     } else {
@@ -103,7 +103,7 @@ struct ConversationView: View {
                 Button("再試行") { Task { await model.load() } }
                     .padding(.top, 2)
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 20)
             .padding(.vertical, 14)
         } else {
             HStack(spacing: 8) {
@@ -111,7 +111,7 @@ struct ConversationView: View {
                 Text("返信を読み込んでいます…")
                     .font(.app(.caption)).foregroundStyle(theme.tertiaryText)
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 20)
             .padding(.vertical, 14)
         }
     }
@@ -155,55 +155,79 @@ struct ConversationView: View {
     // MARK: - Anchor
 
     private func anchor(_ post: PostDisplay) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Button { onOpenAuthor(post) } label: { avatar(post.avatarURL, size: 38) }
-                    .buttonStyle(.plain)
-                    .help("@\(post.authorHandle) のページを開く")
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 4) {
-                        Text(post.authorDisplayName)
-                            .font(.appSize(14, weight: .bold))
-                            .foregroundStyle(theme.primaryText)
-                        verifiedMark(post)
-                    }
-                    Text([handleCaption(name: post.authorDisplayName, handle: post.authorHandle),
-                          Self.timeFormatter.string(for: post.createdAt, now: now)]
-                        .compactMap { $0 }.joined(separator: " ・ "))
-                        .font(.appSize(12))
-                        .foregroundStyle(theme.tertiaryText)
+        HStack(alignment: .top, spacing: 12) {
+            Button { onOpenAuthor(post) } label: { avatar(post.avatarURL, size: 34) }
+                .buttonStyle(.plain)
+                .help("@\(post.authorHandle) のページを開く")
+            VStack(alignment: .leading, spacing: 8) {
+                authorLine(post)
+                if !post.body.isEmpty {
+                    Text(post.bodyAttributedString)
+                        .font(.appSize(14))
+                        .lineSpacing(14 * 0.5)
+                        .foregroundStyle(theme.bodyText)
+                        .tint(theme.link)
+                        // No .textSelection here: with link attributes it blanks
+                        // links after a relayout (see PostRowView).
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                if let warning = post.mediaWarning, post.hasMedia {
+                    contentWarning(warning)
+                }
+                if post.mediaWarning == nil || model.revealsMedia {
+                    media(post)
+                }
+                if let card = post.linkCard {
+                    LinkCardView(card: card, density: .comfortable)
+                } else if !post.hasMedia, post.quote == nil, let url = post.firstLinkURL {
+                    LazyLinkCardView(url: url, density: .comfortable)
+                }
+                if let quote = post.quote {
+                    quoteBox(quote)
+                }
+                stats(post)
+                    .padding(.top, 2)
             }
-            if !post.body.isEmpty {
-                Text(post.bodyAttributedString)
-                    .font(.appSize(15.5))
-                    .lineSpacing(15.5 * 0.55)
-                    .foregroundStyle(theme.bodyText)
-                    .tint(theme.link)
-                    // No .textSelection here: with link attributes it blanks
-                    // links after a relayout (see PostRowView).
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let warning = post.mediaWarning, post.hasMedia {
-                contentWarning(warning)
-            }
-            if post.mediaWarning == nil || model.revealsMedia {
-                media(post)
-            }
-            if let card = post.linkCard {
-                LinkCardView(card: card, density: .comfortable)
-            } else if !post.hasMedia, post.quote == nil, let url = post.firstLinkURL {
-                LazyLinkCardView(url: url, density: .comfortable)
-            }
-            if let quote = post.quote {
-                quoteBox(quote)
-            }
-            stats(post)
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 18)
+        .padding(.horizontal, 20)
+        .padding(.top, 21)
         .padding(.bottom, 14)
         .contextMenu { copyMenu(post) }
+    }
+
+    /// Name, handle and time on one line, as on every post in the design.
+    private func authorLine(_ post: PostDisplay) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(post.authorDisplayName)
+                .font(.appSize(15, weight: .bold))
+                .foregroundStyle(theme.primaryText)
+                .lineLimit(1)
+            verifiedMark(post)
+            if let handle = handleCaption(name: post.authorDisplayName, handle: post.authorHandle) {
+                Text(handle)
+                    .font(.appSize(13))
+                    .foregroundStyle(theme.tertiaryText)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Text(Self.timeFormatter.string(for: post.createdAt, now: now))
+                .font(.appSize(13).monospacedDigit())
+                .foregroundStyle(theme.tertiaryText)
+        }
+    }
+
+    /// The design's 「返信 N」 heading between the post and its replies.
+    private func repliesCaption(_ count: Int) -> some View {
+        HStack(spacing: 12) {
+            Text("返信  \(count)")
+                .font(.appSize(13, weight: .bold).monospacedDigit())
+                .foregroundStyle(theme.tertiaryText)
+                .accessibilityLabel("返信 \(count)件")
+                .accessibilityAddTraits(.isHeader)
+            Rectangle().fill(theme.divider).frame(height: 1)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 9)
     }
 
     private func contentWarning(_ warning: MediaWarning) -> some View {
@@ -350,7 +374,7 @@ struct ConversationView: View {
                         .buttonStyle(.plain)
                         .font(.appSize(11.5))
                         .foregroundStyle(theme.accent)
-                        .padding(.leading, 16 + CGFloat(node.depth + 1) * 20 + 34)
+                        .padding(.leading, 20 + CGFloat(node.depth + 1) * 20 + 46)
                         .padding(.bottom, 6)
                 } else if !folded.contains(node.id) {
                     replies(node.replies)
@@ -383,36 +407,21 @@ struct ConversationView: View {
         node.replies.reduce(0) { $0 + 1 + count($1) }
     }
 
-    /// A reply (or ancestor) row: a 24pt avatar, name, handle and text, inset by
-    /// depth, with the connector line running down when it has visible replies.
+    /// A reply (or ancestor) row in the design's shape: a 34pt avatar, then name,
+    /// handle and time on one line over the text, inset by depth, with the
+    /// connector line running down when it has visible replies.
     private func compactRow(
         _ post: PostDisplay, depth: Int, hasReplies: Bool, help: String, fold: AnyView? = nil
     ) -> some View {
         Button { onOpenConversation(post) } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Button { onOpenAuthor(post) } label: { avatar(post.avatarURL, size: 24) }
+            HStack(alignment: .top, spacing: 12) {
+                Button { onOpenAuthor(post) } label: { avatar(post.avatarURL, size: 34) }
                     .buttonStyle(.plain)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(post.authorDisplayName)
-                            .font(.appSize(13, weight: .semibold))
-                            .foregroundStyle(theme.primaryText)
-                            .lineLimit(1)
-                        verifiedMark(post)
-                        if let handle = handleCaption(name: post.authorDisplayName, handle: post.authorHandle) {
-                            Text(handle)
-                                .font(.appSize(12))
-                                .foregroundStyle(theme.tertiaryText)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        Text(Self.timeFormatter.string(for: post.createdAt, now: now))
-                            .font(.appSize(12).monospacedDigit())
-                            .foregroundStyle(theme.tertiaryText)
-                    }
+                VStack(alignment: .leading, spacing: 5) {
+                    authorLine(post)
                     if !post.body.isEmpty {
                         Text(post.bodyAttributedString)
-                            .font(.appSize(13.5))
+                            .font(.appSize(14))
                             .foregroundStyle(theme.bodyText)
                             .tint(theme.link)
                             .multilineTextAlignment(.leading)
@@ -421,17 +430,17 @@ struct ConversationView: View {
                     if let fold { fold }
                 }
             }
-            .padding(.vertical, 10)
-            .padding(.trailing, 16)
-            .padding(.leading, 16 + CGFloat(depth) * 20)
+            .padding(.vertical, 14)
+            .padding(.trailing, 20)
+            .padding(.leading, 20 + CGFloat(depth) * 20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(alignment: .topLeading) {
                 if hasReplies {
                     Rectangle()
                         .fill(theme.divider)
-                        .frame(width: 1.5)
-                        .padding(.top, 38)
-                        .padding(.leading, 16 + CGFloat(depth) * 20 + 11)
+                        .frame(width: 2)
+                        .padding(.top, 14 + 34 + 4)
+                        .padding(.leading, 20 + CGFloat(depth) * 20 + 16)
                 }
             }
             .contentShape(Rectangle())

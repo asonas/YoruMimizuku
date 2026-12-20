@@ -2,8 +2,8 @@ import SwiftUI
 import BlueskyCore
 import YoruMimizukuKit
 
-/// The window's right-hand column, as in the desktop prototype: a 38pt bar with
-/// close and (for a conversation) the 会話 / レコード switch;
+/// The window's right-hand column, as in the desktop design: a 68pt head with
+/// the page's name, (for a conversation) the 会話 / レコード switch, and close;
 /// the page; and for a conversation a reply field at the bottom. Empty until
 /// something is opened.
 struct DetailPaneView: View {
@@ -46,40 +46,51 @@ struct DetailPaneView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.canvas)
+        .background(theme.sidebar.ignoresSafeArea())
     }
 
     private func anchorPost(_ conversation: ConversationTab) -> PostDisplay? {
         conversation.model.focus
     }
 
+    /// The design's pane head: the page's name in bold, the switch to the
+    /// conversation's other tab as plain text, and close on the right.
     private func bar(for entry: DetailEntry) -> some View {
-        HStack(spacing: 8) {
-            Button { pane.close() } label: {
-                Icon(.x, size: 15)
-                    .frame(width: 28, height: 26)
-                    .contentShape(Rectangle())
+        HStack(spacing: 16) {
+            if case .conversation = entry {
+                Text(pane.tab == .thread ? "会話" : "レコード")
+                    .font(.appSize(18, weight: .bold))
+                    .foregroundStyle(theme.primaryText)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .buttonStyle(.borderless)
-            .foregroundStyle(theme.secondaryText)
-            .help("閉じる")
-            .accessibilityLabel("閉じる")
-
-            // No name here: the anchor post and the author page both open with it.
+            // An author page opens with the name, so it needs no title here.
             Spacer(minLength: 0)
 
             if case .conversation = entry {
-                Picker("表示", selection: $pane.tab) {
-                    Text("会話").tag(DetailPaneModel.Tab.thread)
-                    Text("レコード").tag(DetailPaneModel.Tab.record)
+                let other: DetailPaneModel.Tab = pane.tab == .thread ? .record : .thread
+                Button { pane.tab = other } label: {
+                    Text(other == .thread ? "会話" : "レコード")
+                        .font(.app(.callout))
+                        .contentShape(Rectangle())
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.secondaryText)
+                .help(other == .thread ? "会話を表示" : "レコードを表示")
             }
+
+            Button { pane.close() } label: {
+                Icon(.x, size: 20)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.secondaryText)
+            .help("閉じる")
+            .accessibilityLabel("閉じる")
         }
-        .padding(.horizontal, 12)
-        .frame(height: 38)
+        .padding(.leading, 21)
+        .padding(.trailing, 17)
+        .frame(height: 68)
     }
 
     @ViewBuilder
@@ -158,7 +169,7 @@ private struct RecordView: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
-                        .background(theme.surface, in: RoundedRectangle(cornerRadius: 8))
+                        .background(theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 8))
                 case .failed:
                     Text("レコードを読み込めませんでした")
                         .font(.app(.callout))
