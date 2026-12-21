@@ -76,14 +76,24 @@ struct PaneHead<Leading: View, Trailing: View>: View {
         self.trailing = trailing
     }
 
+    @Environment(\.paneHeadSidebarToggle) private var sidebarToggle
+
     var body: some View {
         HStack(spacing: 20) {
+            if let sidebarToggle {
+                // Room for the traffic lights, which sit over this head while
+                // the sidebar is collapsed.
+                Spacer().frame(width: 52)
+                SidebarToggleButton(action: sidebarToggle)
+            }
             leading()
                 .frame(maxWidth: .infinity, alignment: .leading)
             trailing()
         }
         .padding(.horizontal, 24)
         .frame(height: 68)
+        .contentShape(Rectangle())
+        .gesture(WindowDragGesture())
         .overlay(alignment: .bottom) {
             Rectangle().fill(theme.divider).frame(height: 1)
         }
@@ -156,5 +166,29 @@ struct PaneSearchField: View {
         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(theme.divider))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("検索")
+    }
+}
+
+extension EnvironmentValues {
+    /// Set on the timeline column while the sidebar is collapsed: its head
+    /// then leaves room for the traffic lights and shows the sidebar toggle.
+    @Entry var paneHeadSidebarToggle: (() -> Void)? = nil
+}
+
+/// The design's sidebar toggle beside the traffic lights.
+struct SidebarToggleButton: View {
+    @EnvironmentObject private var theme: ThemeStore
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Icon(.panelLeft, size: 18)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(theme.secondaryText)
+        .help("サイドバーを切り替え (⌃⌘S)")
+        .accessibilityLabel("サイドバーを切り替え")
     }
 }

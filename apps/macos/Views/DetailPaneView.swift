@@ -97,6 +97,8 @@ struct DetailPaneView: View {
         .padding(.leading, 21)
         .padding(.trailing, 17)
         .frame(height: 68)
+        .contentShape(Rectangle())
+        .gesture(WindowDragGesture())
     }
 
     private func title(for entry: DetailEntry) -> String {

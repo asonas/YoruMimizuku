@@ -35,6 +35,8 @@ struct SidebarView: View {
     var notificationsUnread: Int = 0
     /// Opens 検索 with its field focused (⌘F).
     var onSearch: () -> Void = {}
+    /// Collapses the sidebar (the button beside the traffic lights).
+    var onToggleSidebar: () -> Void = {}
     /// サイドバーに夜景を表示, before checking for room.
     var showsScenery: Bool = false
 
@@ -60,6 +62,7 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            windowBand
             fixedItems
             library
             accountFooter
@@ -89,6 +92,19 @@ struct SidebarView: View {
         }
     }
 
+    /// The 44pt band the traffic lights sit in, with the sidebar toggle on its
+    /// right. Its empty part moves the window.
+    private var windowBand: some View {
+        HStack {
+            Spacer(minLength: 0)
+            SidebarToggleButton(action: onToggleSidebar)
+        }
+        .padding(.trailing, 14)
+        .frame(height: 44)
+        .contentShape(Rectangle())
+        .gesture(WindowDragGesture())
+    }
+
     /// Home, notifications and search. These never scroll. New posts start from
     /// the pen in the timeline's head, as in the design.
     private var fixedItems: some View {
@@ -116,7 +132,7 @@ struct SidebarView: View {
             )
         }
         .padding(.horizontal, 14)
-        .padding(.top, 14)
+        .padding(.top, 6)
         .padding(.bottom, 4)
     }
 

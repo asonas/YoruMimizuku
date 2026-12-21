@@ -49,7 +49,9 @@ struct YoruMimizukuApp: App {
                 .task { updateController.checkForUpdatesOnLaunch() }
         }
         .defaultSize(width: 1240, height: 800)
-        .windowToolbarStyle(.unified)
+        // The design has no title row: the traffic lights sit over the
+        // sidebar's top band and each pane's head starts at the top edge.
+        .windowStyle(.hiddenTitleBar)
         .commands {
             NewPostCommands()
             SidebarCommands()

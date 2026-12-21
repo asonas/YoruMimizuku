@@ -184,14 +184,21 @@ struct MainWindowView: View {
                 homeUnread: model.unreadCount,
                 notificationsUnread: unread.counts[accountDID] ?? 0,
                 onSearch: { openSearchField() },
+                onToggleSidebar: { toggleSidebar() },
                 showsScenery: displaySettings.showsSidebarScenery
             )
             .overlay(alignment: .trailing) {
                 Rectangle().fill(theme.divider).frame(width: 1).ignoresSafeArea()
             }
+            .ignoresSafeArea(.container, edges: .top)
+            .toolbar(removing: .sidebarToggle)
             .navigationSplitViewColumnWidth(min: 210, ideal: CGFloat(DesignMetrics.desktopSidebarWidth), max: 320)
         } content: {
             timelineColumn
+                // With the sidebar collapsed the traffic lights sit over this
+                // head, which then leaves room for them and offers the toggle.
+                .environment(\.paneHeadSidebarToggle, sidebarIsHidden ? { toggleSidebar() } : nil)
+                .ignoresSafeArea(.container, edges: .top)
                 // The max leaves room for the media rail, which needs a 680pt text
                 // region (TimelineLayout.reflowThreshold) plus the avatar column.
                 .navigationSplitViewColumnWidth(min: 360, ideal: CGFloat(DesignMetrics.desktopTimelineWidth), max: 960)
@@ -213,16 +220,14 @@ struct MainWindowView: View {
                 currentDID: accountDID
             )
             .navigationSplitViewColumnWidth(min: 320, ideal: CGFloat(DesignMetrics.desktopDetailWidth))
+            .ignoresSafeArea(.container, edges: .top)
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 900, minHeight: 540)
-        // The design's title bar holds only the window controls, the sidebar
-        // toggle and the account in the middle, so windows on different
-        // accounts stay distinguishable. Search lives in the sidebar and the
-        // pen in the timeline's head. The page's name stays the window's title
-        // for VoiceOver and the Window menu.
-        .toolbar { AccountTitle(handle: accountHandle) }
-        .toolbar(removing: .title)
+        // No toolbar: the sidebar's top band carries the toggle and the
+        // account sits at the sidebar's foot. The page's name stays the
+        // window's title for VoiceOver and the Window menu.
+        .toolbar(removing: .sidebarToggle)
         .navigationTitle(workspace.selectionTitle)
         // Tapping a hashtag opens a filter tab; tapping a mention opens the
         // author's page in the detail pane; every other link falls through to the
@@ -369,6 +374,14 @@ struct MainWindowView: View {
         case .conversation, .author:
             Color.clear.background(theme.canvas)
         }
+    }
+
+    private var sidebarIsHidden: Bool {
+        columnVisibility == .doubleColumn || columnVisibility == .detailOnly
+    }
+
+    private func toggleSidebar() {
+        withAnimation { columnVisibility = sidebarIsHidden ? .all : .doubleColumn }
     }
 
     /// The field in 検索's head. Submitting replaces the shown results.
@@ -578,31 +591,5 @@ struct MainWindowView: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
-    }
-}
-
-/// The account in the middle of the title bar, as plain text: on macOS 26 a
-/// toolbar item otherwise sits on a glass capsule, which the design does not
-/// have.
-private struct AccountTitle: ToolbarContent {
-    @EnvironmentObject private var theme: ThemeStore
-    let handle: String
-
-    var body: some ToolbarContent {
-        if #available(macOS 26, *) {
-            item.sharedBackgroundVisibility(.hidden)
-        } else {
-            item
-        }
-    }
-
-    private var item: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            if !handle.isEmpty {
-                Text("@\(handle)")
-                    .font(.appSize(13, weight: .semibold))
-                    .foregroundStyle(theme.secondaryText)
-            }
-        }
     }
 }
