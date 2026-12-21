@@ -402,17 +402,22 @@ public struct PostRecord: Decodable, Equatable, Sendable {
     public let text: String
     public let createdAt: String
     public let facets: [Facet]
+    /// Whether the record answers another post (`reply` is present). Kept
+    /// apart from the hydrated parent, which is nil when the parent is gone.
+    public let isReply: Bool
 
-    public init(text: String, createdAt: String, facets: [Facet] = []) {
+    public init(text: String, createdAt: String, facets: [Facet] = [], isReply: Bool = false) {
         self.text = text
         self.createdAt = createdAt
         self.facets = facets
+        self.isReply = isReply
     }
 
     enum CodingKeys: String, CodingKey {
         case text
         case createdAt
         case facets
+        case reply
     }
 
     public init(from decoder: Decoder) throws {
@@ -420,6 +425,7 @@ public struct PostRecord: Decodable, Equatable, Sendable {
         self.text = try container.decode(String.self, forKey: .text)
         self.createdAt = try container.decode(String.self, forKey: .createdAt)
         self.facets = (try? container.decodeIfPresent([Facet].self, forKey: .facets)) ?? []
+        self.isReply = container.contains(.reply)
     }
 }
 

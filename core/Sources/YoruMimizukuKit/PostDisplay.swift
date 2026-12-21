@@ -177,6 +177,9 @@ public struct PostDisplay: Identifiable, Equatable, Sendable {
     public let quote: QuotedPost?
     /// The post this one replies to, when its parent is available in the feed.
     public let replyParent: ReplyParent?
+    /// Whether this post is a reply, even when its parent could not be read
+    /// (deleted, blocked, not hydrated) and `replyParent` is nil.
+    public let isReply: Bool
     public let replyCount: Int
     /// Whether the counts came with the post. A post view may omit them; the
     /// counts then read 0 but are unknown, and the UI leaves the numbers out
@@ -249,6 +252,7 @@ public struct PostDisplay: Identifiable, Equatable, Sendable {
         video: PostVideo? = nil,
         quote: QuotedPost? = nil,
         replyParent: ReplyParent? = nil,
+        isReply: Bool? = nil,
         replyCount: Int = 0,
         repostCount: Int = 0,
         likeCount: Int = 0,
@@ -275,6 +279,7 @@ public struct PostDisplay: Identifiable, Equatable, Sendable {
         self.video = video
         self.quote = quote
         self.replyParent = replyParent
+        self.isReply = isReply ?? (replyParent != nil)
         self.replyCount = replyCount
         self.repostCount = repostCount
         self.likeCount = likeCount

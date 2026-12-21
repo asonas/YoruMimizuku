@@ -459,4 +459,62 @@ final class PostDisplayMappingTests: XCTestCase {
         // Parsed, not the epoch-0 fallback used for unparseable timestamps.
         XCTAssertGreaterThan(fractional.createdAt.timeIntervalSince1970, 1_700_000_000)
     }
+
+    private func author(_ did: String?, _ handle: String) -> ProfileViewBasic {
+        ProfileViewBasic(did: did ?? "", handle: handle, displayName: nil, avatar: nil)
+    }
+
+    private func view(_ uri: String, by author: ProfileViewBasic, isReply: Bool = false) -> PostView {
+        PostView(
+            uri: uri, cid: "cid", author: author,
+            record: PostRecord(text: "x", createdAt: "2026-06-04T12:00:00.000Z", isReply: isReply),
+            replyCount: nil, repostCount: nil, likeCount: nil, indexedAt: "2026-06-04T12:00:01.000Z"
+        )
+    }
+
+    func testReplyContextNamesWhomTheReplyAnswers() {
+        let alice = author("did:plc:alice", "alice.example")
+        let bob = author("did:plc:bob", "bob.example")
+        let parent = view("at://did:plc:alice/app.bsky.feed.post/p", by: alice)
+
+        let plain = PostDisplay(FeedViewPost(post: view("at://did:plc:bob/app.bsky.feed.post/0", by: bob)))
+        let toOther = PostDisplay(FeedViewPost(
+            post: view("at://did:plc:bob/app.bsky.feed.post/1", by: bob, isReply: true), reply: ReplyRef(parent: parent)
+        ))
+        let toSelf = PostDisplay(FeedViewPost(
+            post: view("at://did:plc:alice/app.bsky.feed.post/2", by: alice, isReply: true), reply: ReplyRef(parent: parent)
+        ))
+        let parentGone = PostDisplay(FeedViewPost(
+            post: view("at://did:plc:bob/app.bsky.feed.post/3", by: bob, isReply: true), reply: ReplyRef(parent: nil)
+        ))
+        let onlyTheRecordSays = PostDisplay(FeedViewPost(post: view("at://did:plc:bob/app.bsky.feed.post/4", by: bob, isReply: true)))
+
+        XCTAssertNil(plain.replyContext)
+        XCTAssertEqual(toOther.replyContext, .to(handle: "alice.example"))
+        XCTAssertEqual(toSelf.replyContext, .ownPost)
+        XCTAssertEqual(parentGone.replyContext, .unknown)
+        XCTAssertEqual(onlyTheRecordSays.replyContext, .unknown)
+        XCTAssertEqual(toOther.replyContext?.text, "@alice.example への返信")
+        XCTAssertEqual(toSelf.replyContext?.text, "自分の投稿への返信")
+        XCTAssertEqual(parentGone.replyContext?.text, "返信")
+    }
+
+    // Missing DIDs never match each other, and an invalid handle is not shown.
+    func testReplyContextDoesNotGuessFromMissingFacts() {
+        let nobody = author(nil, "x.example")
+        let invalid = author("did:plc:alice", "handle.invalid")
+        let bob = author("did:plc:bob", "bob.example")
+
+        let missingDIDs = PostDisplay(FeedViewPost(
+            post: view("at://x/app.bsky.feed.post/1", by: nobody, isReply: true),
+            reply: ReplyRef(parent: view("at://y/app.bsky.feed.post/p", by: nobody))
+        ))
+        let invalidHandle = PostDisplay(FeedViewPost(
+            post: view("at://did:plc:bob/app.bsky.feed.post/2", by: bob, isReply: true),
+            reply: ReplyRef(parent: view("at://did:plc:alice/app.bsky.feed.post/p", by: invalid))
+        ))
+
+        XCTAssertEqual(missingDIDs.replyContext, .to(handle: "x.example"))
+        XCTAssertEqual(invalidHandle.replyContext, .unknown)
+    }
 }

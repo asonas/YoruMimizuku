@@ -157,4 +157,26 @@ final class FeedThreadingTests: XCTestCase {
         XCTAssertEqual(items.map(\.connectsToPrevious), [false, false, true])
         XCTAssertEqual(items.map(\.connectsToNext), [false, true, false])
     }
+
+    // フォロー中 keeps the fetched order: a self-reply fetched first stays
+    // first, and its parent is not pulled up above it.
+    func testFetchedOrderKeepsASelfReplyWhereItCame() {
+        let parent = post("at://did:plc:a/app.bsky.feed.post/p", createdAt: 100, authorDID: "did:plc:a")
+        let b = post("at://did:plc:b/app.bsky.feed.post/b", createdAt: 300, authorDID: "did:plc:b")
+        let a = post("at://did:plc:c/app.bsky.feed.post/a", createdAt: 400, authorDID: "did:plc:c")
+        let reply = post("at://did:plc:a/app.bsky.feed.post/r", createdAt: 500, authorDID: "did:plc:a", parent: parent)
+
+        let items = FeedThreading.items([reply, a, b, parent], order: .fetched)
+
+        XCTAssertEqual(items.map(\.post.id), [reply.id, a.id, b.id, parent.id])
+        XCTAssertEqual(items.map(\.connectsToPrevious), [false, false, false, false])
+        XCTAssertEqual(items.map(\.connectsToNext), [false, false, false, false])
+    }
+
+    func testThreadedOrderStillGroupsTheSelfThread() {
+        let parent = post("at://did:plc:a/app.bsky.feed.post/p", createdAt: 100, authorDID: "did:plc:a")
+        let reply = post("at://did:plc:a/app.bsky.feed.post/r", createdAt: 500, authorDID: "did:plc:a", parent: parent)
+
+        XCTAssertEqual(FeedThreading.items([reply, parent], order: .threaded).map(\.post.id), [parent.id, reply.id])
+    }
 }

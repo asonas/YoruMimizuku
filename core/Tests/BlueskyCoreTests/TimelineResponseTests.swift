@@ -804,4 +804,40 @@ final class TimelineResponseTests: XCTestCase {
         XCTAssertEqual(record.facets.count, 1)
         XCTAssertEqual(record.facets[0].features, [])
     }
+
+    // A reply whose parent is gone still reads as a reply: the parent decodes
+    // to nil, but the reply reference and the record's reply field remain.
+    func testReplyWithAnUnreadableParentStaysAReply() throws {
+        let body = Data(##"""
+        {
+          "feed": [
+            {
+              "post": {
+                "uri": "at://did:plc:bob/app.bsky.feed.post/r",
+                "cid": "bafy",
+                "author": { "did": "did:plc:bob", "handle": "bob.example" },
+                "record": {
+                  "$type": "app.bsky.feed.post", "text": "re", "createdAt": "2026-06-04T12:00:00.000Z",
+                  "reply": {
+                    "root": { "uri": "at://did:plc:alice/app.bsky.feed.post/p", "cid": "c" },
+                    "parent": { "uri": "at://did:plc:alice/app.bsky.feed.post/p", "cid": "c" }
+                  }
+                },
+                "indexedAt": "2026-06-04T12:00:01.000Z"
+              },
+              "reply": {
+                "root": { "$type": "app.bsky.feed.defs#notFoundPost", "uri": "at://did:plc:alice/app.bsky.feed.post/p", "notFound": true },
+                "parent": { "$type": "app.bsky.feed.defs#notFoundPost", "uri": "at://did:plc:alice/app.bsky.feed.post/p", "notFound": true }
+              }
+            }
+          ]
+        }
+        """##.utf8)
+
+        let item = try XCTUnwrap(JSONDecoder().decode(TimelineResponse.self, from: body).feed.first)
+
+        XCTAssertNotNil(item.reply)
+        XCTAssertNil(item.reply?.parent)
+        XCTAssertTrue(item.post.record.isReply)
+    }
 }

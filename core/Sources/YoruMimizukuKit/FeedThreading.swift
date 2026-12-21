@@ -25,6 +25,24 @@ public struct ThreadedFeedItem: Equatable, Sendable, Identifiable {
 /// feed position of the block's newest member. Posts whose parents are not on
 /// the page are left where they are.
 public enum FeedThreading {
+    /// How a feed lays out its rows: grouped into self-threads, or as fetched.
+    public enum Order: Sendable {
+        case threaded
+        /// The order the feed returned, each post once and unconnected
+        /// (フォロー中).
+        case fetched
+    }
+
+    public static func items(_ posts: [PostDisplay], order: Order) -> [ThreadedFeedItem] {
+        switch order {
+        case .threaded:
+            return arrange(posts)
+        case .fetched:
+            var seen = Set<String>()
+            return posts.filter { seen.insert($0.id).inserted }.map { ThreadedFeedItem(post: $0) }
+        }
+    }
+
     public static func arrange(_ posts: [PostDisplay]) -> [ThreadedFeedItem] {
         let byID = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 

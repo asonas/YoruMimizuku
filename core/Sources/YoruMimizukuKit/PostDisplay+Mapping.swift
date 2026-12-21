@@ -56,7 +56,9 @@ extension PostDisplay {
     /// Map a single hydrated `PostView` into the UI-facing `PostDisplay`. Counts
     /// default to zero; the record's ISO8601 `createdAt` is parsed (with or
     /// without fractional seconds). Shared by the feed and thread mappers.
-    public init(postView post: PostView, replyParent: ReplyParent? = nil, contextLabel: String? = nil) {
+    public init(
+        postView post: PostView, replyParent: ReplyParent? = nil, isReply: Bool = false, contextLabel: String? = nil
+    ) {
         let author = post.author
         let images = (post.embed?.images ?? []).map(PostImage.init)
         self.init(
@@ -77,6 +79,7 @@ extension PostDisplay {
             video: post.embed?.video.map(PostVideo.init),
             quote: post.embed?.record.map(QuotedPost.init),
             replyParent: replyParent,
+            isReply: isReply || post.record.isReply || replyParent != nil,
             replyCount: post.replyCount ?? 0,
             repostCount: post.repostCount ?? 0,
             likeCount: post.likeCount ?? 0,
@@ -96,7 +99,10 @@ extension PostDisplay {
         let replyParent = feedViewPost.reply?.parent.map { parent in
             ReplyParent(PostDisplay(postView: parent))
         }
-        self.init(postView: feedViewPost.post, replyParent: replyParent, contextLabel: contextLabel)
+        self.init(
+            postView: feedViewPost.post, replyParent: replyParent,
+            isReply: feedViewPost.reply != nil, contextLabel: contextLabel
+        )
     }
 
     /// Map a `app.bsky.feed.getPostThread` node into a `PostDisplay`, recursively
