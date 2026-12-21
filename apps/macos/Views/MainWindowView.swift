@@ -188,6 +188,12 @@ struct MainWindowView: View {
                 homeUnread: model.unreadCount,
                 notificationsUnread: unread.counts[accountDID] ?? 0,
                 onSearch: { openSearchField() },
+                onOpenOwnProfile: {
+                    detailPane.openAuthor(
+                        did: accountDID, handle: accountHandle,
+                        displayName: accountDisplayName ?? "", avatarURL: accountAvatarURL
+                    )
+                },
                 onToggleSidebar: { toggleSidebar() },
                 showsScenery: displaySettings.showsSidebarScenery
             )

@@ -21,6 +21,12 @@ Recent activity: `grep "^## " log.md | head -5`.
 - updated: [[timeline-streaming]], [[notifications]], [[app-shell]], [[windows]]
 - note: Windows holds new rows until requested and restores the reader's position. Documented shared reactions, menu commands and notification navigation.
 
+## 2026-12-21 update (own page from the sidebar foot)
+
+- updated: [[app-shell]]
+- sources: `apps/macos/Views/SidebarView.swift`, `apps/macos/Views/MainWindowView.swift`
+- note: On macOS the avatar at the sidebar foot opens the account's own page in the detail pane. Windows is not changed.
+
 ## 2026-12-21 update (desktop design, decided gaps)
 
 - updated: [[app-shell]], [[timeline-streaming]], [[macos]]

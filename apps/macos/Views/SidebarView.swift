@@ -37,6 +37,8 @@ struct SidebarView: View {
     var notificationsUnread: Int = 0
     /// Opens 検索 with its field focused (⌘F).
     var onSearch: () -> Void = {}
+    /// Opens the account's own page in the detail pane (the foot's avatar).
+    var onOpenOwnProfile: () -> Void = {}
     /// Collapses the sidebar (the button beside the traffic lights).
     var onToggleSidebar: () -> Void = {}
     /// サイドバーに夜景を表示, before checking for room.
@@ -281,8 +283,12 @@ struct SidebarView: View {
     private var accountFooter: some View {
         HStack(spacing: 10) {
             // Outside the menu: a menu label is drawn flat, which drops the
-            // circular clip.
-            accountAvatar
+            // circular clip. The avatar opens the account's own page; the
+            // name beside it keeps the account menu.
+            Button(action: onOpenOwnProfile) { accountAvatar }
+                .buttonStyle(.plain)
+                .help("自分のページを開く")
+                .accessibilityLabel("自分のページを開く")
             accountMenu
             Spacer(minLength: 4)
             Button { openSettings() } label: {
