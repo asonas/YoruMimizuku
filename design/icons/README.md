@@ -5,7 +5,7 @@ per icon with a JSON metadata file beside it.
 
 ## Origin and license
 
-- **From Lucide, unchanged (53 icons).** Every icon Lucide has is Lucide's own SVG,
+- **From Lucide, unchanged (55 icons).** Every icon Lucide has is Lucide's own SVG,
   copied unchanged from revision
   [`d79f705`](https://github.com/lucide-icons/lucide/tree/d79f7054831776702c2f0e6b795069750f0a4f28/icons),
   with its metadata (only `$schema` is changed to the pinned schema URL). They
