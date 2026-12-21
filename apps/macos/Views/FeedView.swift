@@ -50,6 +50,8 @@ struct FeedView: View {
     var title: String? = nil
     /// Takes the title's place in the head (検索's field).
     var searchField: AnyView? = nil
+    /// What an empty loaded feed says (検索: no match).
+    var emptyMessage: String = "まだ投稿がありません"
     /// The color behind the posts; the timeline's canvas unless the feed sits
     /// in the side-colored detail pane.
     var background: Color? = nil
@@ -453,7 +455,7 @@ struct FeedView: View {
         VStack(spacing: 10) {
             Icon(.moonStar, size: 35)
                 .foregroundStyle(theme.tertiaryText)
-            Text("まだ投稿がありません")
+            Text(emptyMessage)
                 .font(.app(.callout)).foregroundStyle(theme.tertiaryText)
         }
         .frame(maxWidth: .infinity)

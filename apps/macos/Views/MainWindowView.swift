@@ -357,11 +357,15 @@ struct MainWindowView: View {
                     onRevealMedia: { detailPane.toggleMediaReveal($0) },
                     registersKeyboardShortcuts: lightbox == nil,
                     headerAccessory: AnyView(
+                        // Saves the shown results' query; once the field says
+                        // something else, saving would keep the old query.
                         Button("フィルターとして保存") { workspace.saveSearchAsFilter() }
                             .buttonStyle(.borderless)
+                            .disabled(searchText.trimmingCharacters(in: .whitespacesAndNewlines) != search.query)
                             .help("この検索をサイドバーのフィルターに残す")
                     ),
-                    searchField: AnyView(searchField)
+                    searchField: AnyView(searchField),
+                    emptyMessage: "一致する投稿はありません"
                 )
                 // Keyed on the model, not the query: submitting the same query
                 // again replaces the model and must load it.
@@ -371,6 +375,10 @@ struct MainWindowView: View {
                 // 検索 before a query: the head's field and nothing below it yet.
                 VStack(spacing: 0) {
                     PaneHead { searchField } trailing: { ComposePenButton { composeFromMenu() } }
+                    Text("キーワードを入力して Return で検索します")
+                        .font(.app(.callout))
+                        .foregroundStyle(theme.tertiaryText)
+                        .padding(.top, 80)
                     Spacer()
                 }
                 .background(theme.canvas)
