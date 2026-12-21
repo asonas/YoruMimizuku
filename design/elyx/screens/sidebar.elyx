@@ -20,7 +20,7 @@ export preference = frame {
 
     label = text {
       fill: c.night.ink,
-      contents: "サイドバーに夜景を表示",
+      contents: "サイドバーの夜景",
       font-size: 15,
       font-style: "Bold"
     }

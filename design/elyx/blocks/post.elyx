@@ -7,6 +7,7 @@ import "resources/assets/ellipsis.svg" as dots
 import "resources/assets/p47.jpg" as avatar
 import "resources/assets/lake.jpg" as lake
 import "tokens/dark.elyx" as d
+import "resources/assets/corner-up-left.svg" as replyArrow
 
 @variants(nightReaction)
 export reaction = frame {
@@ -82,7 +83,7 @@ export entry = frame {
   fill: c.night.base,
   border: {color: c.night.edge, sides: .bottom},
   padding: [19px, 24px, 13px],
-  children: [face, main],
+  children: [replyContext, face, main],
 
   face = frame {
     width: 42px,
@@ -159,6 +160,29 @@ export entry = frame {
       width: 100%
     }
   }
+
+  replyContext = frame {
+    left: 80px,
+    top: 19px,
+    height: 16px,
+    display: .none,
+    ignore-stack: .true,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    children: [glyph, label],
+
+    glyph = asset {
+      width: 14px,
+      height: 14px,
+      fill: c.night.muted,
+      contents: replyArrow
+    }
+
+    label = text {
+      fill: c.night.muted,
+      contents: "返信",
+      font-size: 12
+    }
+  }
 }
 
 @context(appearance="dark")
@@ -227,6 +251,16 @@ export nightEntry = frame : entry {
       author {
         fill[0].color: d.dark.ink
       }
+    }
+  }
+
+  replyContext {
+    label {
+      fill[0].color: d.dark.muted
+    }
+
+    glyph {
+      fill[0].color: d.dark.muted
     }
   }
 }

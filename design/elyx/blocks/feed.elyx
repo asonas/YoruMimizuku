@@ -1,13 +1,12 @@
-import "tokens/colors.elyx" as c
 import "blocks/post.elyx" as p
+import "tokens/colors.elyx" as c
 import "resources/assets/repeat-2.svg" as rt
+import "tokens/dark.elyx" as d
 import "resources/assets/p5.jpg" as yui
 import "resources/assets/p12.jpg" as ken
 import "resources/assets/p60.jpg" as yoru
 import "resources/assets/liked.svg" as liked
 import "resources/assets/arrow-up.svg" as up
-import "resources/assets/sliders-horizontal.svg" as options
-import "tokens/dark.elyx" as d
 import "resources/assets/square-pen.svg" as pen
 
 export fresh = frame {
@@ -50,24 +49,17 @@ export feed = frame {
     layout: {stack: {align-items: .center, item-gap: 20px}},
     border: {color: c.night.edge, sides: .bottom},
     padding: [0px, 24px],
-    children: [title, newer, settings, compose],
+    children: [title, newer, compose],
 
     title = text {
       width: 100%,
       fill: c.night.ink,
-      contents: "ホーム",
+      contents: "フォロー中",
       font-size: 20,
       font-style: "Bold"
     }
 
     newer = frame : fresh {}
-
-    settings = asset {
-      width: 19px,
-      height: 19px,
-      fill: c.night.body,
-      contents: options
-    }
   }
 
   first = frame : p.entry {
@@ -97,6 +89,7 @@ export feed = frame {
 
   second = frame : p.entry {
     width: 100%,
+    padding-top: 39px,
 
     face {
       fill[0].image.ref: ken
@@ -145,16 +138,24 @@ export feed = frame {
         }
       }
     }
+
+    replyContext {
+      label {
+        contents: "@sora.bsky.social への返信"
+      }
+
+      display: .visible
+    }
   }
 
   credit = frame {
-    layout: {stack: {align-items: .center, item-gap: 7px}},
-    padding: [16px, 0px, 0px, 53px],
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    padding: [16px, 0px, 0px, 80px],
     children: [glyph, label],
 
     glyph = asset {
-      width: 16px,
-      height: 16px,
+      width: 14px,
+      height: 14px,
       fill: c.night.green,
       contents: rt
     }
@@ -226,6 +227,7 @@ export feed = frame {
 
   fourth = frame : p.entry {
     width: 100%,
+    padding-top: 39px,
 
     face {
       fill[0].image.ref: yoru
@@ -273,6 +275,14 @@ export feed = frame {
           contents: "ひろき"
         }
       }
+    }
+
+    replyContext {
+      label {
+        contents: "自分の投稿への返信"
+      }
+
+      display: .visible
     }
   }
 
@@ -332,8 +342,8 @@ export nightFeed = frame : feed {
   @with-variant(p.nightEntry)
   first {
     border[1].color: d.dark.edge,
-    fill[0].color: d.dark.focus,
     border[0].color: d.dark.action,
+    fill[0].color: d.dark.focus,
 
     main {
       bar {
@@ -357,10 +367,6 @@ export nightFeed = frame : feed {
 
     compose {
       fill[0].color: d.dark.blue
-    }
-
-    settings {
-      fill[0].color: d.dark.body
     }
 
     newer {

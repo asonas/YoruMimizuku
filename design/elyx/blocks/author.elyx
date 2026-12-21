@@ -1,14 +1,15 @@
 import "tokens/colors.elyx" as c
+import "blocks/thread.elyx" as t
 import "resources/assets/repeat-2.svg" as rt
 import "resources/assets/ellipsis.svg" as menu
 import "resources/assets/p47.jpg" as mio
+import "tokens/dark.elyx" as d
 import "resources/assets/p5.jpg" as yui
-import "blocks/thread.elyx" as t
 import "resources/assets/x.svg" as closeIcon
 import "resources/assets/liked.svg" as liked
-import "tokens/dark.elyx" as d
 import "resources/assets/mist.jpg" as mist
 import "resources/assets/copy.svg" as copyIcon
+import "blocks/gallery.elyx" as g
 
 @variants(authorDark)
 export authorPane = frame {
@@ -18,7 +19,7 @@ export authorPane = frame {
   height: 900px,
   layout: {stack: {direction: .column}},
   fill: c.night.side,
-  children: [head, profile, stream, rule],
+  children: [head, profile, tabs, stream, gallery, rule],
 
   head = frame {
     width: 100%,
@@ -54,8 +55,7 @@ export authorPane = frame {
   profile = frame {
     width: 100%,
     layout: {stack: {direction: .column, item-gap: 13px}},
-    border: {color: c.night.edge, sides: .bottom},
-    padding: [20px, 21px],
+    padding: [20px, 21px, 10px],
     children: [identity, bio, stats],
 
     identity = frame {
@@ -325,6 +325,69 @@ export authorPane = frame {
     layout: {stack: {align-items: .center, item-gap: 3px}},
     children: [profile.identity.names.handle, copyButton]
   }
+
+  tabs = frame {
+    width: 100%,
+    height: 46px,
+    layout: {stack: {align-items: .center}},
+    border: {color: c.night.edge, sides: .bottom},
+    children: [posts, media],
+
+    posts = frame {
+      width: 100%,
+      height: 100%,
+      layout: {stack: {justify-content: .center, align-items: .center}},
+      children: [label, line],
+
+      label = text {
+        fill: c.night.blue,
+        contents: "投稿",
+        font-size: 14,
+        font-style: "Bold"
+      }
+
+      line = frame {
+        left: 75px,
+        bottom: 0px,
+        width: 64px,
+        height: 3px,
+        ignore-stack: .true,
+        fill: c.night.action,
+        corner-radius: 2px
+      }
+    }
+
+    media = frame {
+      width: 100%,
+      height: 100%,
+      layout: {stack: {justify-content: .center, align-items: .center}},
+      children: [label, line],
+
+      label = text {
+        fill: c.night.muted,
+        contents: "メディア",
+        font-size: 14,
+        font-style: "Bold"
+      }
+
+      line = frame {
+        left: 75px,
+        bottom: 0px,
+        width: 64px,
+        height: 3px,
+        display: .none,
+        ignore-stack: .true,
+        fill: c.night.action,
+        corner-radius: 2px
+      }
+    }
+  }
+
+  gallery = frame : g.gallery {
+    width: 100%,
+    height: 100%,
+    display: .none
+  }
 }
 
 @context(appearance="dark")
@@ -390,6 +453,30 @@ export authorDark = frame : authorPane {
     }
   }
 
+  tabs {
+    border[0].color: d.dark.edge,
+
+    media {
+      line {
+        fill[0].color: d.dark.action
+      }
+
+      label {
+        fill[0].color: d.dark.muted
+      }
+    }
+
+    posts {
+      line {
+        fill[0].color: d.dark.action
+      }
+
+      label {
+        fill[0].color: d.dark.blue
+      }
+    }
+  }
+
   profile {
     border[0].color: d.dark.edge,
 
@@ -448,6 +535,8 @@ export authorDark = frame : authorPane {
         }
       }
     }
+
+    border[0].sides: .bottom
   }
 
   head {
@@ -612,7 +701,7 @@ copyMenuDark = frame : copyMenu {
 copyPreview = frame : authorPane {
   left: 1080px,
   top: 0px,
-  overrides: [insert(popover, after = authorPane.rule)],
+  overrides: [insert(popover, after = authorPane.gallery)],
 
   profile {
     identity {
@@ -641,7 +730,7 @@ copyPreview = frame : authorPane {
 copyPreviewDark = frame : authorDark {
   left: 1620px,
   top: 0px,
-  overrides: [insert(popover, after = authorPane.rule)],
+  overrides: [insert(popover, after = authorPane.gallery)],
 
   profile {
     identity {

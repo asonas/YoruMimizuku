@@ -1,6 +1,6 @@
 import "tokens/colors.elyx" as c
-import "resources/assets/repeat-2.svg" as repostIcon
 import "blocks/thread.elyx" as chat
+import "tokens/dark.elyx" as d
 import "resources/assets/p15.jpg" as me
 import "resources/assets/image.svg" as imageIcon
 import "resources/assets/video.svg" as videoIcon
@@ -10,25 +10,29 @@ import "blocks/sidebar.elyx" as nav
 import "resources/assets/panel-left.svg" as panel
 import "resources/assets/minus.svg" as minIcon
 import "resources/assets/square.svg" as square
-import "tokens/dark.elyx" as d
 import "blocks/author.elyx" as author
+import "resources/assets/arrow-left.svg" as back
+import "blocks/gallery.elyx" as g
+import "resources/assets/alps/1519681393784-d120267933ba.jpg" as stars
 
 macOS = frame {
   left: 0px,
   top: 0px,
   width: 1264px,
-  height: 944px,
+  height: 900px,
   layout: {stack: {direction: .column}},
   fill: c.night.side,
   corner-radius: 14px,
   overflow: .clip,
-  children: [chrome, workspace],
+  children: [workspace, chrome],
 
   chrome = frame {
-    width: 100%,
+    left: 0px,
+    top: 0px,
+    width: 235px,
     height: 44px,
-    border: {color: c.night.edge, sides: .bottom},
-    children: [red, yellow, green, toggle, title],
+    ignore-stack: .true,
+    children: [red, yellow, green, toggle],
 
     red = shape {
       left: 18px,
@@ -65,23 +69,19 @@ macOS = frame {
       fill: c.night.muted,
       contents: panel
     }
-
-    title = text {
-      top: 13px,
-      width: 100%,
-      fill: c.night.muted,
-      contents: "@aoi.bsky.social",
-      font-size: 13,
-      font-style: "Bold",
-      align: .center
-    }
   }
 
   workspace = frame {
     layout: {stack: {}},
     children: [sidebar, timeline, conversation],
 
-    sidebar = frame : nav.sidebar {}
+    sidebar = frame : nav.sidebar {
+      padding-top: 52px,
+
+      drafts {
+        display: .none
+      }
+    }
 
     timeline = frame : tl.feed {}
 
@@ -93,27 +93,24 @@ windows = frame {
   left: 1540px,
   top: 0px,
   width: 1264px,
-  height: 944px,
+  height: 900px,
   layout: {stack: {direction: .column}},
   fill: c.night.side,
   corner-radius: 8px,
   overflow: .clip,
-  children: [chrome, workspace],
+  children: [workspace, chrome],
 
   chrome = frame {
-    width: 100%,
+    top: 12px,
+    right: 0px,
+    width: 135px,
     height: 44px,
-    layout: {stack: {align-items: .center, item-gap: 10px}},
-    border: {color: c.night.edge, sides: .bottom},
+    ignore-stack: .true,
+    layout: {
+      stack: {justify-content: .center, align-items: .center, item-gap: 10px}
+    },
     padding: [0px, 16px],
-    children: [title, minimize, maximize, close],
-
-    title = text {
-      width: 100%,
-      fill: c.night.body,
-      contents: "@aoi.bsky.social",
-      font-size: 13
-    }
+    children: [minimize, maximize, close],
 
     minimize = asset {
       width: 14px,
@@ -158,17 +155,17 @@ windows = frame {
     }
 
     timeline = frame : tl.feed {
-      head {
-        newer {
-          corner-radius: 6px
-        }
-      }
-
       first {
         main {
           photo {
             corner-radius: 7px
           }
+        }
+      }
+
+      head {
+        newer {
+          corner-radius: 6px
         }
       }
     }
@@ -185,15 +182,8 @@ windows = frame {
         height: 68px,
         layout: {stack: {align-items: .center, item-gap: 10px}},
         border: {color: c.night.edge, sides: .bottom},
-        padding: [0px, 21px],
-        children: [glyph, title, close],
-
-        glyph = asset {
-          width: 20px,
-          height: 20px,
-          fill: c.night.blue,
-          contents: repostIcon
-        }
+        padding: [0px, 145px, 0px, 21px],
+        children: [close, title],
 
         title = text {
           width: 100%,
@@ -207,7 +197,7 @@ windows = frame {
           width: 18px,
           height: 18px,
           fill: c.night.muted,
-          contents: xIcon
+          contents: back
         }
       }
 
@@ -372,6 +362,12 @@ macOSDark = frame : macOS {
   top: 1120px,
   fill[0].color: d.dark.side,
 
+  chrome {
+    toggle {
+      fill[0].color: d.dark.muted
+    }
+  }
+
   workspace {
     @with-variant(chat.nightThread)
     conversation {}
@@ -384,18 +380,6 @@ macOSDark = frame : macOS {
     @with-variant(nav.nightSidebar)
     sidebar {}
   }
-
-  chrome {
-    border[0].color: d.dark.edge,
-
-    title {
-      fill[0].color: d.dark.muted
-    }
-
-    toggle {
-      fill[0].color: d.dark.muted
-    }
-  }
 }
 
 @with-context(appearance="dark")
@@ -403,6 +387,20 @@ windowsDark = frame : windows {
   left: 1540px,
   top: 1120px,
   fill[0].color: d.dark.side,
+
+  chrome {
+    close {
+      fill[0].color: d.dark.body
+    }
+
+    maximize {
+      fill[0].color: d.dark.body
+    }
+
+    minimize {
+      fill[0].color: d.dark.body
+    }
+  }
 
   workspace {
     quote {
@@ -461,8 +459,8 @@ windowsDark = frame : windows {
         }
 
         field {
-          fill[0].color: d.dark.base,
           border[0].color: d.dark.blue,
+          fill[0].color: d.dark.base,
 
           body {
             fill[0].color: d.dark.ink
@@ -483,16 +481,12 @@ windowsDark = frame : windows {
       head {
         border[0].color: d.dark.edge,
 
-        close {
-          fill[0].color: d.dark.muted
-        }
-
         title {
           fill[0].color: d.dark.ink
         }
 
-        glyph {
-          fill[0].color: d.dark.blue
+        close {
+          fill[0].color: d.dark.muted
         }
       }
     }
@@ -504,26 +498,6 @@ windowsDark = frame : windows {
 
     @with-variant(nav.nightSidebar)
     sidebar {}
-  }
-
-  chrome {
-    border[0].color: d.dark.edge,
-
-    close {
-      fill[0].color: d.dark.body
-    }
-
-    maximize {
-      fill[0].color: d.dark.body
-    }
-
-    minimize {
-      fill[0].color: d.dark.body
-    }
-
-    title {
-      fill[0].color: d.dark.body
-    }
   }
 }
 
@@ -572,7 +546,18 @@ windowsProfile = frame : windows {
     }
   }
 
-  profile = frame : author.authorPane {}
+  profile = frame : author.authorPane {
+    head {
+      overrides: [move(author.authorPane.head.close, after = .nil)],
+      layout.stack.item-gap: 12px,
+
+      close {
+        contents: back
+      }
+
+      padding-right: 145px
+    }
+  }
 }
 
 @with-context(appearance="dark")
@@ -622,5 +607,544 @@ windowsProfileDark = frame : windowsDark {
     }
   }
 
-  profile = frame : author.authorDark {}
+  profile = frame : author.authorDark {
+    head {
+      overrides: [move(author.authorPane.head.close, after = .nil)],
+      layout.stack.item-gap: 12px,
+
+      close {
+        contents: back
+      }
+
+      padding-right: 145px
+    }
+  }
+}
+
+macOSMedia = frame : macOSProfile {
+  left: 6220px,
+  top: 0px,
+
+  workspace {
+    profile {
+      tabs {
+        media {
+          label {
+            fill[0].color: c.night.blue
+          }
+
+          line {
+            display: .visible
+          }
+        }
+
+        posts {
+          label {
+            fill[0].color: c.night.muted
+          }
+
+          line {
+            display: .none
+          }
+        }
+      }
+
+      stream {
+        display: .none
+      }
+
+      gallery {
+        display: .visible
+      }
+    }
+
+    timeline {
+      fourth {
+        padding-top: 14px,
+        padding-bottom: 9px,
+
+        main {
+          overrides: [insert(album, after = chat.p.entry.main.photo)],
+
+          body {
+            display: .none
+          }
+        }
+
+        replyContext {
+          display: .none
+        }
+      }
+
+      third {
+        main {
+          photo {
+            fill[0].image.ref: stars,
+            height: 128px,
+
+            alt {
+              display: .none
+            }
+
+            corner-radius: 8px,
+            display: .visible
+          }
+
+          body {
+            display: .none
+          }
+        }
+
+        padding-bottom: 9px
+      }
+
+      second {
+        padding-top: 14px,
+        padding-bottom: 9px,
+
+        main {
+          overrides: [insert(pair, after = chat.p.entry.main.photo)],
+
+          body {
+            display: .none
+          }
+        }
+
+        replyContext {
+          display: .none
+        }
+      }
+
+      first {
+        padding-top: 14px,
+        padding-bottom: 9px,
+
+        main {
+          overrides: [insert(photos, after = chat.p.entry.main.photo)],
+
+          photo {
+            display: .none
+          }
+
+          body {
+            display: .none
+          }
+        }
+      }
+    }
+  }
+
+  photos = frame : g.strip {
+    width: 100%
+  }
+
+  pair = frame : g.pair {
+    width: 100%
+  }
+
+  album = frame : g.album {
+    width: 100%
+  }
+}
+
+@with-context(appearance="dark")
+macOSMediaDark = frame : macOSProfileDark {
+  left: 6220px,
+  top: 1120px,
+
+  workspace {
+    profile {
+      tabs {
+        media {
+          label {
+            fill[0].color: d.dark.blue
+          }
+
+          line {
+            display: .visible
+          }
+        }
+
+        posts {
+          label {
+            fill[0].color: d.dark.muted
+          }
+
+          line {
+            display: .none
+          }
+        }
+      }
+
+      stream {
+        display: .none
+      }
+
+      gallery {
+        display: .visible
+      }
+    }
+
+    timeline {
+      fourth {
+        padding-top: 14px,
+        padding-bottom: 9px,
+
+        main {
+          overrides: [insert(album, after = chat.p.entry.main.photo)],
+
+          body {
+            display: .none
+          }
+        }
+
+        replyContext {
+          display: .none
+        }
+      }
+
+      third {
+        main {
+          photo {
+            fill[0].image.ref: stars,
+            height: 128px,
+
+            alt {
+              display: .none
+            }
+
+            corner-radius: 8px,
+            display: .visible
+          }
+
+          body {
+            display: .none
+          }
+        }
+
+        padding-bottom: 9px
+      }
+
+      second {
+        padding-top: 14px,
+        padding-bottom: 9px,
+
+        main {
+          overrides: [insert(pair, after = chat.p.entry.main.photo)],
+
+          body {
+            display: .none
+          }
+        }
+
+        replyContext {
+          display: .none
+        }
+      }
+
+      first {
+        padding-top: 14px,
+        padding-bottom: 9px,
+
+        main {
+          overrides: [insert(photos, after = chat.p.entry.main.photo)],
+
+          photo {
+            display: .none
+          }
+
+          body {
+            display: .none
+          }
+        }
+      }
+    }
+  }
+
+  photos = frame : g.strip {
+    width: 100%
+  }
+
+  pair = frame : g.pair {
+    width: 100%
+  }
+
+  album = frame : g.album {
+    width: 100%
+  }
+}
+
+windowsMedia = frame : windowsProfile {
+  left: 7760px,
+  top: 0px,
+
+  workspace {
+    profile {
+      stream {
+        shared {
+          main {
+            photo {
+              fill[0].image.ref: stars,
+              height: 128px,
+
+              alt {
+                display: .none
+              }
+
+              display: .visible,
+              corner-radius: 8px
+            }
+
+            body {
+              display: .none
+            }
+          }
+        }
+
+        latest {
+          main {
+            overrides: [insert(preview, after = chat.p.entry.main.photo)],
+
+            photo {
+              display: .none
+            }
+
+            body {
+              display: .none
+            }
+          }
+        }
+      }
+    }
+
+    timeline {
+      fourth {
+        padding-top: 14px,
+        padding-bottom: 9px,
+
+        main {
+          overrides: [insert(album, after = chat.p.entry.main.photo)],
+
+          body {
+            display: .none
+          }
+        }
+
+        replyContext {
+          display: .none
+        }
+      }
+
+      third {
+        main {
+          photo {
+            fill[0].image.ref: stars,
+            height: 128px,
+
+            alt {
+              display: .none
+            }
+
+            corner-radius: 8px,
+            display: .visible
+          }
+
+          body {
+            display: .none
+          }
+        }
+
+        padding-bottom: 9px
+      }
+
+      second {
+        padding-top: 14px,
+        padding-bottom: 9px,
+
+        main {
+          overrides: [insert(pair, after = chat.p.entry.main.photo)],
+
+          body {
+            display: .none
+          }
+        }
+
+        replyContext {
+          display: .none
+        }
+      }
+
+      first {
+        padding-top: 14px,
+        padding-bottom: 9px,
+
+        main {
+          overrides: [insert(photos, after = chat.p.entry.main.photo)],
+
+          photo {
+            display: .none
+          }
+
+          body {
+            display: .none
+          }
+        }
+      }
+    }
+  }
+
+  photos = frame : g.strip {
+    width: 100%
+  }
+
+  pair = frame : g.pair {
+    width: 100%
+  }
+
+  album = frame : g.album {
+    width: 100%
+  }
+
+  preview = frame : g.strip {
+    width: 100%,
+    height: 104px
+  }
+}
+
+@with-context(appearance="dark")
+windowsMediaDark = frame : windowsProfileDark {
+  left: 7760px,
+  top: 1120px,
+
+  workspace {
+    profile {
+      stream {
+        shared {
+          main {
+            photo {
+              fill[0].image.ref: stars,
+              height: 128px,
+
+              alt {
+                display: .none
+              }
+
+              display: .visible,
+              corner-radius: 8px
+            }
+
+            body {
+              display: .none
+            }
+          }
+        }
+
+        latest {
+          main {
+            overrides: [insert(preview, after = chat.p.entry.main.photo)],
+
+            photo {
+              display: .none
+            }
+
+            body {
+              display: .none
+            }
+          }
+        }
+      }
+    }
+
+    timeline {
+      fourth {
+        padding-top: 14px,
+        padding-bottom: 9px,
+
+        main {
+          overrides: [insert(album, after = chat.p.entry.main.photo)],
+
+          body {
+            display: .none
+          }
+        }
+
+        replyContext {
+          display: .none
+        }
+      }
+
+      third {
+        main {
+          photo {
+            fill[0].image.ref: stars,
+            height: 128px,
+
+            alt {
+              display: .none
+            }
+
+            corner-radius: 8px,
+            display: .visible
+          }
+
+          body {
+            display: .none
+          }
+        }
+
+        padding-bottom: 9px
+      }
+
+      second {
+        padding-top: 14px,
+        padding-bottom: 9px,
+
+        main {
+          overrides: [insert(pair, after = chat.p.entry.main.photo)],
+
+          body {
+            display: .none
+          }
+        }
+
+        replyContext {
+          display: .none
+        }
+      }
+
+      first {
+        padding-top: 14px,
+        padding-bottom: 9px,
+
+        main {
+          overrides: [insert(photos, after = chat.p.entry.main.photo)],
+
+          photo {
+            display: .none
+          }
+
+          body {
+            display: .none
+          }
+        }
+      }
+    }
+  }
+
+  photos = frame : g.strip {
+    width: 100%
+  }
+
+  pair = frame : g.pair {
+    width: 100%
+  }
+
+  album = frame : g.album {
+    width: 100%
+  }
+
+  preview = frame : g.strip {
+    width: 100%,
+    height: 104px
+  }
 }

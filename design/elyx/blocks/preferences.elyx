@@ -1,0 +1,134 @@
+import "tokens/colors.elyx" as c
+import "resources/assets/appearance-light.svg" as preview
+import "resources/assets/chevron-down.svg" as arrow
+
+export choice = frame {
+  left: 0px,
+  top: 0px,
+  width: 184px,
+  layout: {stack: {direction: .column, align-items: .center, item-gap: 11px}},
+  children: [tile, label],
+
+  tile = frame {
+    width: 184px,
+    height: 112px,
+    border: c.night.edge,
+    corner-radius: 11px,
+    overflow: .clip,
+    children: sample,
+
+    sample = frame {
+      left: 4px,
+      top: 4px,
+      width: 176px,
+      height: 104px,
+      corner-radius: 8px,
+      overflow: .clip,
+      children: art,
+
+      art = asset {
+        width: 176px,
+        height: 104px,
+        contents: preview
+      }
+    }
+  }
+
+  label = text {
+    fill: c.night.body,
+    contents: "ライト",
+    font-size: 14
+  }
+}
+
+export row = frame {
+  left: 0px,
+  top: 215px,
+  width: 584px,
+  height: 72px,
+  layout: {stack: {align-items: .center, item-gap: 16px}},
+  border: {color: c.night.edge, sides: .bottom},
+  children: [copy, control],
+
+  copy = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 5px}},
+    children: [label, note],
+
+    label = text {
+      fill: c.night.ink,
+      contents: "サイドバーの夜景",
+      font-size: 15,
+      font-style: "Bold"
+    }
+
+    note = text {
+      fill: c.night.muted,
+      contents: "一覧の下に余白があるときだけ表示します。",
+      font-size: 13
+    }
+  }
+
+  control = frame {
+    width: 100px,
+    layout: {stack: {justify-content: .end, align-items: .center}},
+    children: [toggle, picker],
+
+    toggle = frame {
+      width: 40px,
+      height: 24px,
+      fill: c.night.action,
+      corner-radius: 13px,
+      children: thumb,
+
+      thumb = shape {
+        top: 3px,
+        right: 3px,
+        width: 18px,
+        height: 18px,
+        fill: .white,
+        type: .ellipse
+      }
+    }
+
+    picker = frame {
+      display: .none,
+      layout: {stack: {align-items: .center, item-gap: 22px}},
+      fill: c.night.side,
+      border: c.night.edge,
+      corner-radius: 7px,
+      padding: [8px, 12px],
+      children: [value, glyph],
+
+      value = text {
+        fill: c.night.ink,
+        contents: "1分",
+        font-size: 14
+      }
+
+      glyph = asset {
+        width: 15px,
+        height: 15px,
+        fill: c.night.muted,
+        contents: arrow
+      }
+    }
+  }
+}
+
+export selectRow = frame : row {
+  left: 684px,
+  top: 350px,
+
+  control {
+    width: .auto,
+
+    toggle {
+      display: .none
+    }
+
+    picker {
+      display: .visible
+    }
+  }
+}

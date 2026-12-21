@@ -1,0 +1,243 @@
+import "resources/assets/lake.jpg" as lake
+import "resources/assets/mist.jpg" as mist
+import "resources/assets/alps/1493246507139-91e8fad9978e.jpg" as dusk
+import "resources/assets/alps/1464822759023-fed622ff2c3b.jpg" as valley
+import "resources/assets/alps/1501785888041-af3ef285b470.jpg" as boat
+import "resources/assets/alps/1469474968028-56623f02e42e.jpg" as peaks
+import "resources/assets/alps/1470252649378-9c29740c9fa8.jpg" as trees
+import "resources/assets/alps/1472214103451-9374bd1c798e.jpg" as green
+import "resources/assets/alps/1500530855697-b586d89ba3ee.jpg" as road
+import "resources/assets/alps/1500534314209-a25ddb2bd429.jpg" as hills
+import "resources/assets/alps/1500534623283-312aade485b7.jpg" as sun
+import "resources/assets/alps/1510312305653-8ed496efae75.jpg" as camp
+import "resources/assets/alps/1519681393784-d120267933ba.jpg" as stars
+import "resources/assets/photo-stack.svg" as stackMark
+
+export strip = frame {
+  left: 0px,
+  top: 0px,
+  width: 496px,
+  height: 116px,
+  layout: {stack: {item-gap: 5px}},
+  children: [first, second, third, fourth],
+
+  first = frame {
+    width: 100%,
+    height: 100%,
+    fill: {image: {ref: dusk}},
+    corner-radius: 8px
+  }
+
+  second = frame {
+    width: 100%,
+    height: 100%,
+    fill: {image: {ref: boat}},
+    corner-radius: 8px
+  }
+
+  third = frame {
+    width: 100%,
+    height: 100%,
+    fill: {image: {ref: valley}},
+    corner-radius: 8px
+  }
+
+  fourth = frame {
+    width: 100%,
+    height: 100%,
+    display: .none,
+    fill: {image: {ref: road}},
+    corner-radius: 8px,
+    children: more,
+
+    more = frame {
+      width: 100%,
+      height: 100%,
+      layout: {stack: {justify-content: .center, align-items: .center}},
+      fill: rgb(0%, 0%, 0%, 40%),
+      corner-radius: 8px,
+      children: label,
+
+      label = text {
+        fill: .white,
+        contents: "+2",
+        font-size: 18,
+        font-style: "Bold"
+      }
+    }
+  }
+}
+
+export pair = frame : strip {
+  left: 0px,
+  top: 180px,
+  height: 120px,
+
+  second {
+    fill[0].image.ref: trees
+  }
+
+  first {
+    fill[0].image.ref: camp
+  }
+
+  third {
+    display: .none
+  }
+}
+
+export album = frame : strip {
+  left: 0px,
+  top: 380px,
+  height: 100px,
+
+  third {
+    fill[0].image.ref: peaks
+  }
+
+  second {
+    fill[0].image.ref: sun
+  }
+
+  first {
+    fill[0].image.ref: hills
+  }
+
+  fourth {
+    display: .visible
+  }
+}
+
+tile = frame {
+  left: 650px,
+  top: 0px,
+  width: 126px,
+  height: 126px,
+  fill: {image: {ref: dusk}},
+  corner-radius: 6px,
+  children: badge,
+
+  badge = frame {
+    top: 7px,
+    right: 7px,
+    width: 24px,
+    height: 24px,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: rgb(3%, 6%, 12%, 55%),
+    corner-radius: 6px,
+    children: mark,
+
+    mark = asset {
+      width: 15px,
+      height: 15px,
+      fill: .white,
+      contents: stackMark
+    }
+  }
+}
+
+export gallery = frame {
+  left: 650px,
+  top: 190px,
+  width: 428px,
+  height: 568px,
+  layout: {grid: {columns: [1fr, 1fr, 1fr], column-gap: 4px, row-gap: 4px}},
+  overflow: .scroll,
+  padding: [14px, 21px],
+  children: [
+    one,
+    two,
+    three,
+    four,
+    five,
+    six,
+    seven,
+    eight,
+    nine,
+    ten,
+    eleven,
+    twelve
+  ],
+
+  one = frame : tile {}
+
+  two = frame : tile {
+    fill[0].image.ref: lake,
+
+    badge {
+      display: .none
+    }
+  }
+
+  three = frame : tile {
+    fill[0].image.ref: mist,
+
+    badge {
+      display: .none
+    }
+  }
+
+  four = frame : tile {
+    fill[0].image.ref: road,
+
+    badge {
+      display: .none
+    }
+  }
+
+  five = frame : tile {
+    fill[0].image.ref: hills
+  }
+
+  six = frame : tile {
+    fill[0].image.ref: stars,
+
+    badge {
+      display: .none
+    }
+  }
+
+  seven = frame : tile {
+    fill[0].image.ref: trees,
+
+    badge {
+      display: .none
+    }
+  }
+
+  eight = frame : tile {
+    fill[0].image.ref: camp,
+
+    badge {
+      display: .none
+    }
+  }
+
+  nine = frame : tile {
+    fill[0].image.ref: peaks
+  }
+
+  ten = frame : tile {
+    fill[0].image.ref: boat,
+
+    badge {
+      display: .none
+    }
+  }
+
+  eleven = frame : tile {
+    fill[0].image.ref: green,
+
+    badge {
+      display: .none
+    }
+  }
+
+  twelve = frame : tile {
+    fill[0].image.ref: sun,
+
+    badge {
+      display: .none
+    }
+  }
+}

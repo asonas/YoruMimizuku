@@ -1,4 +1,5 @@
 import "tokens/colors.elyx" as c
+import "tokens/dark.elyx" as d
 import "resources/assets/p15.jpg" as me
 import "resources/assets/house.svg" as house
 import "resources/assets/bell.svg" as bell
@@ -11,7 +12,6 @@ import "resources/assets/settings.svg" as gear
 import "resources/assets/ridge.svg" as scenery
 import "resources/assets/rss.svg" as rss
 import "resources/assets/draft.svg" as draft
-import "tokens/dark.elyx" as d
 import "resources/assets/ridge-light.svg" as day
 
 @variants(nightItem)
@@ -35,7 +35,7 @@ export item = frame {
   label = text {
     width: 100%,
     fill: c.night.body,
-    contents: "ホーム",
+    contents: "フォロー中",
     font-size: 15
   }
 
@@ -131,7 +131,11 @@ export sidebar = frame {
     }
   }
 
-  feeds = frame : section {}
+  feeds = frame : section {
+    add {
+      display: .none
+    }
+  }
 
   photo = frame : item {
     glyph {
@@ -154,6 +158,10 @@ export sidebar = frame {
   }
 
   lists = frame : section {
+    add {
+      display: .none
+    }
+
     label {
       contents: "リスト"
     }

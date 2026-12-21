@@ -1,0 +1,1273 @@
+import "tokens/colors.elyx" as c
+import "resources/assets/p47.jpg" as avatar
+import "tokens/dark.elyx" as d
+import "resources/assets/x.svg" as xIcon
+import "blocks/sidebar.elyx" as nav
+import "resources/assets/bell.svg" as bell
+import "resources/assets/ridge.svg" as dusk
+import "resources/assets/ridge-light.svg" as dawn
+import "blocks/preferences.elyx" as ui
+import "resources/assets/monitor.svg" as monitor
+import "resources/assets/type.svg" as letters
+import "resources/assets/appearance-system.svg" as autoMode
+import "resources/assets/appearance-dark.svg" as nightMode
+import "resources/assets/refresh-cw.svg" as refresh
+
+macDisplay = frame {
+  left: 0px,
+  top: 0px,
+  width: 860px,
+  height: 608px,
+  layout: {stack: {}},
+  fill: c.night.base,
+  border: c.night.edge,
+  corner-radius: 14px,
+  overflow: .clip,
+  children: [rail, content],
+
+  rail = frame {
+    width: 204px,
+    height: 100%,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 5px}},
+    fill: c.night.side,
+    border: {color: c.night.edge, sides: .right},
+    children: [traffic, displayTab, fontTab, alertsTab, art],
+
+    traffic = frame {
+      width: 100%,
+      height: 80px,
+      children: [red, yellow, green, title],
+
+      red = shape {
+        left: 18px,
+        top: 18px,
+        width: 12px,
+        height: 12px,
+        fill: rgb(100%, 37.6471%, 34.5098%),
+        type: .ellipse
+      }
+
+      yellow = shape {
+        left: 38px,
+        top: 18px,
+        width: 12px,
+        height: 12px,
+        fill: rgb(100%, 74.1176%, 26.6667%),
+        type: .ellipse
+      }
+
+      green = shape {
+        left: 58px,
+        top: 18px,
+        width: 12px,
+        height: 12px,
+        fill: rgb(16.4706%, 79.2157%, 27.0588%),
+        type: .ellipse
+      }
+
+      title = text {
+        left: 20px,
+        top: 48px,
+        fill: c.night.muted,
+        contents: "設定",
+        font-size: 14,
+        font-style: "Bold"
+      }
+    }
+
+    displayTab = frame : nav.item {
+      width: 180px,
+      fill[0].color: c.night.selected,
+
+      label {
+        fill[0].color: c.night.blue,
+        contents: "表示",
+        font-style: "Bold"
+      }
+
+      glyph {
+        fill[0].color: c.night.blue,
+        contents: monitor
+      }
+    }
+
+    fontTab = frame : nav.item {
+      width: 180px,
+
+      glyph {
+        contents: letters
+      }
+
+      label {
+        contents: "文字と配色"
+      }
+    }
+
+    alertsTab = frame : nav.item {
+      width: 180px,
+
+      glyph {
+        contents: bell
+      }
+
+      label {
+        contents: "通知と更新"
+      }
+    }
+
+    art = asset {
+      left: 0px,
+      bottom: 0px,
+      width: 203px,
+      height: 176px,
+      ignore-stack: .true,
+      contents: dawn
+    }
+  }
+
+  content = frame {
+    width: 656px,
+    height: 608px,
+    layout: {stack: {direction: .column}},
+    padding: [0px, 36px],
+    children: [header, display],
+
+    header = frame {
+      width: 100%,
+      height: 80px,
+      layout: {stack: {align-items: .center}},
+      children: title,
+
+      title = text {
+        fill: c.night.ink,
+        contents: "表示",
+        font-size: 23,
+        font-style: "Bold"
+      }
+    }
+
+    display = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      children: [appearance, modes, scenery, density, sample],
+
+      appearance = text {
+        fill: c.night.ink,
+        contents: "外観",
+        font-size: 15,
+        font-style: "Bold"
+      }
+
+      modes = frame {
+        width: 100%,
+        layout: {stack: {item-gap: 16px}},
+        padding: [14px, 0px, 18px],
+        children: [system, light, dark],
+
+        system = frame : ui.choice {
+          label {
+            fill[0].color: c.night.blue,
+            contents: "システムに合わせる",
+            font-style: "Bold"
+          }
+
+          tile {
+            border[0].color: c.night.action,
+            border[0].width: 2px,
+
+            sample {
+              art {
+                contents: autoMode
+              }
+            }
+          }
+        }
+
+        light = frame : ui.choice {}
+
+        dark = frame : ui.choice {
+          tile {
+            sample {
+              art {
+                contents: nightMode
+              }
+            }
+          }
+
+          label {
+            contents: "ダーク"
+          }
+        }
+      }
+
+      scenery = frame : ui.row {}
+
+      density = frame : ui.selectRow {
+        height: 86px,
+        border[0]: .nil,
+
+        control {
+          picker {
+            value {
+              contents: "ゆとり"
+            }
+          }
+        }
+
+        copy {
+          note {
+            contents: "会話の行間と余白を調整します。"
+          }
+
+          label {
+            contents: "表示密度"
+          }
+        }
+      }
+
+      sample = frame {
+        width: 100%,
+        height: 122px,
+        layout: {stack: {item-gap: 12px}},
+        fill: c.night.side,
+        border: c.night.edge,
+        corner-radius: 12px,
+        padding: 18px,
+        children: [face, info],
+
+        face = frame {
+          width: 36px,
+          height: 36px,
+          fill: {image: {ref: avatar}},
+          corner-radius: 18px
+        }
+
+        info = frame {
+          width: 100%,
+          layout: {stack: {direction: .column, item-gap: 8px}},
+          children: [metaLine, body],
+
+          metaLine = frame {
+            layout: {stack: {align-items: .center, item-gap: 9px}},
+            children: [name, handle],
+
+            name = text {
+              fill: c.night.ink,
+              contents: "澪 / Mio",
+              font-size: 15,
+              font-style: "Bold"
+            }
+
+            handle = text {
+              fill: c.night.muted,
+              contents: "@mio.photo  ·  2分",
+              font-size: 13
+            }
+          }
+
+          body = text {
+            fill: c.night.body,
+            contents: "朝のブライエス湖。霧が晴れるまで、桟橋でコーヒーを一杯。\nもう少しだけここにいたかった。",
+            font-size: 14,
+            line-height: 1.6
+          }
+        }
+      }
+    }
+  }
+}
+
+macType = frame : macDisplay {
+  left: 1040px,
+  top: 0px,
+
+  content {
+    display {
+      overrides: [
+        insert(size, after = macDisplay.content.display.density),
+        insert(palette, after = macDisplay.content.display.sample)
+      ],
+
+      density {
+        height: 65px,
+
+        copy {
+          note {
+            display: .none
+          }
+
+          label {
+            contents: "フォント"
+          }
+        }
+
+        control {
+          picker {
+            value {
+              contents: "システム"
+            }
+          }
+        }
+      }
+
+      scenery {
+        display: .none
+      }
+
+      modes {
+        display: .none
+      }
+
+      appearance {
+        display: .none
+      }
+
+      sample {
+        info {
+          body {
+            contents: "朝のブライエス湖。霧が晴れるまで、桟橋でコーヒーを一杯。\nLake Braies, 06:45",
+            font-size: 15
+          }
+        }
+      }
+    }
+
+    header {
+      overrides: [insert(reset, after = macDisplay.content.header.title)],
+
+      title {
+        contents: "文字と配色"
+      }
+    }
+  }
+
+  rail {
+    fontTab {
+      fill[0].color: c.night.selected,
+
+      label {
+        fill[0].color: c.night.blue,
+        font-style: "Bold"
+      }
+
+      glyph {
+        fill[0].color: c.night.blue
+      }
+    }
+
+    displayTab {
+      fill[0].color: .transparent,
+
+      label {
+        fill[0].color: c.night.body,
+        font-style: "Regular"
+      }
+
+      glyph {
+        fill[0].color: c.night.muted
+      }
+    }
+  }
+
+  size = frame {
+    width: 100%,
+    height: 81px,
+    layout: {stack: {align-items: .center, item-gap: 20px}},
+    children: [label, track, value],
+
+    label = text {
+      width: 120px,
+      fill: c.night.ink,
+      contents: "本文サイズ",
+      font-size: 15,
+      font-style: "Bold"
+    }
+
+    track = frame {
+      width: 100%,
+      height: 5px,
+      fill: c.night.edge,
+      corner-radius: 3px,
+      children: [progress, thumb],
+
+      progress = frame {
+        left: 0px,
+        top: 0px,
+        width: 118px,
+        height: 5px,
+        fill: c.night.action,
+        corner-radius: 3px
+      }
+
+      thumb = shape {
+        left: 109px,
+        top: -7px,
+        width: 19px,
+        height: 19px,
+        fill: .white,
+        border: c.night.outline,
+        shadow: {
+          drop-shadow: {
+            color: rgb(0%, 0%, 0%, 18.8235%),
+            offset: point(0px, 1px),
+            blur-radius: 4px
+          }
+        },
+        type: .ellipse
+      }
+    }
+
+    value = text {
+      fill: c.night.body,
+      contents: "15 pt",
+      font-size: 14
+    }
+  }
+
+  palette = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 12px}},
+    padding-top: 32px,
+    children: [label, controls, note],
+
+    label = text {
+      fill: c.night.ink,
+      contents: "配色  ·  randoma11y",
+      font-size: 15,
+      font-style: "Bold"
+    }
+
+    controls = frame {
+      width: 100%,
+      layout: {stack: {align-items: .center, item-gap: 12px}},
+      children: [field, apply],
+
+      field = frame {
+        width: 100%,
+        height: 42px,
+        layout: {stack: {align-items: .center}},
+        border: c.night.edge,
+        corner-radius: 8px,
+        padding-left: 13px,
+        children: url,
+
+        url = text {
+          fill: c.night.muted,
+          contents: "https://randoma11y.com/…",
+          font-size: 14
+        }
+      }
+
+      apply = frame {
+        layout: {stack: {}},
+        fill: c.night.action,
+        corner-radius: 8px,
+        padding: [11px, 20px],
+        children: label,
+
+        label = text {
+          fill: c.night.base,
+          contents: "適用",
+          font-size: 14,
+          font-style: "Bold"
+        }
+      }
+    }
+
+    note = text {
+      fill: c.night.muted,
+      contents: "背景色と文字色だけを変更します。",
+      font-size: 13
+    }
+  }
+
+  reset = text {
+    top: 34px,
+    right: 0px,
+    ignore-stack: .true,
+    fill: c.night.blue,
+    contents: "デフォルトに戻す",
+    font-size: 13
+  }
+}
+
+macUpdates = frame : macDisplay {
+  left: 2080px,
+  top: 0px,
+
+  content {
+    display {
+      overrides: [
+        insert(dock, after = macDisplay.content.display.density),
+        insert(updates, after = dock),
+        insert(channel, after = updates),
+        insert(autoCheck, after = channel),
+        insert(checkNow, after = autoCheck)
+      ],
+
+      density {
+        border[0].color: c.night.edge,
+        border[0].sides: .bottom,
+        height: 72px,
+
+        control {
+          picker {
+            value {
+              contents: "1分"
+            }
+          }
+        }
+
+        copy {
+          note {
+            contents: "フォロー中、通知、フィルターなどの更新頻度です。"
+          }
+
+          label {
+            contents: "新着の確認間隔"
+          }
+        }
+      }
+
+      sample {
+        display: .none
+      }
+
+      modes {
+        display: .none
+      }
+
+      appearance {
+        display: .none
+      }
+
+      scenery {
+        copy {
+          note {
+            contents: "サイドバーに未読・新着の件数を表示します。"
+          }
+
+          label {
+            contents: "未読バッジ"
+          }
+        }
+      }
+    }
+
+    header {
+      title {
+        contents: "通知と更新"
+      }
+    }
+  }
+
+  rail {
+    alertsTab {
+      fill[0].color: c.night.selected,
+
+      label {
+        fill[0].color: c.night.blue,
+        font-style: "Bold"
+      }
+
+      glyph {
+        fill[0].color: c.night.blue
+      }
+    }
+
+    displayTab {
+      fill[0].color: .transparent,
+
+      label {
+        fill[0].color: c.night.body,
+        font-style: "Regular"
+      }
+
+      glyph {
+        fill[0].color: c.night.muted
+      }
+    }
+  }
+
+  dock = frame : ui.row {
+    border[0]: .nil,
+
+    copy {
+      note {
+        display: .none
+      }
+
+      label {
+        contents: "Dock に通知の未読件数を表示"
+      }
+    }
+  }
+
+  updates = frame {
+    width: 100%,
+    height: 66px,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    padding-top: 15px,
+    children: [heading, version],
+
+    heading = text {
+      fill: c.night.ink,
+      contents: "アップデート",
+      font-size: 18,
+      font-style: "Bold"
+    }
+
+    version = text {
+      fill: c.night.muted,
+      contents: "v2.5.0",
+      font-size: 13
+    }
+  }
+
+  channel = frame : ui.selectRow {
+    copy {
+      note {
+        display: .none
+      }
+
+      label {
+        contents: "配信チャンネル"
+      }
+    }
+
+    control {
+      picker {
+        value {
+          contents: "リリース版"
+        }
+      }
+    }
+  }
+
+  autoCheck = frame : ui.row {
+    border[0]: .nil,
+
+    copy {
+      note {
+        display: .none
+      }
+
+      label {
+        contents: "起動時に自動で確認"
+      }
+    }
+  }
+
+  checkNow = frame {
+    layout: {stack: {align-items: .center, item-gap: 8px}},
+    fill: c.night.selected,
+    corner-radius: 8px,
+    padding: [10px, 15px],
+    children: [glyph, label],
+
+    glyph = asset {
+      width: 16px,
+      height: 16px,
+      fill: c.night.blue,
+      contents: refresh
+    }
+
+    label = text {
+      fill: c.night.blue,
+      contents: "今すぐ確認",
+      font-size: 14,
+      font-style: "Bold"
+    }
+  }
+}
+
+@with-context(appearance="dark")
+winDisplay = frame : macDisplay {
+  left: 0px,
+  top: 750px,
+  corner-radius: 9px,
+  border[0].color: d.dark.edge,
+  fill[0].color: d.dark.base,
+
+  content {
+    display {
+      sample {
+        border[0].color: d.dark.edge,
+        fill[0].color: d.dark.side,
+
+        info {
+          body {
+            fill[0].color: d.dark.body
+          }
+
+          metaLine {
+            handle {
+              fill[0].color: d.dark.muted
+            }
+
+            name {
+              fill[0].color: d.dark.ink
+            }
+          }
+        }
+      }
+
+      density {
+        control {
+          picker {
+            border[0].color: d.dark.edge,
+            fill[0].color: d.dark.raised,
+
+            glyph {
+              fill[0].color: d.dark.muted
+            }
+
+            value {
+              fill[0].color: d.dark.ink
+            }
+          }
+        }
+
+        copy {
+          note {
+            fill[0].color: d.dark.muted
+          }
+
+          label {
+            fill[0].color: d.dark.ink
+          }
+        }
+      }
+
+      scenery {
+        border[0].color: d.dark.edge,
+
+        control {
+          toggle {
+            fill[0].color: d.dark.action,
+
+            thumb {
+              fill[0].color: d.dark.base
+            }
+          }
+        }
+
+        copy {
+          note {
+            fill[0].color: d.dark.muted
+          }
+
+          label {
+            fill[0].color: d.dark.ink
+          }
+        }
+      }
+
+      modes {
+        dark {
+          label {
+            fill[0].color: d.dark.body
+          }
+
+          tile {
+            border[0].color: d.dark.edge
+          }
+        }
+
+        light {
+          label {
+            fill[0].color: d.dark.body
+          }
+
+          tile {
+            border[0].color: d.dark.edge
+          }
+        }
+
+        system {
+          label {
+            fill[0].color: d.dark.blue
+          }
+
+          tile {
+            border[0].color: d.dark.action
+          }
+        }
+      }
+
+      appearance {
+        fill[0].color: d.dark.ink
+      }
+    }
+
+    header {
+      overrides: [insert(close, after = macDisplay.content.header.title)],
+
+      title {
+        fill[0].color: d.dark.ink
+      }
+    }
+  }
+
+  rail {
+    fill[0].color: d.dark.side,
+    border[0].color: d.dark.edge,
+
+    alertsTab {
+      label {
+        fill[0].color: d.dark.body
+      }
+
+      glyph {
+        fill[0].color: d.dark.muted
+      }
+    }
+
+    fontTab {
+      label {
+        fill[0].color: d.dark.body
+      }
+
+      glyph {
+        fill[0].color: d.dark.muted
+      }
+    }
+
+    displayTab {
+      fill[0].color: d.dark.selected,
+
+      label {
+        fill[0].color: d.dark.blue
+      }
+
+      glyph {
+        fill[0].color: d.dark.blue
+      }
+    }
+
+    traffic {
+      title {
+        fill[0].color: d.dark.ink,
+        top: 29px,
+        font-size: 18
+      }
+
+      green {
+        display: .none
+      }
+
+      yellow {
+        display: .none
+      }
+
+      red {
+        display: .none
+      }
+    }
+
+    art {
+      contents: dusk
+    }
+  }
+
+  close = asset {
+    top: 30px,
+    right: 0px,
+    width: 20px,
+    height: 20px,
+    ignore-stack: .true,
+    fill: d.dark.muted,
+    contents: xIcon
+  }
+}
+
+@with-context(appearance="dark")
+winType = frame : macType {
+  left: 1040px,
+  top: 750px,
+  corner-radius: 9px,
+  border[0].color: d.dark.edge,
+  fill[0].color: d.dark.base,
+
+  content {
+    display {
+      palette {
+        note {
+          fill[0].color: d.dark.muted
+        }
+
+        controls {
+          apply {
+            fill[0].color: d.dark.action,
+
+            label {
+              fill[0].color: d.dark.base
+            }
+          }
+
+          field {
+            border[0].color: d.dark.edge,
+            fill[0].color: d.dark.raised,
+
+            url {
+              fill[0].color: d.dark.muted
+            }
+          }
+        }
+
+        label {
+          fill[0].color: d.dark.ink
+        }
+      }
+
+      sample {
+        border[0].color: d.dark.edge,
+        fill[0].color: d.dark.side,
+
+        info {
+          body {
+            fill[0].color: d.dark.body,
+            font-size: 14
+          }
+
+          metaLine {
+            handle {
+              fill[0].color: d.dark.muted
+            }
+
+            name {
+              fill[0].color: d.dark.ink
+            }
+          }
+        }
+      }
+
+      size {
+        value {
+          fill[0].color: d.dark.body,
+          contents: "14 pt"
+        }
+
+        track {
+          fill[0].color: d.dark.edge,
+
+          thumb {
+            border[0].color: d.dark.action,
+            left: 80px
+          }
+
+          progress {
+            fill[0].color: d.dark.action,
+            width: 89px
+          }
+        }
+
+        label {
+          fill[0].color: d.dark.ink
+        }
+      }
+
+      density {
+        display: .none
+      }
+    }
+
+    header {
+      overrides: [insert(close, after = macType.reset)],
+
+      reset {
+        fill[0].color: d.dark.blue,
+        right: 46px
+      }
+
+      title {
+        fill[0].color: d.dark.ink
+      }
+    }
+  }
+
+  rail {
+    fill[0].color: d.dark.side,
+    border[0].color: d.dark.edge,
+
+    alertsTab {
+      label {
+        fill[0].color: d.dark.body
+      }
+
+      glyph {
+        fill[0].color: d.dark.muted
+      }
+    }
+
+    fontTab {
+      fill[0].color: d.dark.selected,
+
+      label {
+        fill[0].color: d.dark.blue
+      }
+
+      glyph {
+        fill[0].color: d.dark.blue
+      }
+    }
+
+    displayTab {
+      label {
+        fill[0].color: d.dark.body
+      }
+
+      glyph {
+        fill[0].color: d.dark.muted
+      }
+    }
+
+    traffic {
+      title {
+        fill[0].color: d.dark.ink,
+        top: 29px,
+        font-size: 18
+      }
+
+      green {
+        display: .none
+      }
+
+      yellow {
+        display: .none
+      }
+
+      red {
+        display: .none
+      }
+    }
+
+    art {
+      contents: dusk
+    }
+  }
+
+  close = asset {
+    top: 30px,
+    right: 0px,
+    width: 20px,
+    height: 20px,
+    ignore-stack: .true,
+    fill: d.dark.muted,
+    contents: xIcon
+  }
+}
+
+@with-context(appearance="dark")
+winUpdates = frame : macUpdates {
+  left: 2080px,
+  top: 750px,
+  corner-radius: 9px,
+  border[0].color: d.dark.edge,
+  fill[0].color: d.dark.base,
+
+  content {
+    display {
+      checkNow {
+        fill[0].color: d.dark.selected,
+
+        label {
+          fill[0].color: d.dark.blue
+        }
+
+        glyph {
+          fill[0].color: d.dark.blue
+        }
+      }
+
+      autoCheck {
+        control {
+          toggle {
+            fill[0].color: d.dark.action,
+
+            thumb {
+              fill[0].color: d.dark.base
+            }
+          }
+        }
+
+        copy {
+          label {
+            fill[0].color: d.dark.ink
+          }
+        }
+      }
+
+      channel {
+        border[0].color: d.dark.edge,
+
+        control {
+          picker {
+            border[0].color: d.dark.edge,
+            fill[0].color: d.dark.raised,
+
+            glyph {
+              fill[0].color: d.dark.muted
+            }
+
+            value {
+              fill[0].color: d.dark.ink
+            }
+          }
+        }
+
+        copy {
+          label {
+            fill[0].color: d.dark.ink
+          }
+        }
+      }
+
+      updates {
+        version {
+          fill[0].color: d.dark.muted
+        }
+
+        heading {
+          fill[0].color: d.dark.ink
+        }
+      }
+
+      density {
+        border[0].color: d.dark.edge,
+
+        control {
+          picker {
+            border[0].color: d.dark.edge,
+            fill[0].color: d.dark.raised,
+
+            glyph {
+              fill[0].color: d.dark.muted
+            }
+
+            value {
+              fill[0].color: d.dark.ink
+            }
+          }
+        }
+
+        copy {
+          note {
+            fill[0].color: d.dark.muted
+          }
+
+          label {
+            fill[0].color: d.dark.ink
+          }
+        }
+      }
+
+      scenery {
+        border[0].color: d.dark.edge,
+
+        control {
+          toggle {
+            fill[0].color: d.dark.action,
+
+            thumb {
+              fill[0].color: d.dark.base
+            }
+          }
+        }
+
+        copy {
+          note {
+            fill[0].color: d.dark.muted
+          }
+
+          label {
+            fill[0].color: d.dark.ink
+          }
+        }
+      }
+
+      dock {
+        display: .none
+      }
+    }
+
+    header {
+      overrides: [insert(close, after = macDisplay.content.header.title)],
+
+      title {
+        fill[0].color: d.dark.ink
+      }
+    }
+  }
+
+  rail {
+    fill[0].color: d.dark.side,
+    border[0].color: d.dark.edge,
+
+    alertsTab {
+      fill[0].color: d.dark.selected,
+
+      label {
+        fill[0].color: d.dark.blue
+      }
+
+      glyph {
+        fill[0].color: d.dark.blue
+      }
+    }
+
+    fontTab {
+      label {
+        fill[0].color: d.dark.body
+      }
+
+      glyph {
+        fill[0].color: d.dark.muted
+      }
+    }
+
+    displayTab {
+      label {
+        fill[0].color: d.dark.body
+      }
+
+      glyph {
+        fill[0].color: d.dark.muted
+      }
+    }
+
+    traffic {
+      title {
+        fill[0].color: d.dark.ink,
+        top: 29px,
+        font-size: 18
+      }
+
+      green {
+        display: .none
+      }
+
+      yellow {
+        display: .none
+      }
+
+      red {
+        display: .none
+      }
+    }
+
+    art {
+      contents: dusk
+    }
+  }
+
+  close = asset {
+    top: 30px,
+    right: 0px,
+    width: 20px,
+    height: 20px,
+    ignore-stack: .true,
+    fill: d.dark.muted,
+    contents: xIcon
+  }
+}
