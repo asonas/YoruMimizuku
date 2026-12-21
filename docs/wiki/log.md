@@ -21,6 +21,12 @@ Recent activity: `grep "^## " log.md | head -5`.
 - updated: [[timeline-streaming]], [[notifications]], [[app-shell]], [[windows]]
 - note: Windows holds new rows until requested and restores the reader's position. Documented shared reactions, menu commands and notification navigation.
 
+## 2026-12-21 update (desktop design, decided gaps)
+
+- updated: [[app-shell]], [[timeline-streaming]], [[macos]]
+- sources: `apps/macos/YoruMimizukuApp.swift`, `apps/macos/Views/SidebarView.swift`, `apps/macos/Views/TimelineRowView.swift`, `apps/macos/Views/ConversationView.swift`, `core/Sources/YoruMimizukuKit/PostDisplay.swift`
+- note: macOS follows the design decisions in `design/elyx/IMPLEMENTATION-GAPS.md`: no title row (traffic lights over the sidebar, heads at the top edge), display name and switch mark at the sidebar foot, house icon, spread post actions with a … menu and fetched-0 counts, the selected post's 3pt line, reply-tree lines in conversations, and 検索's states. Windows is not changed.
+
 ## 2026-12-21 update (desktop design, title bar and timeline head)
 
 - updated: [[app-shell]], [[filters]]
