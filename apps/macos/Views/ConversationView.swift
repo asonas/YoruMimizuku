@@ -325,48 +325,73 @@ struct ConversationView: View {
     }
 
     private func stats(_ post: PostDisplay) -> some View {
-        HStack(spacing: 18) {
-            Button { onReply(post) } label: { stat(.messageCircle, post.replyCount, color: nil) }
+        PostActionRow {
+            Button { onReply(post) } label: { stat(.messageCircle, post.replyCount, color: nil, known: post.hasCounts) }
                 .help("返信")
-                .accessibilityLabel("返信 \(post.replyCount)件")
+                .accessibilityLabel(spoken("返信", post.replyCount, post.hasCounts))
+        } repost: {
             Button { Task { await model.toggleRepost(post) } } label: {
-                stat(.`repeat`, post.repostCount, color: post.isReposted ? theme.repost : nil)
+                stat(.`repeat`, post.repostCount, color: post.isReposted ? theme.repost : nil, known: post.hasCounts)
             }
             .help(post.isReposted ? "リポストを取り消す" : "リポスト")
-            .accessibilityLabel("\(post.isReposted ? "リポスト済み" : "リポスト") \(post.repostCount)件")
+            .accessibilityLabel(spoken(post.isReposted ? "リポスト済み" : "リポスト", post.repostCount, post.hasCounts))
             .disabled(!isThreadLoaded)
+        } like: {
             Button { Task { await model.toggleLike(post) } } label: {
-                stat(post.isLiked ? .heartFilled : .heart, post.likeCount, color: post.isLiked ? theme.like : nil)
+                stat(post.isLiked ? .heartFilled : .heart, post.likeCount, color: post.isLiked ? theme.like : nil, known: post.hasCounts)
             }
             .help(post.isLiked ? "いいねを取り消す" : "いいね")
-            .accessibilityLabel("\(post.isLiked ? "いいね済み" : "いいね") \(post.likeCount)件")
+            .accessibilityLabel(spoken(post.isLiked ? "いいね済み" : "いいね", post.likeCount, post.hasCounts))
             .disabled(!isThreadLoaded)
-            Button { copyPermalink(post) } label: { Icon(.link, size: 15) }
-                .foregroundStyle(theme.tertiaryText)
-                .help("リンクをコピー")
-                .accessibilityLabel("リンクをコピー")
+        } link: {
+            Button { copyPermalink(post) } label: {
+                Icon(.link, size: 15).frame(minHeight: 28).contentShape(Rectangle())
+            }
+            .foregroundStyle(theme.tertiaryText)
+            .help("リンクをコピー")
+            .accessibilityLabel("リンクをコピー")
+        } more: {
+            PostMoreMenu { copyMenu(post) }
         }
         .buttonStyle(.plain)
     }
 
-    private func stat(_ icon: AppIcon, _ count: Int, color: Color?) -> some View {
+    /// A count shows when it came with the post, 0 included.
+    private func stat(_ icon: AppIcon, _ count: Int, color: Color?, known: Bool) -> some View {
         HStack(spacing: 5) {
             Icon(icon, size: 15).foregroundStyle(color ?? theme.tertiaryText)
-            Text("\(count)").font(.appSize(12, weight: .bold).monospacedDigit()).foregroundStyle(color ?? theme.primaryText)
+            if known {
+                Text("\(count)").font(.appSize(12, weight: .bold).monospacedDigit()).foregroundStyle(color ?? theme.primaryText)
+            }
         }
+        .frame(minHeight: 28)
         .contentShape(Rectangle())
+    }
+
+    private func spoken(_ name: String, _ count: Int, _ known: Bool) -> String {
+        known ? "\(name) \(count)件" : name
     }
 
     // MARK: - Replies
 
     /// Returns `AnyView` to break the recursive opaque-type cycle of a
     /// self-calling view builder.
-    private func replies(_ nodes: [ThreadNode]) -> AnyView {
+    ///
+    /// The lines follow the reply tree, never authorship: a reply hangs off
+    /// its parent's rail, which runs down past every row of the parent's
+    /// replies until the last one, so siblings never read as parent and
+    /// child. `rails` are the levels whose rail passes through these rows.
+    private func replies(_ nodes: [ThreadNode], rails: Set<Int> = []) -> AnyView {
         AnyView(
-            ForEach(nodes) { node in
+            ForEach(Array(nodes.enumerated()), id: \.element.id) { index, node in
+                let isLast = index == nodes.count - 1
+                // Level depth-1 is the parent's rail: it goes on below this
+                // reply while a later sibling still needs it.
+                let through = node.depth > 0 && !isLast ? rails.union([node.depth - 1]) : rails
                 compactRow(
                     node.post, depth: node.depth, hasReplies: !node.replies.isEmpty && !folded.contains(node.id),
-                    help: "この返信から会話を開く", fold: node.replies.isEmpty ? nil : foldControl(node)
+                    help: "この返信から会話を開く", fold: node.replies.isEmpty ? nil : foldControl(node),
+                    rails: through, hangsOffParent: node.depth > 0
                 )
                 if node.replies.isEmpty, node.post.replyCount > 0 {
                     // Cut at the depth limit: re-anchoring loads the rest.
@@ -377,7 +402,7 @@ struct ConversationView: View {
                         .padding(.leading, 20 + CGFloat(node.depth + 1) * 20 + 46)
                         .padding(.bottom, 6)
                 } else if !folded.contains(node.id) {
-                    replies(node.replies)
+                    replies(node.replies, rails: through)
                 }
             }
         )
@@ -411,7 +436,8 @@ struct ConversationView: View {
     /// handle and time on one line over the text, inset by depth, with the
     /// connector line running down when it has visible replies.
     private func compactRow(
-        _ post: PostDisplay, depth: Int, hasReplies: Bool, help: String, fold: AnyView? = nil
+        _ post: PostDisplay, depth: Int, hasReplies: Bool, help: String, fold: AnyView? = nil,
+        rails: Set<Int> = [], hangsOffParent: Bool = false
     ) -> some View {
         Button { onOpenConversation(post) } label: {
             HStack(alignment: .top, spacing: 12) {
@@ -427,7 +453,13 @@ struct ConversationView: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if let fold { fold }
+                    HStack {
+                        if let fold { fold }
+                        Spacer(minLength: 0)
+                        // Replies are re-anchor targets, so their reactions
+                        // wait for the conversation; the … still copies.
+                        PostMoreMenu { copyMenu(post) }
+                    }
                 }
             }
             .padding(.vertical, 14)
@@ -440,7 +472,24 @@ struct ConversationView: View {
                         .fill(theme.divider)
                         .frame(width: 2)
                         .padding(.top, 14 + 34 + 4)
-                        .padding(.leading, 20 + CGFloat(depth) * 20 + 16)
+                        .padding(.leading, Self.railX(depth))
+                }
+                ForEach(rails.sorted(), id: \.self) { level in
+                    Rectangle()
+                        .fill(theme.divider)
+                        .frame(width: 2)
+                        .padding(.leading, Self.railX(level))
+                }
+                if hangsOffParent {
+                    // From the parent's rail to this reply's avatar.
+                    Path { path in
+                        let x = Self.railX(depth - 1) + 1
+                        let mid: CGFloat = 14 + 17
+                        path.move(to: CGPoint(x: x, y: 0))
+                        path.addLine(to: CGPoint(x: x, y: mid))
+                        path.addLine(to: CGPoint(x: 20 + CGFloat(depth) * 20, y: mid))
+                    }
+                    .stroke(theme.divider, lineWidth: 2)
                 }
             }
             .contentShape(Rectangle())
@@ -450,6 +499,9 @@ struct ConversationView: View {
         .rowHoverHighlight()
         .contextMenu { copyMenu(post) }
     }
+
+    /// The x of the rail under a row's avatar at `depth` (its center).
+    private static func railX(_ depth: Int) -> CGFloat { 20 + CGFloat(depth) * 20 + 16 }
 
     // MARK: - Shared parts
 

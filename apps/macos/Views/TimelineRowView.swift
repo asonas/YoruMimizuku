@@ -339,43 +339,59 @@ struct TimelineRowView: View, @MainActor Equatable {
     }
 
     private var reactions: some View {
-        HStack(spacing: 16) {
+        PostActionRow {
             Button { onSelect(); onReply() } label: {
                 reaction(.messageCircle, count: post.replyCount, color: nil)
             }
             .help("返信")
             .accessibilityLabel(spoken("返信", post.replyCount))
-
+        } repost: {
             Button { onSelect(); showRepostOptions = true } label: {
                 reaction(.`repeat`, count: post.repostCount, color: post.isReposted ? theme.repost : nil)
             }
             .help(post.isReposted ? "リポストを取り消す / 引用" : "リポスト / 引用")
             .accessibilityLabel(spoken(post.isReposted ? "リポスト済み" : "リポスト", post.repostCount))
             .popover(isPresented: $showRepostOptions, arrowEdge: .bottom) { repostOptions }
-
+        } like: {
             Button { onSelect(); onLike() } label: {
                 reaction(post.isLiked ? .heartFilled : .heart, count: post.likeCount, color: post.isLiked ? theme.like : nil)
             }
             .help(post.isLiked ? "いいねを取り消す" : "いいね")
             .accessibilityLabel(spoken(post.isLiked ? "いいね済み" : "いいね", post.likeCount))
+        } link: {
+            Button { onSelect(); onCopyLink() } label: {
+                Icon(.link, size: 14)
+                    .foregroundStyle(theme.tertiaryText)
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
+            }
+            .help("リンクをコピー")
+            .accessibilityLabel("リンクをコピー")
+        } more: {
+            PostMoreMenu { contextMenu }
         }
         .buttonStyle(.plain)
         .padding(.top, 4)
     }
 
+    /// Counts show when they came with the post, 0 included; a missing count
+    /// leaves only the icon. The display setting can hide them all.
+    private var showsNumbers: Bool { showsCounts && post.hasCounts }
+
     /// VoiceOver names the count only where the row shows it.
     private func spoken(_ name: String, _ count: Int) -> String {
-        showsCounts && count > 0 ? "\(name) \(count)件" : name
+        showsNumbers ? "\(name) \(count)件" : name
     }
 
     private func reaction(_ icon: AppIcon, count: Int, color: Color?) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 5) {
             Icon(icon, size: 14)
-            if showsCounts, count > 0 {
-                Text("\(count)").font(.appSize(11.5).monospacedDigit())
+            if showsNumbers {
+                Text("\(count)").font(.appSize(12).monospacedDigit())
             }
         }
         .foregroundStyle(color ?? theme.tertiaryText)
+        .frame(minHeight: 28)
         .contentShape(Rectangle())
     }
 

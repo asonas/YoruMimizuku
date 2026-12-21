@@ -681,8 +681,12 @@ struct RowHoverHighlight: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Edge to edge, as the design's selected post.
+            // Edge to edge, as the design's selected post, with its 3pt line on
+            // the left edge. An overlay, so the text does not move.
             .background(isFocused ? theme.selection : isHovered ? theme.rowHover : Color.clear)
+            .overlay(alignment: .leading) {
+                if isFocused { Rectangle().fill(theme.accent).frame(width: 3) }
+            }
             .animation(.easeOut(duration: 0.12), value: isHovered)
             .onHover { isHovered = $0 }
     }

@@ -192,3 +192,45 @@ struct SidebarToggleButton: View {
         .accessibilityLabel("サイドバーを切り替え")
     }
 }
+
+/// The design's post action row: reply, repost, like and link in equal
+/// columns from the left, and the … menu at the right end.
+struct PostActionRow<Reply: View, Repost: View, Like: View, Link: View, More: View>: View {
+    @ViewBuilder var reply: Reply
+    @ViewBuilder var repost: Repost
+    @ViewBuilder var like: Like
+    @ViewBuilder var link: Link
+    @ViewBuilder var more: More
+
+    var body: some View {
+        HStack(spacing: 0) {
+            reply.frame(maxWidth: .infinity, alignment: .leading)
+            repost.frame(maxWidth: .infinity, alignment: .leading)
+            like.frame(maxWidth: .infinity, alignment: .leading)
+            link.frame(maxWidth: .infinity, alignment: .leading)
+            more
+        }
+    }
+}
+
+/// The … at the end of a post's action row: the same commands as the post's
+/// right-click menu.
+struct PostMoreMenu<Content: View>: View {
+    @EnvironmentObject private var theme: ThemeStore
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Menu { content } label: {
+            Icon(.ellipsis, size: 16)
+                .frame(minWidth: 28, minHeight: 28)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(theme.tertiaryText)
+        .help("その他の操作")
+        .accessibilityLabel("その他の操作")
+    }
+}
