@@ -453,6 +453,7 @@ struct ConversationView: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    compactMedia(post)
                     HStack {
                         if let fold { fold }
                         Spacer(minLength: 0)
@@ -498,6 +499,47 @@ struct ConversationView: View {
         .help(help)
         .rowHoverHighlight()
         .contextMenu { copyMenu(post) }
+    }
+
+    /// A reply's (or ancestor's) media in the row: its images in one row, a
+    /// video poster, or the warning for labeled media, which the post itself
+    /// reveals.
+    @ViewBuilder
+    private func compactMedia(_ post: PostDisplay) -> some View {
+        if let warning = post.mediaWarning, post.hasMedia {
+            Text(warning == .graphic ? "閲覧注意（過激なメディア）" : "閲覧注意（センシティブ）")
+                .font(.appSize(11.5))
+                .foregroundStyle(theme.warn)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(theme.warnTint, in: RoundedRectangle(cornerRadius: 4))
+        } else if !post.images.isEmpty {
+            PostImageStrip(images: post.images) { index in
+                if let open = post.lightboxStart(at: index) { onImageTap(open.urls, open.start) }
+            }
+            .padding(.vertical, 3)
+        } else if let video = post.video {
+            Button { onOpenConversation(post) } label: {
+                RemoteImage(url: video.thumbURL, maxPointSize: 520) { phase in
+                    if case let .success(image) = phase {
+                        image.resizable().scaledToFill()
+                    } else {
+                        theme.avatarPlaceholder
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 128)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay {
+                    Icon(.play, size: 20).foregroundStyle(.white).shadow(radius: 2)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("動画を再生")
+            .accessibilityLabel(video.alt?.isEmpty == false ? "動画: \(video.alt ?? "")" : "動画")
+            .padding(.vertical, 3)
+        }
     }
 
     /// The x of the rail under a row's avatar at `depth` (its center).

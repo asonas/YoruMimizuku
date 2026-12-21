@@ -21,6 +21,12 @@ Recent activity: `grep "^## " log.md | head -5`.
 - updated: [[timeline-streaming]], [[notifications]], [[app-shell]], [[windows]]
 - note: Windows holds new rows until requested and restores the reader's position. Documented shared reactions, menu commands and notification navigation.
 
+## 2026-12-21 update (media on conversation replies)
+
+- updated: [[timeline-streaming]]
+- sources: `apps/macos/Views/ConversationView.swift`, `apps/macos/Views/PostImageStrip.swift`
+- note: macOS conversation replies and ancestors show their images, video poster or media warning; before, a reply's images were not shown.
+
 ## 2026-12-21 update (image-only posts and the メディア tab)
 
 - updated: [[timeline-media-layout]], [[author-tab]]
