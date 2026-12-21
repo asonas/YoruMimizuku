@@ -31,6 +31,9 @@ struct MainWindowView: View {
     @FocusState private var isSearchFocused: Bool
     var accountHandle: String
     var accountAvatarURL: URL?
+    /// The account's display name for the sidebar's foot; nil until loaded or
+    /// when the profile has none.
+    var accountDisplayName: String? = nil
     /// The signed-in account's DID, threaded to each feed so the viewer's own posts
     /// can offer a delete action.
     var accountDID: String
@@ -175,6 +178,7 @@ struct MainWindowView: View {
                 workspace: workspace,
                 accountHandle: accountHandle,
                 accountAvatarURL: accountAvatarURL,
+                accountDisplayName: accountDisplayName,
                 accountDID: accountDID,
                 accounts: accounts,
                 onSwitchAccount: onSwitchAccount,

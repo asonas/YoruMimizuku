@@ -17,6 +17,8 @@ struct SidebarView: View {
     @Environment(\.listMembership) private var listMembership
     var accountHandle: String
     var accountAvatarURL: URL?
+    /// Shown above the handle at the foot; nil shows the handle alone.
+    var accountDisplayName: String? = nil
     /// The active account's DID, used to mark the current row in the switcher.
     var accountDID: String = ""
     /// All stored accounts shown in the switcher menu.
@@ -110,7 +112,7 @@ struct SidebarView: View {
     private var fixedItems: some View {
         VStack(alignment: .leading, spacing: 2) {
             SidebarRow(
-                icon: .users,
+                icon: .house,
                 title: WorkspaceModel.homeTitle,
                 isSelected: workspace.selection == .home,
                 shortcut: shortcut(for: .home),
@@ -283,7 +285,15 @@ struct SidebarView: View {
             accountAvatar
             accountMenu
             Spacer(minLength: 4)
-            ChromeIconButton(icon: .cog, help: "設定", action: { openSettings() })
+            Button { openSettings() } label: {
+                Icon(.cog, size: 18)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.secondaryText)
+            .help("設定")
+            .accessibilityLabel("設定")
                 .overlay(alignment: .topTrailing) {
                     if updateController.updateAvailable {
                         Circle()
@@ -330,20 +340,42 @@ struct SidebarView: View {
                 Label { Text("ログアウト") } icon: { Image.icon(.logOut) }
             }
         } label: {
-            HStack(spacing: 10) {
-                Text("@\(accountHandle)")
-                    .font(.appSize(14, weight: .bold))
-                    .foregroundStyle(theme.primaryText)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+            // The design's name over handle, then the switch mark. A profile
+            // without a display name shows the handle once, in the name's place.
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    if let name = accountDisplayName {
+                        Text(name)
+                            .font(.appSize(15, weight: .bold))
+                            .foregroundStyle(theme.primaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Text("@\(accountHandle)")
+                            .font(.appSize(12))
+                            .foregroundStyle(theme.secondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    } else {
+                        Text("@\(accountHandle)")
+                            .font(.appSize(14, weight: .bold))
+                            .foregroundStyle(theme.primaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+                Spacer(minLength: 0)
+                Icon(.chevronsUpDown, size: 15)
+                    .foregroundStyle(theme.secondaryText)
             }
             .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        // The button style keeps the label's two lines and the switch mark; a
+        // borderless menu flattens a label to one line.
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .fixedSize(horizontal: false, vertical: true)
         .help("アカウントを切り替え")
-        .accessibilityLabel("アカウントを切り替え、@\(accountHandle)")
+        .accessibilityLabel("アカウントを切り替え、\(accountDisplayName.map { "\($0)、" } ?? "")@\(accountHandle)")
     }
 
     /// The display string for one account row: its handle, or its DID when the

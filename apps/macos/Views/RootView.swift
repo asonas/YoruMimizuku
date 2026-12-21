@@ -69,6 +69,7 @@ struct RootView: View {
                         did: did,
                         accountHandle: currentHandle,
                         accountAvatarURL: accountAvatar?.did == did ? accountAvatar?.url : nil,
+                        accountDisplayName: accountAvatar?.did == did ? accountAvatar?.displayName : nil,
                         accounts: accounts,
                         onSwitchAccount: { switchAccount(to: $0) },
                         onAddAccount: { startAddAccount() },
@@ -213,15 +214,16 @@ struct RootView: View {
 
     private func loadAvatar() async {
         guard let did = currentDID else { accountAvatar = nil; return }
-        let url = try? await profileLoader.loadAvatar(of: did)
+        let face = try? await profileLoader.loadFace(of: did)
         // A switch while this was loading leaves it to the newer task.
         guard currentDID == did else { return }
-        accountAvatar = AccountAvatar(did: did, url: url)
+        accountAvatar = AccountAvatar(did: did, url: face?.avatarURL, displayName: face?.displayName)
     }
 
     private struct AccountAvatar: Equatable {
         let did: String
         let url: URL?
+        let displayName: String?
     }
 }
 
@@ -239,6 +241,7 @@ private struct AuthenticatedRootView: View {
     private let accountDID: String
     private let accountHandle: String
     private let accountAvatarURL: URL?
+    private let accountDisplayName: String?
     private let accounts: [AccountSummary]
     private let onSwitchAccount: (String) -> Void
     private let onAddAccount: () -> Void
@@ -253,6 +256,7 @@ private struct AuthenticatedRootView: View {
         did: String,
         accountHandle: String,
         accountAvatarURL: URL?,
+        accountDisplayName: String?,
         accounts: [AccountSummary],
         onSwitchAccount: @escaping (String) -> Void,
         onAddAccount: @escaping () -> Void,
@@ -338,6 +342,7 @@ private struct AuthenticatedRootView: View {
         self.accountDID = did
         self.accountHandle = accountHandle
         self.accountAvatarURL = accountAvatarURL
+        self.accountDisplayName = accountDisplayName
         self.accounts = accounts
         self.onSwitchAccount = onSwitchAccount
         self.onAddAccount = onAddAccount
@@ -356,6 +361,7 @@ private struct AuthenticatedRootView: View {
             listMembership: listMembership,
             accountHandle: accountHandle,
             accountAvatarURL: accountAvatarURL,
+            accountDisplayName: accountDisplayName,
             accountDID: accountDID,
             accounts: accounts,
             onSwitchAccount: onSwitchAccount,

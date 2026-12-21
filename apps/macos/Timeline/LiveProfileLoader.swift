@@ -2,8 +2,9 @@ import Foundation
 import BlueskyCore
 
 /// Fetches the signed-in account's profile via `ProfileService` so the sidebar can
-/// show the real avatar instead of a placeholder. The avatar is cosmetic, so the
-/// caller treats failures as "no avatar yet" rather than surfacing an error.
+/// show the real avatar and display name instead of a placeholder and the bare
+/// handle. Both are cosmetic, so the caller treats failures as "not loaded yet"
+/// rather than surfacing an error.
 struct LiveProfileLoader {
     let accountManager: AccountManager
     let config: OAuthClientConfig
@@ -13,10 +14,10 @@ struct LiveProfileLoader {
         self.config = config
     }
 
-    /// Resolve the avatar URL of the account `did` (a window's account), or nil
-    /// when the profile has no avatar or the URL cannot be parsed. Throws when
-    /// the account is no longer stored.
-    func loadAvatar(of did: String) async throws -> URL? {
+    /// The avatar and display name of the account `did` (a window's account);
+    /// each is nil when the profile has none (or the avatar URL cannot be
+    /// parsed). Throws when the account is no longer stored.
+    func loadFace(of did: String) async throws -> (avatarURL: URL?, displayName: String?) {
         let context = try LiveServiceContext(accountManager: accountManager, config: config, accountDID: did)
         let service = ProfileService(
             sender: context.sender, metadataResolver: context.metadataResolver, config: context.config, refreshGate: context.refreshGate
@@ -32,6 +33,7 @@ struct LiveProfileLoader {
 
         try context.persist(result.refreshed)
 
-        return result.response.avatar.flatMap(URL.init(string:))
+        let name = result.response.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (result.response.avatar.flatMap(URL.init(string:)), name?.isEmpty == false ? name : nil)
     }
 }
