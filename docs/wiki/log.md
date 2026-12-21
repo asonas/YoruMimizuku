@@ -21,6 +21,12 @@ Recent activity: `grep "^## " log.md | head -5`.
 - updated: [[timeline-streaming]], [[notifications]], [[app-shell]], [[windows]]
 - note: Windows holds new rows until requested and restores the reader's position. Documented shared reactions, menu commands and notification navigation.
 
+## 2026-12-21 update (フォロー中 in fetched order)
+
+- updated: [[timeline-streaming]]
+- sources: `core/Sources/YoruMimizukuKit/ReplyContext.swift`, `core/Sources/YoruMimizukuKit/FeedThreading.swift`, `apps/macos/Views/FeedView.swift`, `apps/macos/Views/TimelineRowView.swift`
+- note: macOS shows フォロー中 in the fetched order with a reply line naming the direct parent's author (own post, @handle or just 返信). Windows is pending.
+
 ## 2026-12-21 update (profile copy menu)
 
 - updated: [[author-tab]]
