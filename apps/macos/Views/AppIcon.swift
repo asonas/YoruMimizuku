@@ -18,6 +18,7 @@ enum AppIcon: String, CaseIterable, Sendable {
     case chevronRight = "chevron-right"
     case chevronUp = "chevron-up"
     case chevronsUpDown = "chevrons-up-down"
+    case cornerUpLeft = "corner-up-left"
     case circleArrowDown = "circle-arrow-down"
     case circleMinus = "circle-minus"
     case circlePlay = "circle-play"
