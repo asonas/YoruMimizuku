@@ -23,12 +23,15 @@ public final class DetailPaneModel: ObservableObject {
     private let makeThreadModel: @MainActor (String, PostDisplay?) -> ThreadViewModel
     private let makeAuthorModel: @MainActor (String) -> TimelineViewModel
     private let makeAuthorHeader: @MainActor (String, AuthorProfile?) -> ProfileHeaderViewModel
+    private let makeAuthorMediaModel: (@MainActor (String) -> TimelineViewModel)?
 
     public init(
         makeThreadModel: @escaping @MainActor (String, PostDisplay?) -> ThreadViewModel,
         makeAuthorModel: @escaping @MainActor (String) -> TimelineViewModel,
-        makeAuthorHeader: @escaping @MainActor (String, AuthorProfile?) -> ProfileHeaderViewModel
+        makeAuthorHeader: @escaping @MainActor (String, AuthorProfile?) -> ProfileHeaderViewModel,
+        makeAuthorMediaModel: (@MainActor (String) -> TimelineViewModel)? = nil
     ) {
+        self.makeAuthorMediaModel = makeAuthorMediaModel
         self.makeThreadModel = makeThreadModel
         self.makeAuthorModel = makeAuthorModel
         self.makeAuthorHeader = makeAuthorHeader
@@ -75,7 +78,8 @@ public final class DetailPaneModel: ObservableObject {
         show(.author(AuthorTab(
             did: did, handle: handle, displayName: displayName, avatarURL: avatarURL,
             model: makeAuthorModel(did),
-            header: makeAuthorHeader(did, initial)
+            header: makeAuthorHeader(did, initial),
+            mediaModel: makeAuthorMediaModel?(did)
         )))
     }
 

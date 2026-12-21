@@ -229,6 +229,13 @@ public struct PostDisplay: Identifiable, Equatable, Sendable {
     /// Whether the post carries images or a video.
     public var hasMedia: Bool { !images.isEmpty || video != nil }
 
+    /// Images and nothing else: no text (whitespace aside), video, quote or
+    /// link card. The design then lays the images under the author's name.
+    public var isImageOnly: Bool {
+        !images.isEmpty && video == nil && quote == nil && linkCard == nil
+            && body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// Whether the viewer has liked this post.
     public var isLiked: Bool { viewerLikeURI != nil }
     /// Whether the viewer has reposted this post.

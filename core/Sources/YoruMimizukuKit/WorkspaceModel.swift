@@ -93,6 +93,9 @@ public final class AuthorTab: Identifiable {
     public let avatarURL: URL?
     public let model: TimelineViewModel
     public let header: ProfileHeaderViewModel
+    /// The メディア tab's feed (`posts_with_media`), loaded when first shown;
+    /// nil where the page has no such tab.
+    public let mediaModel: TimelineViewModel?
 
     public init(
         did: String,
@@ -100,8 +103,10 @@ public final class AuthorTab: Identifiable {
         displayName: String,
         avatarURL: URL?,
         model: TimelineViewModel,
-        header: ProfileHeaderViewModel
+        header: ProfileHeaderViewModel,
+        mediaModel: TimelineViewModel? = nil
     ) {
+        self.mediaModel = mediaModel
         self.did = did
         self.handle = handle
         self.displayName = displayName
