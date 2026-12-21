@@ -491,10 +491,15 @@ private struct SidebarRow: View {
                             .font(.appSize(13, weight: .bold).monospacedDigit())
                             .foregroundStyle(theme.repost)
                     } else if let shortcut {
-                        Text(shortcut)
-                            .font(.appSize(13))
-                            .foregroundStyle(theme.secondaryText)
-                            .accessibilityHidden(true)
+                        // Sized to a wide key so the ⌘ lines up down the
+                        // column whatever the proportional key's width.
+                        ZStack(alignment: .leading) {
+                            Text("⌘M").hidden()
+                            Text(shortcut)
+                        }
+                        .font(.appSize(13))
+                        .foregroundStyle(theme.secondaryText)
+                        .accessibilityHidden(true)
                     }
                 }
                 trailingControls
