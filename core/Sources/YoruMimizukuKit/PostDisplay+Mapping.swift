@@ -80,6 +80,7 @@ extension PostDisplay {
             replyCount: post.replyCount ?? 0,
             repostCount: post.repostCount ?? 0,
             likeCount: post.likeCount ?? 0,
+            hasCounts: post.replyCount != nil && post.repostCount != nil && post.likeCount != nil,
             viewerLikeURI: post.viewer?.like,
             viewerRepostURI: post.viewer?.repost
         )

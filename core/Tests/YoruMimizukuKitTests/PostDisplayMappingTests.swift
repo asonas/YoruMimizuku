@@ -56,6 +56,14 @@ final class PostDisplayMappingTests: XCTestCase {
         XCTAssertEqual(display.likeCount, 3)
     }
 
+    func testKnowsWhetherTheCountsCameWithThePost() {
+        let counted = PostDisplay(FeedViewPost(post: post(text: "x", replyCount: 0, repostCount: 0, likeCount: 0)))
+        let uncounted = PostDisplay(FeedViewPost(post: post(text: "x")))
+
+        XCTAssertTrue(counted.hasCounts)
+        XCTAssertFalse(uncounted.hasCounts)
+    }
+
     func testMapsAdultSelfLabelToMediaWarning() {
         let display = PostDisplay(FeedViewPost(post: post(labels: [Label(val: "porn", src: "did:plc:alice")])))
 

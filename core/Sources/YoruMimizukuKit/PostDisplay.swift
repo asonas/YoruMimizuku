@@ -178,6 +178,10 @@ public struct PostDisplay: Identifiable, Equatable, Sendable {
     /// The post this one replies to, when its parent is available in the feed.
     public let replyParent: ReplyParent?
     public let replyCount: Int
+    /// Whether the counts came with the post. A post view may omit them; the
+    /// counts then read 0 but are unknown, and the UI leaves the numbers out
+    /// rather than claim 0.
+    public let hasCounts: Bool
     /// Counts and viewer state are `var` so an interaction can be reflected
     /// optimistically in place before the network round-trip confirms it.
     public var repostCount: Int
@@ -248,6 +252,7 @@ public struct PostDisplay: Identifiable, Equatable, Sendable {
         replyCount: Int = 0,
         repostCount: Int = 0,
         likeCount: Int = 0,
+        hasCounts: Bool = true,
         viewerLikeURI: String? = nil,
         viewerRepostURI: String? = nil
     ) {
@@ -273,6 +278,7 @@ public struct PostDisplay: Identifiable, Equatable, Sendable {
         self.replyCount = replyCount
         self.repostCount = repostCount
         self.likeCount = likeCount
+        self.hasCounts = hasCounts
         self.viewerLikeURI = viewerLikeURI
         self.viewerRepostURI = viewerRepostURI
     }
