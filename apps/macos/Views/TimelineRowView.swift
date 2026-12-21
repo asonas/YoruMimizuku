@@ -140,14 +140,32 @@ struct TimelineRowView: View, @MainActor Equatable {
         .help("@\(post.authorHandle) のページを開く")
     }
 
-    /// "〜がリポスト" from the feed, else "@x への返信" for a reply.
+    /// "〜がリポスト" from the feed, then whom a reply answers (a reposted
+    /// reply shows both, the repost first).
     @ViewBuilder
     private var whyLine: some View {
         if let context = post.contextLabel {
             whyLabel(context, icon: .`repeat`)
-        } else if !parentIsAbove, let parent = post.replyParent?.post {
-            whyLabel("@\(parent.authorHandle) への返信", icon: .reply)
         }
+        if !parentIsAbove, let reply = post.replyContext {
+            replyLabel(reply)
+        }
+    }
+
+    /// The design's reply line: read with the row, not a control of its own.
+    private func replyLabel(_ reply: ReplyContext) -> some View {
+        HStack(spacing: 6) {
+            Icon(.cornerUpLeft, size: 14)
+                .accessibilityHidden(true)
+            Text(reply.text)
+                .font(.appSize(12))
+                // A long handle gives way first, keeping 「への返信」.
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .foregroundStyle(theme.tertiaryText)
+        .frame(minHeight: 16)
+        .padding(.bottom, 1)
     }
 
     private func whyLabel(_ text: String, icon: AppIcon) -> some View {

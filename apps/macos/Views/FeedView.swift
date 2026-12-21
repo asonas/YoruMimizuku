@@ -16,6 +16,9 @@ struct FeedView: View {
     @Environment(\.displayScale) private var displayScale
 
     let now: Date
+    /// フォロー中 keeps the fetched order; other sources group self-threads.
+    /// Drawing, the first focus, j/k and scroll restore all read this order.
+    var order: FeedThreading.Order = .threaded
     var onImageTap: ([URL], Int) -> Void
     var onOpenConversation: (PostDisplay) -> Void
     /// Optional n-key new-post handler; when nil the shortcut is omitted.
@@ -102,7 +105,7 @@ struct FeedView: View {
         .background { if registersKeyboardShortcuts { postNavShortcuts } }
         .onChange(of: model.state) { _, _ in
             guard registersKeyboardShortcuts, focusedPostID == nil else { return }
-            focusedPostID = FeedThreading.arrange(model.posts).first?.id
+            focusedPostID = FeedThreading.items(model.posts, order: order).first?.id
         }
         .focusedSceneValue(\.postActions, registersKeyboardShortcuts ? focusedPost.map(actions(for:)) : nil)
         // A post arriving while the top is still on screen fires no new onAppear,
@@ -259,7 +262,7 @@ struct FeedView: View {
     }
 
     private func showNewPosts(_ proxy: ScrollViewProxy) {
-        if let first = FeedThreading.arrange(model.posts).first?.id {
+        if let first = FeedThreading.items(model.posts, order: order).first?.id {
             withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(first, anchor: .top) }
         }
         model.markHeadSeen()
@@ -298,7 +301,7 @@ struct FeedView: View {
     /// anchor survives the rebuild; and never overwrites a good anchor with `nil`.
     private func recordScrollAnchor() {
         guard hasRestored else { return }
-        let order = FeedThreading.arrange(model.posts).map(\.id)
+        let order = FeedThreading.items(model.posts, order: order).map(\.id)
         if let top = FeedScrollAnchor.topVisibleID(order: order, visible: visibleRows.ids) {
             model.scrollAnchorID = top
         }
@@ -317,7 +320,7 @@ struct FeedView: View {
     private func postList(_ posts: [PostDisplay], proxy: ScrollViewProxy) -> some View {
         // Same-thread posts are regrouped the way Bluesky's web feed shows them
         // (oldest first within the block, connector line, no divider inside).
-        let items = FeedThreading.arrange(posts)
+        let items = FeedThreading.items(posts, order: order)
         // Each row's predecessor, so a separator can hide next to the selection
         // and a reply right under its parent can drop its "@x への返信".
         let previousByID = Dictionary(
@@ -330,7 +333,10 @@ struct FeedView: View {
                     post: post, now: now,
                     showsCounts: displaySettings.showsReactionCounts,
                     canDelete: isOwnPost(post),
-                    parentIsAbove: post.replyParent.map { previousByID[item.id] == $0.post.id } ?? false,
+                    // Only a grouped self-thread may drop the line; in the fetched
+                    // order a reply always names its parent.
+                    parentIsAbove: order == .threaded
+                        && post.replyParent.map { previousByID[item.id] == $0.post.id } ?? false,
                     onImageTap: { urls, index in onImageTap(urls, index) },
                     onSelect: {
                         focusedPostID = post.id
@@ -464,7 +470,7 @@ struct FeedView: View {
 
     private func focusAdjacentPost(_ offset: Int) {
         // Navigate the displayed (thread-grouped) order, not the raw page order.
-        let ids = FeedThreading.arrange(model.posts).map(\.id)
+        let ids = FeedThreading.items(model.posts, order: order).map(\.id)
         guard !ids.isEmpty else { return }
         if let id = focusedPostID, let index = ids.firstIndex(of: id) {
             let target = max(0, min(ids.count - 1, index + offset))

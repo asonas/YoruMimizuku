@@ -266,7 +266,7 @@ struct MainWindowView: View {
         switch workspace.selection {
         case .home:
             FeedView(
-                model: model, now: now,
+                model: model, now: now, order: .fetched,
                 onImageTap: { urls, index in lightbox = ImageGallery(urls: urls, index: index) },
                 onOpenConversation: { detailPane.openConversation($0) },
                 onCompose: { compose(refreshing: model) },
