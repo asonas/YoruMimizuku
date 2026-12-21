@@ -21,6 +21,12 @@ Recent activity: `grep "^## " log.md | head -5`.
 - updated: [[timeline-streaming]], [[notifications]], [[app-shell]], [[windows]]
 - note: Windows holds new rows until requested and restores the reader's position. Documented shared reactions, menu commands and notification navigation.
 
+## 2026-12-21 update (profile copy menu)
+
+- updated: [[author-tab]]
+- sources: `apps/macos/Views/AuthorView.swift`
+- note: The macOS profile copy menu no longer offers the follower count, and its items are one line so the title sits centered.
+
 ## 2026-12-21 update (own page from the sidebar foot)
 
 - updated: [[app-shell]]

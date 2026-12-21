@@ -1,7 +1,7 @@
 ---
 title: Author (User) Tab
 type: behavior
-updated: 2026-12-20
+updated: 2026-12-21
 sources:
   - docs/adr/0026-macos-three-pane.md
   - docs/adr/0002-overall-design.md
@@ -35,7 +35,7 @@ Because `PostDisplay` carries no DID field, the author's DID is derived from the
 
 The tab is a profile header (avatar, display name, `@handle`, and bio when available) above the user's `app.bsky.feed.getAuthorFeed` posts, fetched with `filter=posts_and_author_threads`. The header captures the tapped avatar's basics so it renders instantly, then loads the full profile in the background; a failed profile load keeps the initial snapshot rather than surfacing an error, because the header is cosmetic. The feed reuses `FeedView`, so infinite scroll and the post action affordances come along unchanged; on macOS its j/k keys stay with the timeline column. The tab is strictly view-only — there is no follow or edit control (plan `2026-06-08-phase-c-author-tab` (git history) Tasks 1, 2, 7).
 
-On macOS the page follows the desktop design (2026-12-20): the detail pane's head names it プロフィール, with a … menu holding リストに追加 and, for someone other than the viewer, この人をミュート (the same actions a post's menu offers), and close. Below it the header shows a 56pt face, the name, the handle with a copy button whose native menu copies the handle (without @; disabled for `handle.invalid`), the DID or the follower count (digits only; disabled when unknown), the bio, and the followers / following / posts counts from `app.bsky.actor.getProfile`. A count the response leaves out shows as 「—」, never 0. The page uses the pane's side color, and the header keeps its full height above the feed (`apps/macos/Views/AuthorView.swift`, `apps/macos/Views/DetailPaneView.swift`).
+On macOS the page follows the desktop design (2026-12-20): the detail pane's head names it プロフィール, with a … menu holding リストに追加 and, for someone other than the viewer, この人をミュート (the same actions a post's menu offers), and close. Below it the header shows a 56pt face, the name, the handle with a copy button whose native menu copies the handle (without @; disabled for `handle.invalid`) or the DID (the follower count until 2026-12-21), the bio, and the followers / following / posts counts from `app.bsky.actor.getProfile`. A count the response leaves out shows as 「—」, never 0. The page uses the pane's side color, and the header keeps its full height above the feed (`apps/macos/Views/AuthorView.swift`, `apps/macos/Views/DetailPaneView.swift`).
 
 On [[windows]], the window's `IAccountClient` loads the feed with `AuthorFeedLoadAsync` (the C# core's `FeedService.GetAuthorFeedAsync`) and the header with `ProfileAsync` (`ProfileService.GetProfileAsync`). `AuthorViewModel` owns the profile snapshot plus a reused `TimelineViewModel` over `AuthorFeedLoadAsync`, and `AuthorView` renders the profile header above a nested `FeedView`. Feed and conversation avatars derive the DID from the post AT-URI; notification actors still open by handle because the grouped notification actor DTO has no DID, matching the accepted limitation below (`apps/windows/Interop/CoreAccountClient.cs`, `apps/windows/Core/FeedService.cs`, `apps/windows/App/ViewModels/AuthorViewModel.cs`, `apps/windows/App/Views/AuthorView.xaml.cs`).
 

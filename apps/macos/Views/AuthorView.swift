@@ -155,7 +155,7 @@ struct AuthorView: View {
 }
 
 /// The stacked-pages button beside the handle: a native menu that copies the
-/// handle, the DID or the follower count as plain text. An item whose value is
+/// handle or the DID as plain text. An item whose value is
 /// unknown is disabled, so nothing made up is ever copied.
 private struct ProfileCopyMenu: View {
     let profile: AuthorProfile
@@ -166,8 +166,6 @@ private struct ProfileCopyMenu: View {
         Menu {
             item("ハンドル", value: profile.copyableHandle)
             item("DID", value: profile.did)
-            Divider()
-            item("フォロワー数", value: profile.followersCount.map(String.init))
         } label: {
             Icon(.copy, size: 15)
                 .padding(7)
@@ -191,8 +189,9 @@ private struct ProfileCopyMenu: View {
             NSPasteboard.general.setString(value, forType: .string)
             toastCenter.show("\(noun)をコピーしました")
         } label: {
+            // One line: a second Text becomes a subtitle line, which leaves
+            // the title at the top of a taller item.
             Text(title)
-            Text(value ?? "—")
         }
         .disabled(value == nil)
         .accessibilityLabel("\(noun)をコピー")
