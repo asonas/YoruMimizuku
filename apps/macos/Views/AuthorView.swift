@@ -22,6 +22,8 @@ struct AuthorView: View {
     /// The signed-in account's DID, forwarded to the feed so the viewer's own posts
     /// (visible when this is the viewer's own author tab) offer a delete action.
     var currentDID: String? = nil
+    /// 投稿 first; each tab keeps its own scroll while the other is shown.
+    @State private var showsMedia = false
 
     init(
         tab: AuthorTab,
@@ -58,21 +60,74 @@ struct AuthorView: View {
                 // first, being less flexible than the feed.
                 .frame(minHeight: 0)
                 .layoutPriority(1)
-            FeedView(
-                model: tab.model, now: now,
-                onImageTap: onImageTap,
-                onOpenConversation: onOpenConversation,
-                onReply: onReply,
-                onQuote: onQuote,
-                onOpenAuthor: onOpenAuthor,
-                onOpenQuote: onOpenQuote,
-                currentDID: currentDID,
-                onMute: onMute,
-                registersKeyboardShortcuts: false,
-                background: theme.sidebar
-            )
+            if let mediaModel = tab.mediaModel {
+                tabBar
+                ZStack {
+                    postsFeed
+                        .opacity(showsMedia ? 0 : 1)
+                        .allowsHitTesting(!showsMedia)
+                        .accessibilityHidden(showsMedia)
+                    if showsMedia {
+                        AuthorMediaGrid(
+                            // A page opened from a mention may carry a handle; the
+                            // loaded profile names the DID.
+                            model: mediaModel, authorDID: header.profile?.did ?? tab.did,
+                            onImageTap: onImageTap, onOpenConversation: onOpenConversation
+                        )
+                        .background(theme.sidebar)
+                    }
+                }
+            } else {
+                postsFeed
+            }
         }
         .task { await header.load() }
+    }
+
+    private var postsFeed: some View {
+        FeedView(
+            model: tab.model, now: now,
+            onImageTap: onImageTap,
+            onOpenConversation: onOpenConversation,
+            onReply: onReply,
+            onQuote: onQuote,
+            onOpenAuthor: onOpenAuthor,
+            onOpenQuote: onOpenQuote,
+            currentDID: currentDID,
+            onMute: onMute,
+            registersKeyboardShortcuts: false,
+            background: theme.sidebar
+        )
+    }
+
+    /// 投稿 and メディア in two halves, the shown one in the accent color over
+    /// a line.
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            tabButton("投稿", selected: !showsMedia) { showsMedia = false }
+            tabButton("メディア", selected: showsMedia) { showsMedia = true }
+        }
+        .frame(height: 44)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(theme.divider).frame(height: 1)
+        }
+    }
+
+    private func tabButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.appSize(14, weight: .semibold))
+                .foregroundStyle(selected ? theme.accent : theme.secondaryText)
+                .padding(.horizontal, 12)
+                .frame(maxHeight: .infinity)
+                .overlay(alignment: .bottom) {
+                    if selected { Rectangle().fill(theme.accent).frame(height: 2) }
+                }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     /// The desktop design's profile: face, name, handle with the copy menu,

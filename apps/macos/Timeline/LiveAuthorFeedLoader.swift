@@ -14,12 +14,19 @@ struct LiveAuthorFeedLoader: TimelineLoading {
     let actor: String
     /// The window's account, which this reads and writes as.
     let accountDID: String
+    /// `getAuthorFeed`'s filter: the 投稿 tab's default, or
+    /// `posts_with_media` for メディア.
+    var filter: String = "posts_and_author_threads"
 
-    init(accountManager: AccountManager, config: OAuthClientConfig = .yoruMimizuku, actor: String, accountDID: String) {
+    init(
+        accountManager: AccountManager, config: OAuthClientConfig = .yoruMimizuku, actor: String, accountDID: String,
+        filter: String = "posts_and_author_threads"
+    ) {
         self.accountManager = accountManager
         self.config = config
         self.actor = actor
         self.accountDID = accountDID
+        self.filter = filter
     }
 
     func loadPage(cursor: String?) async throws -> TimelinePage {
@@ -36,7 +43,7 @@ struct LiveAuthorFeedLoader: TimelineLoading {
             refreshToken: context.account.refreshToken,
             actor: actor,
             cursor: cursor,
-            filter: "posts_and_author_threads"
+            filter: filter
         )
 
         try context.persist(result.refreshed)

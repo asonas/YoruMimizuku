@@ -336,7 +336,16 @@ private struct AuthenticatedRootView: View {
             wrappedValue: DetailPaneModel(
                 makeThreadModel: makeThreadModel,
                 makeAuthorModel: makeAuthorModel,
-                makeAuthorHeader: makeAuthorHeader
+                makeAuthorHeader: makeAuthorHeader,
+                makeAuthorMediaModel: { authorDID in
+                    TimelineViewModel(
+                        loader: LiveAuthorFeedLoader(
+                            accountManager: accountManager, actor: authorDID, accountDID: did, filter: "posts_with_media"
+                        ),
+                        interactor: LivePostInteractor(accountManager: accountManager, accountDID: did),
+                        interactions: interactions
+                    )
+                }
             )
         )
         self.accountDID = did
