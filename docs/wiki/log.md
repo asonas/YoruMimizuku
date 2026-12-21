@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-21 update (macOS timeline row height)
+
+- sources: `FeedView.swift`, `FeedRowLayoutTests.swift`
+- updated: [[macos]]
+- note: Documented how the timeline keeps reactions visible when a post wraps onto another line.
+
 ## 2026-12-20 update (Windows desktop posting and recovery)
 
 - sources: `MainWindow.Composer.cs`, `ComposerPane.xaml.cs`, `ComposerViewModel.cs`, `DraftStore.cs`, `PostService.cs`, `ComposerTests.cs`

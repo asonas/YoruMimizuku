@@ -315,8 +315,8 @@ struct FeedView: View {
     /// measured) keep that stale slot height until a full re-layout — a normal body
     /// re-render (e.g. the per-second `now` tick) does not revisit it — leaving a
     /// blank gap below the row that only collapses on scroll or scene-phase change.
-    /// `List` measures variable row heights correctly and recycles rows, so the gap
-    /// never appears and memory stays bounded.
+    /// `List` recycles rows. `FeedRowLayout` handles text wrapping onto an
+    /// extra line before the table has updated its row height.
     private func postList(_ posts: [PostDisplay], proxy: ScrollViewProxy) -> some View {
         // Same-thread posts are regrouped the way Bluesky's web feed shows them
         // (oldest first within the block, connector line, no divider inside).
@@ -367,9 +367,7 @@ struct FeedView: View {
                         .onTapGesture { select(post) }
                 }
                 .rowHoverHighlight(isFocused: post.id == focusedPostID)
-                .background {
-                    if item.id == items.first?.id { EdgeToEdgeListColumn().frame(width: 0, height: 0) }
-                }
+                .background { FeedRowLayout() }
                 .overlay(alignment: .top) {
                     // The design's full-width separator, hidden around the selection.
                     if let previous = previousByID[item.id], post.id != focusedPostID, previous != focusedPostID {
@@ -400,7 +398,6 @@ struct FeedView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .environment(\.defaultMinListRowHeight, 0)
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.size.width
         } action: { _ in
@@ -600,26 +597,45 @@ struct FeedView: View {
     }
 }
 
-/// Lets a `List` row span the whole column. SwiftUI's `List` is an `NSTableView`
+/// Tracks the full size SwiftUI lays out for a post, including its actions.
+/// Also lets a row span the whole column. SwiftUI's `List` is an `NSTableView`
 /// whose single column sits inside half of `intercellSpacing.width` (17pt) on each
 /// side, so a row's content, and the selection and hover fill drawn in it, stop
 /// 8pt short of the column edges. No `listStyle` removes it (plain keeps 8pt,
 /// bordered 6, inset and sidebar 16) and `listRowInsets` only moves content inside
-/// the cell. Placed in one row, this drops the spacing from the row's table and
-/// stretches the column over it. AppKit keeps the column at the table's width
-/// from then on, so a resized column needs no further call.
-private struct EdgeToEdgeListColumn: NSViewRepresentable {
+/// the cell. The first row to attach removes that spacing for the whole table.
+private struct FeedRowLayout: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { Anchor() }
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     private final class Anchor: NSView {
+        private weak var row: NSTableRowView?
+
+        override func layout() {
+            super.layout()
+            // The text may already wrap at the new width while the table
+            // still reserves the old height. Only ask AppKit to size the
+            // row again when its content has actually outgrown the slot.
+            guard let row else { return }
+            let available = row.bounds.height
+            // Ignore rounding. Reading fittingSize can lay out the cell,
+            // so avoid it on the common path where the post already fits.
+            guard bounds.height > available + 1, row.fittingSize.height > available + 1 else { return }
+            row.invalidateIntrinsicContentSize()
+        }
+
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            row = nil
+            guard window != nil else { return }
             var ancestor = superview
-            while let view = ancestor, !(view is NSTableView) { ancestor = view.superview }
-            guard let table = ancestor as? NSTableView else { return }
+            while let view = ancestor, !(view is NSTableView) {
+                if let rowView = view as? NSTableRowView { row = rowView }
+                ancestor = view.superview
+            }
+            guard let table = ancestor as? NSTableView, table.intercellSpacing.width != 0 else { return }
             // Deferred: the table is still inserting this row.
             DispatchQueue.main.async {
                 guard table.intercellSpacing.width != 0 else { return }

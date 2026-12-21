@@ -6,6 +6,8 @@ sources:
   - docs/adr/0002-overall-design.md
   - apps/macos/Persistence/FilterFileStore.swift
   - apps/macos/Views/RootView.swift
+  - apps/macos/Views/FeedView.swift
+  - apps/macosTests/FeedRowLayoutTests.swift
   - apps/macos/Views/TimelineRowView.swift
   - apps/macos/Views/ConversationView.swift
   - apps/macos/Views/WorkspaceCommands.swift
@@ -67,7 +69,9 @@ The feed (`apps/macos/Views/FeedView.swift`) renders its rows with a SwiftUI `Li
 
 `LazyVStack` lays rows out from an *estimated* height before each row is actually measured. On the first layout pass a row can be assigned a slot taller than its content, and a normal body re-render — including the per-second relative-time (`now`) tick that the window already drives ([[app-shell]]) — does **not** revisit that estimate. The result is a blank gap below the row that only collapses when a full re-layout is forced (scrolling the row off and back, or a scene-phase change such as backgrounding the app). The gap was reproducible at launch, independent of the row's text length, width, `AttributedString` rich-text vs plain text, `.fixedSize`, and `.textSelection` — i.e. it is a `LazyVStack` slot-estimation artifact, not a content-measurement one.
 
-A plain `VStack` measures every row eagerly and sidesteps the estimation, but realizing the whole feed at once is not viable (~98% CPU and ~1 GB memory on a long timeline). `List` is the middle ground: it measures variable row heights correctly (no phantom gap) and recycles rows (bounded memory). The cost is that `List` brings its own chrome, which is neutralized per-row with `.listRowInsets(EdgeInsets())`, `.listRowSeparator(.hidden)` (each row draws its own `Divider` so the separator color follows the theme), `.listRowBackground(Color.clear)`, plus `.scrollContentBackground(.hidden)` and `.environment(\.defaultMinListRowHeight, 0)` on the list. j/k focus still scrolls via `ScrollViewReader.scrollTo`, and the loading / failed / empty states render outside the `List` in a plain `ScrollView`. The same row view ([[timeline-streaming]]) is reused unchanged.
+A plain `VStack` measures every row eagerly, which cost about 98% CPU and 1 GB of memory on a long timeline. `List` recycles rows and measures their individual heights. The feed removes the default insets, separators and background so each post can draw its own full-width highlight and separator. j/k focus scrolls via `ScrollViewReader.scrollTo`. The loading, failed and empty states render in a separate `ScrollView` ([[timeline-streaming]]).
+
+When a post wraps onto another line, the next post must start below the full row of actions, even before a scroll or a like updates the list. On macOS the underlying `NSTableView` can still reserve the previous height after SwiftUI has wrapped the text. If the post outgrows that space, `FeedRowLayout` checks the row’s fitting height and asks AppKit to recalculate it (`apps/macos/Views/FeedView.swift`, `apps/macosTests/FeedRowLayoutTests.swift`).
 
 In long sessions, rows with media in the right-hand rail sometimes kept the table height of the stacked layout and showed a blank gap under the post (for example 414pt for a row whose rail layout needs 247pt). Switching tabs, which rebuilds the `List`, cleared it. The action that leaves the stale height was not identified. Rows now decide stacked vs media-rail layout from the width their layout pass is offered instead of a width stored in `FeedView` state, so a row can lay out stacked only when the table offers it a narrow width ([[timeline-media-layout]]).
 

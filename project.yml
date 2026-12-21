@@ -136,6 +136,13 @@ targets:
       - apps/macos/Media/RemoteImage.swift
       - apps/macos/Catalog/CatalogRegistry.swift
       - apps/macos/Views/ComposerTextView.swift
+      - apps/macos/Views/FeedView.swift
+      - apps/macos/Views/TimelineRowView.swift
+      - apps/macos/Views/DetailChrome.swift
+      - apps/macos/Views/PostImageStrip.swift
+      - apps/macos/Views/InlineVideoView.swift
+      - apps/macos/Views/ConversationView.swift
+      - apps/macos/Views/WorkspaceCommands.swift
       - apps/macos/Views/PostRowView.swift
       - apps/macos/Views/ListMembershipMenu.swift
       - apps/macos/Views/DraggedAuthor.swift
