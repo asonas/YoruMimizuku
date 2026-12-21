@@ -21,6 +21,12 @@ Recent activity: `grep "^## " log.md | head -5`.
 - updated: [[timeline-streaming]], [[notifications]], [[app-shell]], [[windows]]
 - note: Windows holds new rows until requested and restores the reader's position. Documented shared reactions, menu commands and notification navigation.
 
+## 2026-12-21 update (image-only posts and the メディア tab)
+
+- updated: [[timeline-media-layout]], [[author-tab]]
+- sources: `core/Sources/YoruMimizukuKit/AuthorMedia.swift`, `apps/macos/Views/TimelineRowView.swift`, `apps/macos/Views/AuthorMediaGrid.swift`, `apps/macos/Views/AuthorView.swift`
+- note: On macOS a post of images alone lays them in one row under the name, and the author page gains 投稿 / メディア tabs with a three-column media grid. Windows is not changed.
+
 ## 2026-12-21 update (フォロー中 in fetched order)
 
 - updated: [[timeline-streaming]]
