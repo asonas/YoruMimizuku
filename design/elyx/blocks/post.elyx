@@ -83,7 +83,7 @@ export entry = frame {
   fill: c.night.base,
   border: {color: c.night.edge, sides: .bottom},
   padding: [19px, 24px, 13px],
-  children: [replyContext, face, main],
+  children: [face, main],
 
   face = frame {
     width: 42px,
@@ -95,7 +95,7 @@ export entry = frame {
   main = frame {
     width: 100%,
     layout: {stack: {direction: .column, item-gap: 9px}},
-    children: [header, body, photo, bar],
+    children: [header, replyContext, body, photo, bar],
 
     header = frame {
       width: 100%,
@@ -162,11 +162,8 @@ export entry = frame {
   }
 
   replyContext = frame {
-    left: 80px,
-    top: 19px,
     height: 16px,
     display: .none,
-    ignore-stack: .true,
     layout: {stack: {align-items: .center, item-gap: 6px}},
     children: [glyph, label],
 
@@ -239,6 +236,16 @@ export nightEntry = frame : entry {
       fill[0].color: d.dark.body
     }
 
+    replyContext {
+      label {
+        fill[0].color: d.dark.muted
+      }
+
+      glyph {
+        fill[0].color: d.dark.muted
+      }
+    }
+
     header {
       time {
         fill[0].color: d.dark.muted
@@ -251,16 +258,6 @@ export nightEntry = frame : entry {
       author {
         fill[0].color: d.dark.ink
       }
-    }
-  }
-
-  replyContext {
-    label {
-      fill[0].color: d.dark.muted
-    }
-
-    glyph {
-      fill[0].color: d.dark.muted
     }
   }
 }
