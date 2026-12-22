@@ -13,7 +13,10 @@ import "resources/assets/square.svg" as square
 import "blocks/author.elyx" as author
 import "resources/assets/arrow-left.svg" as back
 import "blocks/gallery.elyx" as g
+import "resources/assets/alps/1493246507139-91e8fad9978e.jpg" as dusk
+import "resources/assets/alps/1500530855697-b586d89ba3ee.jpg" as road
 import "resources/assets/alps/1519681393784-d120267933ba.jpg" as stars
+import "resources/assets/hills-4x5.jpg" as hills
 
 macOS = frame {
   left: 0px,
@@ -627,6 +630,22 @@ macOSMedia = frame : macOSProfile {
 
   workspace {
     profile {
+      gallery {
+        four {
+          fill[0].image.ref: dusk
+        }
+
+        one {
+          fill[0].image.ref: road,
+
+          badge {
+            display: .none
+          }
+        }
+
+        display: .visible
+      }
+
       tabs {
         media {
           label {
@@ -652,10 +671,6 @@ macOSMedia = frame : macOSProfile {
       stream {
         display: .none
       }
-
-      gallery {
-        display: .visible
-      }
     }
 
     timeline {
@@ -677,7 +692,11 @@ macOSMedia = frame : macOSProfile {
       }
 
       third {
+        padding-bottom: 9px,
+
         main {
+          overrides: [insert(photos, after = chat.p.entry.main.photo)],
+
           photo {
             fill[0].image.ref: stars,
             height: 128px,
@@ -686,16 +705,13 @@ macOSMedia = frame : macOSProfile {
               display: .none
             }
 
-            corner-radius: 8px,
-            display: .visible
+            corner-radius: 8px
           }
 
           body {
             display: .none
           }
         }
-
-        padding-bottom: 9px
       }
 
       second {
@@ -716,20 +732,25 @@ macOSMedia = frame : macOSProfile {
       }
 
       first {
-        padding-top: 14px,
-        padding-bottom: 9px,
-
         main {
-          overrides: [insert(photos, after = chat.p.entry.main.photo)],
-
           photo {
-            display: .none
+            fill[0].image.ref: road,
+            fill[0].image.sizing: .fit,
+            width: 240px,
+            height: 360px,
+
+            alt {
+              display: .none
+            }
           }
 
           body {
             display: .none
           }
         }
+
+        padding-top: 14px,
+        padding-bottom: 9px
       }
     }
   }
@@ -754,6 +775,22 @@ macOSMediaDark = frame : macOSProfileDark {
 
   workspace {
     profile {
+      gallery {
+        four {
+          fill[0].image.ref: dusk
+        }
+
+        one {
+          fill[0].image.ref: road,
+
+          badge {
+            display: .none
+          }
+        }
+
+        display: .visible
+      }
+
       tabs {
         media {
           label {
@@ -779,10 +816,6 @@ macOSMediaDark = frame : macOSProfileDark {
       stream {
         display: .none
       }
-
-      gallery {
-        display: .visible
-      }
     }
 
     timeline {
@@ -804,7 +837,11 @@ macOSMediaDark = frame : macOSProfileDark {
       }
 
       third {
+        padding-bottom: 9px,
+
         main {
+          overrides: [insert(photos, after = chat.p.entry.main.photo)],
+
           photo {
             fill[0].image.ref: stars,
             height: 128px,
@@ -813,16 +850,13 @@ macOSMediaDark = frame : macOSProfileDark {
               display: .none
             }
 
-            corner-radius: 8px,
-            display: .visible
+            corner-radius: 8px
           }
 
           body {
             display: .none
           }
         }
-
-        padding-bottom: 9px
       }
 
       second {
@@ -843,20 +877,25 @@ macOSMediaDark = frame : macOSProfileDark {
       }
 
       first {
-        padding-top: 14px,
-        padding-bottom: 9px,
-
         main {
-          overrides: [insert(photos, after = chat.p.entry.main.photo)],
-
           photo {
-            display: .none
+            fill[0].image.ref: road,
+            fill[0].image.sizing: .fit,
+            width: 240px,
+            height: 360px,
+
+            alt {
+              display: .none
+            }
           }
 
           body {
             display: .none
           }
         }
+
+        padding-top: 14px,
+        padding-bottom: 9px
       }
     }
   }
@@ -883,6 +922,8 @@ windowsMedia = frame : windowsProfile {
       stream {
         shared {
           main {
+            overrides: [insert(preview, after = chat.p.entry.main.photo)],
+
             photo {
               fill[0].image.ref: stars,
               height: 128px,
@@ -891,7 +932,6 @@ windowsMedia = frame : windowsProfile {
                 display: .none
               }
 
-              display: .visible,
               corner-radius: 8px
             }
 
@@ -903,10 +943,15 @@ windowsMedia = frame : windowsProfile {
 
         latest {
           main {
-            overrides: [insert(preview, after = chat.p.entry.main.photo)],
-
             photo {
-              display: .none
+              fill[0].image.ref: road,
+              fill[0].image.sizing: .fit,
+              width: 192px,
+              height: 288px,
+
+              alt {
+                display: .none
+              }
             }
 
             body {
@@ -936,7 +981,11 @@ windowsMedia = frame : windowsProfile {
       }
 
       third {
+        padding-bottom: 9px,
+
         main {
+          overrides: [insert(photos, after = chat.p.entry.main.photo)],
+
           photo {
             fill[0].image.ref: stars,
             height: 128px,
@@ -945,16 +994,13 @@ windowsMedia = frame : windowsProfile {
               display: .none
             }
 
-            corner-radius: 8px,
-            display: .visible
+            corner-radius: 8px
           }
 
           body {
             display: .none
           }
         }
-
-        padding-bottom: 9px
       }
 
       second {
@@ -975,20 +1021,25 @@ windowsMedia = frame : windowsProfile {
       }
 
       first {
-        padding-top: 14px,
-        padding-bottom: 9px,
-
         main {
-          overrides: [insert(photos, after = chat.p.entry.main.photo)],
-
           photo {
-            display: .none
+            fill[0].image.ref: road,
+            fill[0].image.sizing: .fit,
+            width: 240px,
+            height: 360px,
+
+            alt {
+              display: .none
+            }
           }
 
           body {
             display: .none
           }
         }
+
+        padding-top: 14px,
+        padding-bottom: 9px
       }
     }
   }
@@ -1021,6 +1072,8 @@ windowsMediaDark = frame : windowsProfileDark {
       stream {
         shared {
           main {
+            overrides: [insert(preview, after = chat.p.entry.main.photo)],
+
             photo {
               fill[0].image.ref: stars,
               height: 128px,
@@ -1029,7 +1082,6 @@ windowsMediaDark = frame : windowsProfileDark {
                 display: .none
               }
 
-              display: .visible,
               corner-radius: 8px
             }
 
@@ -1041,10 +1093,15 @@ windowsMediaDark = frame : windowsProfileDark {
 
         latest {
           main {
-            overrides: [insert(preview, after = chat.p.entry.main.photo)],
-
             photo {
-              display: .none
+              fill[0].image.ref: road,
+              fill[0].image.sizing: .fit,
+              width: 192px,
+              height: 288px,
+
+              alt {
+                display: .none
+              }
             }
 
             body {
@@ -1074,7 +1131,11 @@ windowsMediaDark = frame : windowsProfileDark {
       }
 
       third {
+        padding-bottom: 9px,
+
         main {
+          overrides: [insert(photos, after = chat.p.entry.main.photo)],
+
           photo {
             fill[0].image.ref: stars,
             height: 128px,
@@ -1083,16 +1144,13 @@ windowsMediaDark = frame : windowsProfileDark {
               display: .none
             }
 
-            corner-radius: 8px,
-            display: .visible
+            corner-radius: 8px
           }
 
           body {
             display: .none
           }
         }
-
-        padding-bottom: 9px
       }
 
       second {
@@ -1113,20 +1171,25 @@ windowsMediaDark = frame : windowsProfileDark {
       }
 
       first {
-        padding-top: 14px,
-        padding-bottom: 9px,
-
         main {
-          overrides: [insert(photos, after = chat.p.entry.main.photo)],
-
           photo {
-            display: .none
+            fill[0].image.ref: road,
+            fill[0].image.sizing: .fit,
+            width: 240px,
+            height: 360px,
+
+            alt {
+              display: .none
+            }
           }
 
           body {
             display: .none
           }
         }
+
+        padding-top: 14px,
+        padding-bottom: 9px
       }
     }
   }
@@ -1146,5 +1209,253 @@ windowsMediaDark = frame : windowsProfileDark {
   preview = frame : g.strip {
     width: 100%,
     height: 104px
+  }
+}
+
+macOSPortrait = frame : macOSMedia {
+  left: 9300px,
+  top: 0px,
+
+  workspace {
+    timeline {
+      first {
+        main {
+          body {
+            display: .visible,
+            contents: "朝の光が、少しずつ岩肌を赤く染めていく。\nこの道の先で、ようやく最初の町が見えました。"
+          }
+        }
+      }
+    }
+  }
+}
+
+@with-context(appearance="dark")
+macOSPortraitDark = frame : macOSMediaDark {
+  left: 9300px,
+  top: 1120px,
+
+  workspace {
+    timeline {
+      first {
+        main {
+          body {
+            display: .visible,
+            contents: "朝の光が、少しずつ岩肌を赤く染めていく。\nこの道の先で、ようやく最初の町が見えました。"
+          }
+        }
+      }
+    }
+  }
+}
+
+windowsPortrait = frame : windowsMedia {
+  left: 10840px,
+  top: 0px,
+
+  workspace {
+    timeline {
+      first {
+        main {
+          body {
+            contents: "朝の光が、少しずつ岩肌を赤く染めていく。\nこの道の先で、ようやく最初の町が見えました。",
+            display: .visible
+          }
+        }
+      }
+    }
+
+    profile {
+      stream {
+        latest {
+          main {
+            body {
+              contents: "朝の光が、少しずつ岩肌を赤く染めていく。\nこの道の先で、ようやく最初の町が見えました。",
+              display: .visible
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@with-context(appearance="dark")
+windowsPortraitDark = frame : windowsMediaDark {
+  left: 10840px,
+  top: 1120px,
+
+  workspace {
+    timeline {
+      first {
+        main {
+          body {
+            contents: "朝の光が、少しずつ岩肌を赤く染めていく。\nこの道の先で、ようやく最初の町が見えました。",
+            display: .visible
+          }
+        }
+      }
+    }
+
+    profile {
+      stream {
+        latest {
+          main {
+            body {
+              contents: "朝の光が、少しずつ岩肌を赤く染めていく。\nこの道の先で、ようやく最初の町が見えました。",
+              display: .visible
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+macOSFourFive = frame : macOSPortrait {
+  left: 12380px,
+  top: 0px,
+
+  workspace {
+    timeline {
+      first {
+        main {
+          photo {
+            fill[0].image.ref: hills,
+            width: 288px
+          }
+
+          body {
+            contents: "朝もやの中、遠くの山まで一枚ずつ重なって見えた。"
+          }
+        }
+      }
+    }
+
+    profile {
+      gallery {
+        one {
+          fill[0].image.ref: hills
+        }
+
+        five {
+          fill[0].image.ref: road
+        }
+      }
+    }
+  }
+}
+
+@with-context(appearance="dark")
+macOSFourFiveDark = frame : macOSPortraitDark {
+  left: 12380px,
+  top: 1120px,
+
+  workspace {
+    timeline {
+      first {
+        main {
+          photo {
+            fill[0].image.ref: hills,
+            width: 288px
+          }
+
+          body {
+            contents: "朝もやの中、遠くの山まで一枚ずつ重なって見えた。"
+          }
+        }
+      }
+    }
+
+    profile {
+      gallery {
+        one {
+          fill[0].image.ref: hills
+        }
+
+        five {
+          fill[0].image.ref: road
+        }
+      }
+    }
+  }
+}
+
+windowsFourFive = frame : windowsPortrait {
+  left: 13920px,
+  top: 0px,
+
+  workspace {
+    timeline {
+      first {
+        main {
+          photo {
+            fill[0].image.ref: hills,
+            width: 288px
+          }
+
+          body {
+            contents: "朝もやの中、遠くの山まで一枚ずつ重なって見えた。"
+          }
+        }
+      }
+    }
+
+    profile {
+      stream {
+        latest {
+          main {
+            photo {
+              fill[0].image.ref: hills,
+              width: 230.4px
+            }
+
+            body {
+              contents: "朝もやの中、遠くの山まで一枚ずつ重なって見えた。"
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@with-context(appearance="dark")
+windowsFourFiveDark = frame : windowsPortraitDark {
+  left: 13920px,
+  top: 1120px,
+
+  workspace {
+    timeline {
+      first {
+        main {
+          photo {
+            fill[0].image.ref: hills,
+            width: 288px
+          }
+
+          body {
+            contents: "朝もやの中、遠くの山まで一枚ずつ重なって見えた。"
+          }
+        }
+      }
+    }
+
+    profile {
+      stream {
+        latest {
+          main {
+            photo {
+              fill[0].image.ref: hills,
+              width: 230.4px
+            }
+
+            body {
+              contents: "朝もやの中、遠くの山まで一枚ずつ重なって見えた。"
+            }
+          }
+        }
+      }
+    }
   }
 }
