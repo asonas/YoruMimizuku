@@ -2,10 +2,10 @@ import SwiftUI
 import BlueskyCore
 import YoruMimizukuKit
 
-/// A post in a timeline list, as in the desktop design: a 42pt avatar beside
-/// one column of the repost line, header (name, verification check, handle,
-/// time), the reply line, body clamped to four lines, small media thumbnails, tags
-/// (sensitive media, quote) and the reaction counts. Full media, link cards and
+/// A post in a timeline list, as in the desktop design: the context line
+/// (repost / reply) above a 42pt avatar beside one column of header (name,
+/// verification check, handle, time), body clamped to four lines, small media
+/// thumbnails, tags (sensitive media, quote) and the reaction counts. Full media, link cards and
 /// quoted posts are read in the detail pane.
 struct TimelineRowView: View, @MainActor Equatable {
     let post: PostDisplay
@@ -61,21 +61,24 @@ struct TimelineRowView: View, @MainActor Equatable {
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            contextLines
+                .simultaneousGesture(TapGesture().onEnded { onActivate() })
+            rowContent
+        }
+        .padding(.horizontal, CGFloat(DesignMetrics.desktopPostHorizontalPadding))
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        .contextMenu { contextMenu }
+        .modifier(ListMembershipPrefetch(context: listMembership, authorDID: ATURI.repo(post.id)))
+    }
+
+    private var rowContent: some View {
         HStack(alignment: .top, spacing: CGFloat(DesignMetrics.desktopAvatarGap)) {
             avatar
             VStack(alignment: .leading, spacing: 3) {
-                Group {
-                    if let context = post.contextLabel {
-                        whyLabel(context, icon: .`repeat`)
-                    }
-                    header
-                    // Under the name line, so it reads as the body's preface
-                    // and the name line starts where a plain post's does.
-                    if !parentIsAbove, let reply = post.replyContext {
-                        replyLabel(reply)
-                    }
-                }
-                .simultaneousGesture(TapGesture().onEnded { onActivate() })
+                header
+                    .simultaneousGesture(TapGesture().onEnded { onActivate() })
                 if post.isImageOnly, post.mediaWarning == nil {
                     // Nothing to read beside them: the images take the
                     // row's width under the name.
@@ -96,11 +99,6 @@ struct TimelineRowView: View, @MainActor Equatable {
                 }
             }
         }
-        .padding(.horizontal, CGFloat(DesignMetrics.desktopPostHorizontalPadding))
-        .padding(.top, 12)
-        .padding(.bottom, 10)
-        .contextMenu { contextMenu }
-        .modifier(ListMembershipPrefetch(context: listMembership, authorDID: ATURI.repo(post.id)))
     }
 
     private var bodyText: some View {
@@ -155,29 +153,38 @@ struct TimelineRowView: View, @MainActor Equatable {
         .help("@\(post.authorHandle) のページを開く")
     }
 
-    /// The design's reply line: read with the row, not a control of its own.
-    private func replyLabel(_ reply: ReplyContext) -> some View {
-        HStack(spacing: 6) {
-            Icon(.cornerUpLeft, size: 14)
+    /// The row's context above the name line, "〜がリポスト" then whom a
+    /// reply answers (a reposted reply shows both). One slot for both, as in
+    /// the design: the text starts at the name's left edge and the glyph
+    /// hangs into the avatar column, so the line never reads as a name.
+    @ViewBuilder
+    private var contextLines: some View {
+        if let context = post.contextLabel {
+            contextLine(context, icon: .`repeat`)
+        }
+        if !parentIsAbove, let reply = post.replyContext {
+            // A long handle gives way first, keeping 「への返信」.
+            contextLine(reply.text, icon: .cornerUpLeft, truncation: .middle)
+        }
+    }
+
+    /// Read with the row, not a control of its own.
+    private func contextLine(_ text: String, icon: AppIcon, truncation: Text.TruncationMode = .tail) -> some View {
+        HStack(spacing: Self.contextGlyphGap) {
+            Icon(icon, size: 14)
                 .accessibilityHidden(true)
-            Text(reply.text)
+                .frame(width: Self.avatarSize + CGFloat(DesignMetrics.desktopAvatarGap) - Self.contextGlyphGap,
+                       alignment: .trailing)
+            Text(text)
                 .font(.appSize(12))
-                // A long handle gives way first, keeping 「への返信」.
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .truncationMode(truncation)
         }
         .foregroundStyle(theme.tertiaryText)
         .frame(minHeight: 16)
-        .padding(.bottom, 1)
     }
 
-    private func whyLabel(_ text: String, icon: AppIcon) -> some View {
-        Label { Text(text) } icon: { Icon(icon, size: 13) }
-            .font(.appSize(11))
-            .foregroundStyle(theme.tertiaryText)
-            .lineLimit(1)
-            .labelStyle(.titleAndIcon)
-    }
+    private static let contextGlyphGap: CGFloat = 6
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
