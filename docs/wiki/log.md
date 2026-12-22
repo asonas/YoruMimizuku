@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-22 update (one context line for replies and reposts)
+
+- sources: `TimelineRowView.swift`, `design/elyx/IMPLEMENTATION-REPLIES.md`
+- updated: [[timeline-streaming]]
+- note: The reply label goes back above the name line and shares one context slot with 「〜がリポスト」: text at the name's left edge, glyph hanging into the avatar column, avatar aligned with the name line. Windows was asked to follow.
+
 ## 2026-12-22 update (reply label under the name line)
 
 - sources: `TimelineRowView.swift`, `design/elyx/IMPLEMENTATION-REPLIES.md`
