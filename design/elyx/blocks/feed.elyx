@@ -89,6 +89,7 @@ export feed = frame {
 
   second = frame : p.entry {
     width: 100%,
+    padding-top: 39px,
 
     face {
       fill[0].image.ref: ken
@@ -136,20 +137,20 @@ export feed = frame {
           contents: "川瀬 直"
         }
       }
+    }
 
-      replyContext {
-        label {
-          contents: "@sora.bsky.social への返信"
-        }
-
-        display: .visible
+    replyContext {
+      label {
+        contents: "@sora.bsky.social への返信"
       }
+
+      display: .visible
     }
   }
 
   credit = frame {
     layout: {stack: {align-items: .center, item-gap: 6px}},
-    padding: [16px, 0px, 0px, 80px],
+    padding: [16px, 0px, 0px, 60px],
     children: [glyph, label],
 
     glyph = asset {
@@ -226,6 +227,7 @@ export feed = frame {
 
   fourth = frame : p.entry {
     width: 100%,
+    padding-top: 39px,
 
     face {
       fill[0].image.ref: yoru
@@ -273,14 +275,14 @@ export feed = frame {
           contents: "ひろき"
         }
       }
+    }
 
-      replyContext {
-        label {
-          contents: "自分の投稿への返信"
-        }
-
-        display: .visible
+    replyContext {
+      label {
+        contents: "自分の投稿への返信"
       }
+
+      display: .visible
     }
   }
 

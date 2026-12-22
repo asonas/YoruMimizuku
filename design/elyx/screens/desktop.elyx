@@ -11,11 +11,11 @@ import "resources/assets/panel-left.svg" as panel
 import "resources/assets/minus.svg" as minIcon
 import "resources/assets/square.svg" as square
 import "blocks/author.elyx" as author
+import "resources/assets/arrow-left.svg" as back
 import "blocks/gallery.elyx" as g
 import "resources/assets/alps/1493246507139-91e8fad9978e.jpg" as dusk
 import "resources/assets/alps/1500530855697-b586d89ba3ee.jpg" as road
 import "resources/assets/alps/1519681393784-d120267933ba.jpg" as stars
-import "resources/assets/arrow-left.svg" as back
 import "resources/assets/hills-4x5.jpg" as hills
 
 macOS = frame {
@@ -684,10 +684,10 @@ macOSMedia = frame : macOSProfile {
           body {
             display: .none
           }
+        }
 
-          replyContext {
-            display: .none
-          }
+        replyContext {
+          display: .none
         }
       }
 
@@ -724,10 +724,10 @@ macOSMedia = frame : macOSProfile {
           body {
             display: .none
           }
+        }
 
-          replyContext {
-            display: .none
-          }
+        replyContext {
+          display: .none
         }
       }
 
@@ -829,10 +829,10 @@ macOSMediaDark = frame : macOSProfileDark {
           body {
             display: .none
           }
+        }
 
-          replyContext {
-            display: .none
-          }
+        replyContext {
+          display: .none
         }
       }
 
@@ -869,10 +869,10 @@ macOSMediaDark = frame : macOSProfileDark {
           body {
             display: .none
           }
+        }
 
-          replyContext {
-            display: .none
-          }
+        replyContext {
+          display: .none
         }
       }
 
@@ -973,10 +973,10 @@ windowsMedia = frame : windowsProfile {
           body {
             display: .none
           }
+        }
 
-          replyContext {
-            display: .none
-          }
+        replyContext {
+          display: .none
         }
       }
 
@@ -1013,10 +1013,10 @@ windowsMedia = frame : windowsProfile {
           body {
             display: .none
           }
+        }
 
-          replyContext {
-            display: .none
-          }
+        replyContext {
+          display: .none
         }
       }
 
@@ -1123,10 +1123,10 @@ windowsMediaDark = frame : windowsProfileDark {
           body {
             display: .none
           }
+        }
 
-          replyContext {
-            display: .none
-          }
+        replyContext {
+          display: .none
         }
       }
 
@@ -1163,10 +1163,10 @@ windowsMediaDark = frame : windowsProfileDark {
           body {
             display: .none
           }
+        }
 
-          replyContext {
-            display: .none
-          }
+        replyContext {
+          display: .none
         }
       }
 
