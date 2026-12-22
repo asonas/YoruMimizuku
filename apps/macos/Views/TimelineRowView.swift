@@ -3,8 +3,8 @@ import BlueskyCore
 import YoruMimizukuKit
 
 /// A post in a timeline list, as in the desktop design: a 42pt avatar beside
-/// one column of why-line (repost / reply), header (name, verification check,
-/// handle, time), body clamped to four lines, small media thumbnails, tags
+/// one column of the repost line, header (name, verification check, handle,
+/// time), the reply line, body clamped to four lines, small media thumbnails, tags
 /// (sensitive media, quote) and the reaction counts. Full media, link cards and
 /// quoted posts are read in the detail pane.
 struct TimelineRowView: View, @MainActor Equatable {
@@ -65,8 +65,15 @@ struct TimelineRowView: View, @MainActor Equatable {
             avatar
             VStack(alignment: .leading, spacing: 3) {
                 Group {
-                    whyLine
+                    if let context = post.contextLabel {
+                        whyLabel(context, icon: .`repeat`)
+                    }
                     header
+                    // Under the name line, so it reads as the body's preface
+                    // and the name line starts where a plain post's does.
+                    if !parentIsAbove, let reply = post.replyContext {
+                        replyLabel(reply)
+                    }
                 }
                 .simultaneousGesture(TapGesture().onEnded { onActivate() })
                 if post.isImageOnly, post.mediaWarning == nil {
@@ -146,18 +153,6 @@ struct TimelineRowView: View, @MainActor Equatable {
         .modifier(AuthorDragSource(post: post))
         .accessibilityLabel("@\(post.authorHandle) のプロフィール")
         .help("@\(post.authorHandle) のページを開く")
-    }
-
-    /// "〜がリポスト" from the feed, then whom a reply answers (a reposted
-    /// reply shows both, the repost first).
-    @ViewBuilder
-    private var whyLine: some View {
-        if let context = post.contextLabel {
-            whyLabel(context, icon: .`repeat`)
-        }
-        if !parentIsAbove, let reply = post.replyContext {
-            replyLabel(reply)
-        }
     }
 
     /// The design's reply line: read with the row, not a control of its own.
