@@ -5,7 +5,6 @@ using System.Linq;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using YoruMimizuku.App.ViewModels;
 using ReadingPosition = YoruMimizuku.Core.ReadingPosition;
@@ -41,7 +40,7 @@ internal sealed class ReadingList<T> where T : class
 
     private void OnLoaded(object sender, RoutedEventArgs args)
     {
-        if (_scroll is not null || FindScrollViewer(_list) is not { } scroll) return;
+        if (_scroll is not null || ViewTree.Find<ScrollViewer>(_list) is not { } scroll) return;
         _scroll = scroll;
         _order = null;
         scroll.ViewChanged += OnViewChanged;
@@ -169,16 +168,5 @@ internal sealed class ReadingList<T> where T : class
             _restoring = false;
             Capture();
         }
-    }
-
-    private static ScrollViewer? FindScrollViewer(DependencyObject root)
-    {
-        if (root is ScrollViewer sv) return sv;
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var result = FindScrollViewer(VisualTreeHelper.GetChild(root, i));
-            if (result is not null) return result;
-        }
-        return null;
     }
 }
