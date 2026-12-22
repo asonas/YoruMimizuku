@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-22 update (reply label under the name line)
+
+- sources: `TimelineRowView.swift`, `design/elyx/IMPLEMENTATION-REPLIES.md`
+- updated: [[timeline-streaming]]
+- note: macOS and the Elyx design move a reply row's 「〜への返信」 line from above the author to under the name line, above the body. Windows was asked to follow.
+
 ## 2026-12-21 update (macOS timeline row height)
 
 - sources: `FeedView.swift`, `FeedRowLayoutTests.swift`
