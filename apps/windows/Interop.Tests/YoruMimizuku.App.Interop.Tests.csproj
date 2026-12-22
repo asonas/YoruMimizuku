@@ -18,9 +18,14 @@
     <ProjectReference Include="..\Interop\YoruMimizuku.App.Interop.csproj" />
   </ItemGroup>
 
-  <!-- Exercise the actual composer without loading WinUI. -->
+  <!-- Exercise the view models without loading WinUI. -->
   <ItemGroup>
     <Compile Include="..\App\ViewModels\ComposerViewModel.cs" Link="ComposerViewModel.cs" />
+    <Compile Include="..\App\ViewModels\TimelineViewModel.cs" Link="TimelineViewModel.cs" />
+    <Compile Include="..\App\ViewModels\ReadingState.cs" Link="ReadingState.cs" />
+    <Compile Include="..\App\ViewModels\PostItem.cs" Link="PostItem.cs" />
+    <Compile Include="..\App\Services\AtUri.cs" Link="AtUri.cs" />
+    <Compile Include="..\App\Services\RelativeTime.cs" Link="RelativeTime.cs" />
     <Compile Include="..\App\Mvvm\ObservableObject.cs" Link="ObservableObject.cs" />
   </ItemGroup>
 

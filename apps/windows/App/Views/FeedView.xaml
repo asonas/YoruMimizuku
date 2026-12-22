@@ -7,6 +7,33 @@
     xmlns:views="using:YoruMimizuku.App.Views"
     xmlns:vm="using:YoruMimizuku.App.ViewModels">
 
+    <UserControl.Resources>
+        <!-- The text shares the author column. A 14-DIP icon hangs 6 DIPs to its left. -->
+        <Style x:Key="ContextIcon" TargetType="Viewbox">
+            <Setter Property="Width" Value="14" />
+            <Setter Property="Height" Value="14" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="-20,0,0,0" />
+            <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+        </Style>
+        <Style x:Key="ContextPath" TargetType="Path">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="StrokeThickness" Value="2" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="Stroke" Value="{ThemeResource AppTertiaryTextBrush}" />
+        </Style>
+        <Style x:Key="ContextText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{ThemeResource AppTertiaryTextBrush}" />
+        </Style>
+    </UserControl.Resources>
+
     <Grid Background="{ThemeResource AppBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -16,7 +43,7 @@
         <CommandBar x:Name="Commands" Grid.Row="0" DefaultLabelPosition="Right" Background="Transparent">
             <CommandBar.Content>
                 <Button Margin="8,3" Click="OnIncomingClick" Content="{x:Bind Vm.Reading.Label, Mode=OneWay}"
-                        Visibility="{x:Bind Vm.Reading.ButtonVisibility, Mode=OneWay}"
+                        Visibility="{x:Bind Vm.Reading.ShowsButton, Mode=OneWay}"
                         Background="{ThemeResource AppNavSelectionBrush}" Foreground="{ThemeResource AppLinkBrush}" />
             </CommandBar.Content>
             <AppBarButton Icon="Refresh" Label="更新" Click="OnRefreshClick" ToolTipService.ToolTip="新着を読み込む (Ctrl+R)" />
@@ -55,110 +82,126 @@
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vm:PostItem">
                     <Border BorderBrush="{ThemeResource AppHairlineBrush}"
-                            BorderThickness="{x:Bind RowBorderThickness, Mode=OneWay}" Padding="{x:Bind views:FeedView.PostPadding}"
+                            BorderThickness="{x:Bind views:FeedView.RowBorder(ConnectsToNext), Mode=OneWay}" Padding="{x:Bind views:FeedView.PostPadding}"
                             Background="Transparent" Tag="{x:Bind}" Tapped="OnRowTapped">
-                        <StackPanel Spacing="3">
-                            <!-- Repost / context header -->
-                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="{x:Bind views:FeedView.ContextMargin}"
-                                        Visibility="{x:Bind ContextVisibility}">
-                                <FontIcon Glyph="&#xE8EE;" FontSize="11" Foreground="{ThemeResource AppTertiaryTextBrush}" />
-                                <TextBlock Text="{x:Bind ContextLabel}" FontSize="12" Foreground="{ThemeResource AppTertiaryTextBrush}" />
+                        <Grid ColumnSpacing="{x:Bind core:DesignMetrics.AvatarGap}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="1" Margin="0,0,0,4" Visibility="{x:Bind HasContext, Mode=OneWay}">
+                                <Grid MinHeight="16" Visibility="{x:Bind ShowsRepost}">
+                                    <Viewbox Style="{StaticResource ContextIcon}">
+                                        <Path Style="{StaticResource ContextPath}"
+                                              Data="M2 9L5 6L8 9 M13 18H7A2 2 0 0 1 5 16V6 M22 15L19 18L16 15 M11 6H17A2 2 0 0 1 19 8V18" />
+                                    </Viewbox>
+                                    <TextBlock Text="{x:Bind ContextLabel}" Style="{StaticResource ContextText}"
+                                               TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                                <Grid MinHeight="16" Visibility="{x:Bind ShowsReply, Mode=OneWay}"
+                                      AutomationProperties.Name="{x:Bind ReplyMarkerText}">
+                                    <Viewbox Style="{StaticResource ContextIcon}">
+                                        <Path Style="{StaticResource ContextPath}"
+                                              Data="M20 20V13A4 4 0 0 0 16 9H4 M9 14L4 9L9 4" />
+                                    </Viewbox>
+                                    <Grid HorizontalAlignment="Left">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{x:Bind ReplyHandle}" Style="{StaticResource ContextText}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" Text="{x:Bind ReplySuffix}" Style="{StaticResource ContextText}" />
+                                    </Grid>
+                                </Grid>
                             </StackPanel>
-                            <!-- Reply marker -->
-                            <Button Margin="{x:Bind views:FeedView.ContextMargin}" Background="Transparent" BorderThickness="0"
-                                    Padding="0" HorizontalAlignment="Left" Visibility="{x:Bind ReplyVisibility, Mode=OneWay}"
-                                    Tag="{x:Bind}" Click="OnReplyMarkerClick">
-                                <TextBlock Text="{x:Bind ReplyMarkerText}" FontSize="12"
-                                           Foreground="{ThemeResource AppLinkBrush}" />
-                            </Button>
 
-                            <Grid ColumnSpacing="{x:Bind core:DesignMetrics.AvatarGap}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
+                            <Grid Grid.Row="1" VerticalAlignment="Stretch">
+                                <!-- Web-style thread connector dropping to the grouped reply below -->
+                                <Rectangle Width="2" Fill="{ThemeResource AppHairlineBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                                           Margin="0,42,0,0"
+                                           Visibility="{x:Bind ConnectsToNext, Mode=OneWay}" />
+                                <PersonPicture Width="{x:Bind core:DesignMetrics.AvatarSize}" Height="{x:Bind core:DesignMetrics.AvatarSize}" VerticalAlignment="Top"
+                                               ProfilePicture="{x:Bind views:FeedView.Avatar(AvatarUrl)}" Tag="{x:Bind}"
+                                               Tapped="OnAvatarTapped"
+                                               CanDrag="True" DragStarting="OnAvatarDragStarting" />
+                            </Grid>
 
-                                <Grid Grid.Column="0" VerticalAlignment="Stretch">
-                                    <!-- Web-style thread connector dropping to the grouped reply below -->
-                                    <Rectangle Width="2" Fill="{ThemeResource AppHairlineBrush}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Stretch"
-                                               Margin="0,42,0,0"
-                                               Visibility="{x:Bind ConnectorBottomVisibility, Mode=OneWay}" />
-                                    <PersonPicture Width="{x:Bind core:DesignMetrics.AvatarSize}" Height="{x:Bind core:DesignMetrics.AvatarSize}" VerticalAlignment="Top"
-                                                   ProfilePicture="{x:Bind Avatar}" Tag="{x:Bind}"
-                                                   Tapped="OnAvatarTapped"
-                                                   CanDrag="True" DragStarting="OnAvatarDragStarting" />
+                            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+                                <Grid ColumnSpacing="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button MaxWidth="150" Background="Transparent" BorderThickness="0" Padding="0"
+                                            Tag="{x:Bind}" Click="OnAuthorClick">
+                                        <TextBlock Text="{x:Bind AuthorDisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{ThemeResource AppTextBrush}" />
+                                    </Button>
+                                    <Button Grid.Column="1" HorizontalAlignment="Left"
+                                            Background="Transparent" BorderThickness="0" Padding="0"
+                                            Tag="{x:Bind}" Click="OnAuthorClick">
+                                        <TextBlock Text="{x:Bind AuthorHandleAt}" FontSize="12"
+                                                   Foreground="{ThemeResource AppTertiaryTextBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind RelativeTime}" FontSize="12"
+                                               Foreground="{ThemeResource AppTertiaryTextBrush}"
+                                               FontFamily="Consolas" />
                                 </Grid>
 
-                                <StackPanel Grid.Column="1" Spacing="4">
-                                    <Grid ColumnSpacing="6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <Button MaxWidth="150" Background="Transparent" BorderThickness="0" Padding="0"
-                                                Tag="{x:Bind}" Click="OnAuthorClick">
-                                            <TextBlock Text="{x:Bind AuthorDisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                                                       Foreground="{ThemeResource AppTextBrush}" />
-                                        </Button>
-                                        <Button Grid.Column="1" HorizontalAlignment="Left"
-                                                Background="Transparent" BorderThickness="0" Padding="0"
-                                                Tag="{x:Bind}" Click="OnAuthorClick">
-                                            <TextBlock Text="{x:Bind AuthorHandleAt}" FontSize="12"
-                                                       Foreground="{ThemeResource AppTertiaryTextBrush}"
-                                                       TextTrimming="CharacterEllipsis" />
-                                        </Button>
-                                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind RelativeTime}" FontSize="12"
-                                                   Foreground="{ThemeResource AppTertiaryTextBrush}"
-                                                   FontFamily="Consolas" />
-                                    </Grid>
+                                <!-- Body and media. UpdateContentLayout stacks them, or at a
+                                     region width of 680 or more moves the media column into a
+                                     300-wide rail on the right (TimelineLayout). -->
+                                <Grid x:Name="ContentLayout" Tag="{x:Bind}"
+                                      SizeChanged="OnContentLayoutSizeChanged">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="0" />
+                                    </Grid.ColumnDefinitions>
 
-                                    <!-- Body and media. UpdateContentLayout stacks them, or at a
-                                         region width of 680 or more moves the media column into a
-                                         300-wide rail on the right (TimelineLayout). -->
-                                    <Grid x:Name="ContentLayout" Tag="{x:Bind}"
-                                          SizeChanged="OnContentLayoutSizeChanged">
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="0" />
-                                        </Grid.ColumnDefinitions>
+                                    <!-- Rich body (facets) populated in OnContainerContentChanging -->
+                                    <RichTextBlock x:Name="BodyRich" TextWrapping="Wrap"
+                                                   IsTextSelectionEnabled="True" />
 
-                                        <!-- Rich body (facets) populated in OnContainerContentChanging -->
-                                        <RichTextBlock x:Name="BodyRich" TextWrapping="Wrap"
-                                                       IsTextSelectionEnabled="True" />
+                                    <StackPanel x:Name="MediaColumn" Grid.Row="1" Spacing="4">
+                                        <!-- Media (image grid + video poster) with a tap-to-reveal
+                                             sensitive-content curtain, populated in OnContainerContentChanging -->
+                                        <Grid x:Name="MediaHost" Margin="0,3,0,0" HorizontalAlignment="Left" MaxWidth="440">
+                                            <StackPanel x:Name="MediaContents" Spacing="5">
+                                                <Grid x:Name="ImagesHost" Visibility="{x:Bind HasImages}"
+                                                      ColumnSpacing="5" RowSpacing="5" />
+                                                <Border x:Name="VideoHost" Visibility="Collapsed" HorizontalAlignment="Left" />
+                                            </StackPanel>
+                                            <Button x:Name="MediaCurtain" Visibility="Collapsed" CornerRadius="{x:Bind views:FeedView.MediaRadius}"
+                                                    HorizontalAlignment="Stretch" Background="#FF222222" MinHeight="96"
+                                                    Click="OnMediaCurtainClick" />
+                                        </Grid>
 
-                                        <StackPanel x:Name="MediaColumn" Grid.Row="1" Spacing="4">
-                                            <!-- Media (image grid + video poster) with a tap-to-reveal
-                                                 sensitive-content curtain, populated in OnContainerContentChanging -->
-                                            <Grid x:Name="MediaHost" Margin="0,3,0,0" HorizontalAlignment="Left" MaxWidth="440">
-                                                <StackPanel Spacing="5">
-                                                    <Grid x:Name="ImagesHost" Visibility="{x:Bind ImagesVisibility}"
-                                                          ColumnSpacing="5" RowSpacing="5" />
-                                                    <Border x:Name="VideoHost" Visibility="Collapsed" HorizontalAlignment="Left" />
-                                                </StackPanel>
-                                                <Border x:Name="MediaCurtain" Visibility="Collapsed" CornerRadius="{x:Bind views:FeedView.MediaRadius}"
-                                                        Background="#E61A1A1A" Tapped="OnMediaCurtainTapped" />
-                                            </Grid>
+                                        <!-- External link preview card populated in OnContainerContentChanging -->
+                                        <Border x:Name="LinkCardHost" Margin="0,3,0,0" Visibility="Collapsed"
+                                                HorizontalAlignment="Left" />
+                                    </StackPanel>
+                                </Grid>
 
-                                            <!-- External link preview card populated in OnContainerContentChanging -->
-                                            <Border x:Name="LinkCardHost" Margin="0,3,0,0" Visibility="Collapsed"
-                                                    HorizontalAlignment="Left" />
-                                        </StackPanel>
-                                    </Grid>
+                                <!-- Quote post (record embed) card populated in OnContainerContentChanging -->
+                                <Border x:Name="QuoteHost" Margin="0,3,0,0" Visibility="Collapsed"
+                                        HorizontalAlignment="Left" />
 
-                                    <!-- Quote post (record embed) card populated in OnContainerContentChanging -->
-                                    <Border x:Name="QuoteHost" Margin="0,3,0,0" Visibility="Collapsed"
-                                            HorizontalAlignment="Left" />
-
-                                    <views:PostActions x:Name="Actions" Margin="0,3,0,0" />
-                                </StackPanel>
-                            </Grid>
-                        </StackPanel>
+                                <views:PostActions x:Name="Actions" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </Grid>
                     </Border>
                 </DataTemplate>
             </ListView.ItemTemplate>
@@ -168,7 +211,7 @@
                       HorizontalAlignment="Center" VerticalAlignment="Center" />
 
         <!-- Classified failed-state (offline / rate-limited / server / unknown) with retry -->
-        <StackPanel Grid.Row="1" Visibility="{x:Bind Vm.ErrorVisibility, Mode=OneWay}"
+        <StackPanel Grid.Row="1" Visibility="{x:Bind Vm.HasError, Mode=OneWay}"
                     HorizontalAlignment="Center" VerticalAlignment="Center"
                     Spacing="8" MaxWidth="360" Margin="24" Padding="16" CornerRadius="8"
                     Background="{ThemeResource AppErrorTintBrush}">

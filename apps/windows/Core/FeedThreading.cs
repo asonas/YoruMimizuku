@@ -14,6 +14,8 @@ public sealed record ThreadedFeedItem(string Id, bool ConnectsToPrevious, bool C
 /// <summary>Groups self-threads in a feed page the way Bluesky's web client shows them.</summary>
 public static class FeedThreading
 {
+    public enum Order { Threaded, Fetched }
+
     /// <summary>
     /// Rearranges a newest-first page: a reply chain by one author on the page becomes
     /// one block, oldest first, at the position of the block's newest member. A reply

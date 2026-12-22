@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 using YoruMimizuku.App.Services;
@@ -55,7 +56,7 @@ public sealed partial class PostActions : UserControl
         ReplyCount.Text = post.ReplyCount.ToString();
         AutomationProperties.SetName(Reply, $"返信、{post.ReplyCount} 件");
         RepostCount.Text = post.RepostCount.ToString();
-        Repost.Foreground = post.RepostBrush;
+        Repost.Foreground = (Brush)Application.Current.Resources[post.IsReposted ? "AppRepostBrush" : "AppTertiaryTextBrush"];
         Reposted.Visibility = post.IsReposted ? Visibility.Visible : Visibility.Collapsed;
         RepostItem.Text = post.RepostActionText;
         RepostItem.IsEnabled = !post.IsSendingRepost;
@@ -63,7 +64,7 @@ public sealed partial class PostActions : UserControl
         AutomationProperties.SetItemStatus(Repost, post.IsReposted ? "リポスト済み" : "未リポスト");
         Like.IsEnabled = !post.Actions.Like.IsSending;
         Heart.Glyph = post.LikeGlyph;
-        Like.Foreground = post.LikeBrush;
+        Like.Foreground = (Brush)Application.Current.Resources[post.IsLiked ? "AppLikeBrush" : "AppTertiaryTextBrush"];
         LikeCount.Text = post.LikeCount.ToString();
         AutomationProperties.SetName(Like, $"{post.LikeActionText}、{post.LikeCount} 件");
         AutomationProperties.SetItemStatus(Like, post.IsLiked ? "いいね済み" : "未選択");

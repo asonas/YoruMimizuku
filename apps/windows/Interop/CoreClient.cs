@@ -72,9 +72,6 @@ public sealed class CoreClient(ISecureStorage storage, HttpMessageHandler transp
 
     public Task<LinkCardDto?> OgpLoadAsync(string url) => CoreOperations.OgpLoadAsync(previews, url);
 
-    public Task<List<ArrangeResultDto>> FeedArrangeAsync(IReadOnlyList<ArrangeItemDto> items) =>
-        Task.FromResult(CoreOperations.FeedArrange(items));
-
     /// <summary>Throws <see cref="UnknownAccountException"/> when <paramref name="did"/> is not signed in.</summary>
     public IAccountClient ForAccount(string did) =>
         accountClients.GetOrAdd(did, d => new CoreAccountClient(

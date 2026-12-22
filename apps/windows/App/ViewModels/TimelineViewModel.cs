@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
-using Microsoft.UI.Xaml;
 using YoruMimizuku.App.Interop;
 using YoruMimizuku.App.Mvvm;
 using YoruMimizuku.App.Services;
@@ -19,6 +18,7 @@ public sealed class TimelineViewModel : ObservableObject
 {
     private readonly Func<string?, Task<TimelinePageDto>> _loadPage;
     private readonly Core.MutedAuthors _muted;
+    private readonly Core.FeedThreading.Order _order;
 
     /// <summary>The account this feed reads as and acts as (like, repost, delete, compose).</summary>
     public IAccountClient Account { get; }
@@ -41,13 +41,7 @@ public sealed class TimelineViewModel : ObservableObject
     public string? FailureMessage { get => _failureMessage; private set => SetProperty(ref _failureMessage, value); }
 
     private bool _hasError;
-    public bool HasError
-    {
-        get => _hasError;
-        private set { if (SetProperty(ref _hasError, value)) OnPropertyChanged(nameof(ErrorVisibility)); }
-    }
-
-    public Visibility ErrorVisibility => HasError ? Visibility.Visible : Visibility.Collapsed;
+    public bool HasError { get => _hasError; private set => SetProperty(ref _hasError, value); }
 
     public ReadingState Reading { get; } = new();
     private readonly Core.PendingRows<PostItem> _pending = new(post => post.RowKey);
@@ -57,16 +51,18 @@ public sealed class TimelineViewModel : ObservableObject
     public bool CanLoadMore => _cursor is not null;
 
     /// <param name="muted">The window's muted authors, whose posts every page leaves out.</param>
-    public TimelineViewModel(IAccountClient account, Core.MutedAuthors muted, Func<string?, Task<TimelinePageDto>> loadPage)
+    public TimelineViewModel(IAccountClient account, Core.MutedAuthors muted, Func<string?, Task<TimelinePageDto>> loadPage,
+        Core.FeedThreading.Order order = Core.FeedThreading.Order.Threaded)
     {
         Account = account;
         _muted = muted;
         _loadPage = loadPage;
+        _order = order;
     }
 
     /// <summary>Home timeline feed.</summary>
     public static TimelineViewModel Home(IAccountClient account, Core.MutedAuthors muted) =>
-        new(account, muted, cursor => account.TimelineLoadAsync(cursor));
+        new(account, muted, cursor => account.TimelineLoadAsync(cursor), Core.FeedThreading.Order.Fetched);
 
     public async Task LoadAsync()
     {
@@ -88,7 +84,7 @@ public sealed class TimelineViewModel : ObservableObject
             _loaded = true;
             _cursor = page.Cursor;
             OnPropertyChanged(nameof(CanLoadMore));
-            await ApplyThreadingAsync();
+            ApplyThreading();
             // A page made only of muted posts leaves no row to scroll to, so the next
             // page would never be requested; fetch it now, as macOS does.
             if (Posts.Count == 0 && page.Posts.Count > 0) await LoadMoreAsync();
@@ -134,7 +130,7 @@ public sealed class TimelineViewModel : ObservableObject
             Reading.PendingCount = _pending.Count;
             _cursor = page.Cursor == _cursor ? null : page.Cursor;
             OnPropertyChanged(nameof(CanLoadMore));
-            await ApplyThreadingAsync();
+            ApplyThreading();
         }
         catch { /* keep current rows; a later scroll retries */ }
         finally { IsLoadingMore = false; }
@@ -169,7 +165,7 @@ public sealed class TimelineViewModel : ObservableObject
         var index = 0;
         foreach (var post in _pending.Take()) Posts.Insert(index++, post);
         Reading.PendingCount = 0;
-        await ApplyThreadingAsync();
+        ApplyThreading();
         Reading.ShowHead();
     }
 
@@ -186,16 +182,23 @@ public sealed class TimelineViewModel : ObservableObject
         {
             if (_muted.Hides(Posts[i].Id)) Posts.RemoveAt(i);
         }
-        if (before != Posts.Count) _ = ApplyThreadingAsync();
+        if (before != Posts.Count) ApplyThreading();
     }
 
     /// Use a distinct key per repost. Resolve a parent URI to the original row
     /// when present, falling back to its first repost before grouping in the core
     /// (FeedThreading), then reorder the collection in place with Move (preserving
     /// item containers and scroll) and stamp each row's connector flags.
-    private async Task ApplyThreadingAsync()
+    private void ApplyThreading()
     {
         if (Posts.Count == 0) return;
+        if (_order == Core.FeedThreading.Order.Fetched)
+        {
+            // Following already has its display order, including accepted arrivals.
+            foreach (var post in Posts) post.SetThreadConnectors(false, false);
+            return;
+        }
+
         var items = new List<ArrangeItemDto>(Posts.Count);
         var parentKeys = Posts.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.FirstOrDefault(p => p.RowKey == p.Id)?.RowKey ?? g.First().RowKey);
         foreach (var p in Posts)
@@ -204,9 +207,7 @@ public sealed class TimelineViewModel : ObservableObject
             items.Add(new ArrangeItemDto(p.RowKey, p.AuthorDid ?? "", p.CreatedAt, parent));
         }
 
-        List<ArrangeResultDto> arranged;
-        try { arranged = await App.Client.FeedArrangeAsync(items); }
-        catch { return; }
+        var arranged = CoreOperations.FeedArrange(items);
         if (arranged.Count != Posts.Count) return;
 
         var byId = new Dictionary<string, PostItem>(Posts.Count);
@@ -243,7 +244,7 @@ public sealed class TimelineViewModel : ObservableObject
             foreach (var (post, index) in removed) Posts.Insert(Math.Min(index, Posts.Count), post);
             throw;
         }
-        finally { await ApplyThreadingAsync(); }
+        finally { ApplyThreading(); }
     }
 
     public void RemoveDeleted(string id)
@@ -252,6 +253,6 @@ public sealed class TimelineViewModel : ObservableObject
         Reading.PendingCount = _pending.Count;
         var removed = Posts.Where(post => post.Id == id).ToList();
         foreach (var post in removed) Posts.Remove(post);
-        if (removed.Count != 0) _ = ApplyThreadingAsync();
+        if (removed.Count != 0) ApplyThreading();
     }
 }

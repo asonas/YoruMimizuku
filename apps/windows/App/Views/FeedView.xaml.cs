@@ -20,8 +20,10 @@ namespace YoruMimizuku.App.Views;
 public sealed partial class FeedView : UserControl
 {
     public static Thickness PostPadding => new(DesignMetrics.PostHorizontalPadding, 12, DesignMetrics.PostHorizontalPadding, 10);
-    public static Thickness ContextMargin => new(DesignMetrics.AvatarSize + DesignMetrics.AvatarGap, 0, 0, 0);
     public static CornerRadius MediaRadius => new(DesignMetrics.MediaCornerRadius);
+    public static Thickness RowBorder(bool connectsToNext) => new(0, 0, 0, connectsToNext ? 0 : 1);
+    public static ImageSource? Avatar(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var image) ? new BitmapImage(image) : null;
 
     public TimelineViewModel Vm { get; }
     private readonly WorkspaceViewModel _workspace;
@@ -78,10 +80,15 @@ public sealed partial class FeedView : UserControl
     {
         if (args.InRecycleQueue || args.Item is not PostItem post) return;
         if (args.ItemContainer?.ContentTemplateRoot is not FrameworkElement root) return;
-        if (root.FindName("BodyRich") is RichTextBlock rich) PostBody.Fill(rich, post.Segments, _workspace);
+        if (root.FindName("BodyRich") is RichTextBlock rich)
+        {
+            rich.Visibility = post.IsImageOnly ? Visibility.Collapsed : Visibility.Visible;
+            PostBody.Fill(rich, post.Segments, _workspace);
+        }
         if (root.FindName("ContentLayout") is Grid layout) UpdateContentLayout(layout, post, layout.ActualWidth);
         if (root.FindName("VideoHost") is Border videoHost) PopulateVideo(videoHost, post);
-        if (root.FindName("MediaCurtain") is Border curtain) PopulateCurtain(curtain, post);
+        if (root.FindName("MediaCurtain") is Button curtain && root.FindName("MediaContents") is StackPanel contents)
+            PopulateCurtain(curtain, contents, post);
         if (root.FindName("LinkCardHost") is Border cardHost) PopulateLinkCard(cardHost, post);
         if (root.FindName("QuoteHost") is Border quoteHost) PopulateQuote(quoteHost, post);
         if (root.FindName("Actions") is PostActions actions)
@@ -112,7 +119,7 @@ public sealed partial class FeedView : UserControl
         }
 
         var measured = regionWidth > 0;
-        var wide = measured && post.HasReflowMedia &&
+        var wide = measured && !post.IsImageOnly && post.HasReflowMedia &&
                    TimelineLayout.Placement(regionWidth) == TimelineMediaPlacement.Reflow;
         layout.ColumnSpacing = wide ? TimelineLayout.ColumnGap : 0;
         layout.ColumnDefinitions[1].Width = new GridLength(wide ? TimelineLayout.MediaRailWidth : 0);
@@ -120,9 +127,12 @@ public sealed partial class FeedView : UserControl
         Grid.SetColumn(column, wide ? 1 : 0);
 
         var mediaWidth = wide ? TimelineLayout.MediaRailWidth : Math.Min(NarrowMediaMaxWidth, measured ? regionWidth : NarrowMediaMaxWidth);
-        media.Width = post.HasImages ? mediaWidth : double.NaN;
-        if (images.Tag is (string id, double width) && id == post.Id && Math.Abs(width - mediaWidth) < 0.5) return;
-        images.Tag = (post.Id, mediaWidth);
+        media.MaxWidth = post.IsImageOnly ? double.PositiveInfinity : NarrowMediaMaxWidth;
+        media.HorizontalAlignment = post.IsImageOnly ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+        media.Width = post.HasImages && !post.IsImageOnly ? mediaWidth : double.NaN;
+        if (images.Tag is (PostItem item, double width) && item == post &&
+            (post.IsImageOnly || Math.Abs(width - mediaWidth) < 0.5)) return;
+        images.Tag = (post, mediaWidth);
         PopulateImages(images, post, mediaWidth);
     }
 
@@ -135,6 +145,12 @@ public sealed partial class FeedView : UserControl
         host.RowDefinitions.Clear();
         var images = post.Images;
         if (images.Count == 0) return;
+
+        if (post.IsImageOnly)
+        {
+            PostImageStrip.Populate(host, images, _workspace);
+            return;
+        }
 
         var single = images.Count == 1;
         var columns = single ? 1 : 2;
@@ -527,13 +543,15 @@ public sealed partial class FeedView : UserControl
     /// adult/graphic content label, the Windows analogue of the macOS blur. (WinUI
     /// has no cheap subtree blur, so the media is covered rather than blurred —
     /// equivalent gating.)
-    private void PopulateCurtain(Border curtain, PostItem post)
+    private static void PopulateCurtain(Button curtain, StackPanel contents, PostItem post)
     {
         var gated = post.IsSensitive && (post.HasImages || post.HasVideo);
+        contents.Visibility = gated ? Visibility.Collapsed : Visibility.Visible;
+        curtain.Tag = contents;
         if (!gated)
         {
             curtain.Visibility = Visibility.Collapsed;
-            curtain.Child = null;
+            curtain.Content = null;
             return;
         }
 
@@ -558,15 +576,15 @@ public sealed partial class FeedView : UserControl
             Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) { Opacity = 0.8 },
             HorizontalAlignment = HorizontalAlignment.Center
         });
-        curtain.Child = stack;
+        curtain.Content = stack;
         curtain.Visibility = Visibility.Visible;
     }
 
-    private void OnMediaCurtainTapped(object sender, TappedRoutedEventArgs e)
+    private void OnMediaCurtainClick(object sender, RoutedEventArgs e)
     {
-        if (sender is Border curtain)
+        if (sender is Button { Tag: StackPanel contents } curtain)
         {
-            e.Handled = true;
+            contents.Visibility = Visibility.Visible;
             curtain.Visibility = Visibility.Collapsed;
         }
     }
@@ -609,14 +627,6 @@ public sealed partial class FeedView : UserControl
         if (sender is FrameworkElement { Tag: PostItem item })
         {
             _workspace.OpenAuthor(item);
-        }
-    }
-
-    private void OnReplyMarkerClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: PostItem { ReplyParent: { } parent } })
-        {
-            _workspace.OpenConversation(parent.Id, parent.AuthorDisplayName);
         }
     }
 

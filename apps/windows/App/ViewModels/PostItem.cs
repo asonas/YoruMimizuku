@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 using YoruMimizuku.App.Interop;
 using YoruMimizuku.App.Mvvm;
 
@@ -50,8 +48,10 @@ public sealed class PostItem : ObservableObject
     /// <summary>The links the l key opens, at most <c>PostDisplay.LinkOpenLimit</c>.</summary>
     public IEnumerable<string> LinksToOpen => WebLinks.Take(Core.PostDisplay.LinkOpenLimit);
     public bool HasImages => Images.Count > 0;
-    public bool HasContext => !string.IsNullOrEmpty(ContextLabel);
-    public bool IsReply => ReplyParent is not null;
+    public bool IsImageOnly { get; }
+    public bool ShowsRepost => !string.IsNullOrEmpty(ContextLabel);
+    public bool HasContext => ShowsRepost || ShowsReply;
+    public bool IsReply => ReplyMarkerText is not null;
     public bool HasVideo => Video?.ThumbUrl is { Length: > 0 };
     public bool HasQuote => Quote is not null;
     /// <summary>
@@ -65,44 +65,34 @@ public sealed class PostItem : ObservableObject
     public string? AuthorDid { get; }
     public bool IsOwnPost => Services.AtUri.Repo(Id) == Account.Did && AuthorDid == Account.Did;
     public string RelativeTime => Services.RelativeTime.Format(CreatedAt);
-    public string ReplyMarkerText => ReplyParent is { } p ? $"@{p.AuthorHandle} への返信" : "";
+    public string? ReplyMarkerText { get; }
+    public string? ReplyHandle => ReplyMarkerText?.StartsWith('@') == true ? "@" + ReplyParent?.AuthorHandle : null;
+    public string? ReplySuffix => ReplyHandle is null ? ReplyMarkerText : " への返信";
     public string AuthorHandleAt => "@" + AuthorHandle;
 
-    public ImageSource? Avatar => AvatarUrl is { Length: > 0 } u
-        ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new System.Uri(u)) : null;
-
-    public Visibility ContextVisibility => HasContext ? Visibility.Visible : Visibility.Collapsed;
     // The reply marker is hidden for a grouped member (its parent is shown
     // directly above), mirroring the macOS web-style thread block.
-    public Visibility ReplyVisibility => IsReply && !ConnectsToPrevious ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ImagesVisibility => HasImages ? Visibility.Visible : Visibility.Collapsed;
+    public bool ShowsReply => IsReply && !ConnectsToPrevious;
 
-    // -- Web-style thread grouping (see FeedThreading via FeedArrangeAsync) --
+    // -- Web-style thread grouping (see FeedThreading) --
     private bool _connectsToPrevious;
     public bool ConnectsToPrevious
     {
         get => _connectsToPrevious;
-        private set { if (SetProperty(ref _connectsToPrevious, value)) OnPropertyChanged(nameof(ReplyVisibility)); }
+        private set
+        {
+            if (!SetProperty(ref _connectsToPrevious, value)) return;
+            OnPropertyChanged(nameof(ShowsReply));
+            OnPropertyChanged(nameof(HasContext));
+        }
     }
 
     private bool _connectsToNext;
     public bool ConnectsToNext
     {
         get => _connectsToNext;
-        private set
-        {
-            if (SetProperty(ref _connectsToNext, value))
-            {
-                OnPropertyChanged(nameof(ConnectorBottomVisibility));
-                OnPropertyChanged(nameof(RowBorderThickness));
-            }
-        }
+        private set => SetProperty(ref _connectsToNext, value);
     }
-
-    /// Connector line dropping from this avatar to the grouped reply below it.
-    public Visibility ConnectorBottomVisibility => ConnectsToNext ? Visibility.Visible : Visibility.Collapsed;
-    /// Drop the row's bottom divider inside a thread block so grouped posts read as one unit.
-    public Thickness RowBorderThickness => new(0, 0, 0, ConnectsToNext ? 0 : 1);
 
     public void SetThreadConnectors(bool connectsToPrevious, bool connectsToNext)
     {
@@ -110,16 +100,12 @@ public sealed class PostItem : ObservableObject
         ConnectsToNext = connectsToNext;
     }
 
-    // Action-bar glyphs/brushes (Segoe MDL2): like heart, repost two-arrows.
+    // Action-bar heart (Segoe MDL2).
     public string LikeGlyph => IsLiked ? "\uEB52" : "\uEB51";
-    public Brush LikeBrush => Brush(IsLiked ? "AppLikeBrush" : "AppTertiaryTextBrush");
-    public Brush RepostBrush => Brush(IsReposted ? "AppRepostBrush" : "AppTertiaryTextBrush");
 
     // Label for the repost menu's first item: cancel when already reposted, otherwise repost.
     public string RepostActionText => IsReposted ? "リポストを取り消す" : "リポスト";
     public string LikeActionText => IsLiked ? "いいねを取り消す" : "いいね";
-
-    private static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
 
     public int RepostCount => Actions.Repost.Count;
     public int LikeCount => Actions.Like.Count;
@@ -144,10 +130,12 @@ public sealed class PostItem : ObservableObject
         ContextLabel = dto.ContextLabel;
         MediaWarning = dto.MediaWarning;
         Images = dto.Images;
+        IsImageOnly = dto.IsImageOnly;
         LinkCard = dto.LinkCard;
         Video = dto.Video;
         Quote = dto.Quote;
         ReplyParent = dto.ReplyParent;
+        ReplyMarkerText = dto.ReplyMarkerText;
         ReplyTarget = dto.ReplyTarget;
         ReplyCount = dto.ReplyCount;
         WebLinks = dto.WebLinks;

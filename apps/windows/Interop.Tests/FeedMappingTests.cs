@@ -98,6 +98,133 @@ public class FeedMappingTests
     }
 
     [Fact]
+    public async Task RepostedImageOnlyReplyKeepsItsOwnLabelAndTruncatableHandle()
+    {
+        const string handle = "a-long-handle-for-an-outdoor-photography-account.example.org";
+        var response = JsonNode.Parse(TimelineBody)!;
+        var feed = response["feed"]!.AsArray();
+        var row = feed[0]!;
+        row["post"]!["record"]!["text"] = "";
+        row["reason"] = feed[1]!["reason"]!.DeepClone();
+        var parent = Post("at://did:plc:b/app.bsky.feed.post/parent", "parent");
+        parent["author"]!["handle"] = handle;
+        row["reply"] = new JsonObject { ["parent"] = parent };
+        feed.RemoveAt(1);
+        var home = ViewModels.TimelineViewModel.Home(Client(new StubHttp(response.ToJsonString())), new());
+
+        await home.LoadAsync();
+
+        var reply = Assert.Single(home.Posts);
+        Assert.True(reply.ShowsRepost);
+        Assert.Equal("Bob がリポスト", reply.ContextLabel);
+        Assert.Equal("Alice", reply.AuthorDisplayName);
+        Assert.True(reply.ShowsReply);
+        Assert.Equal("@" + handle, reply.ReplyHandle);
+        Assert.Equal(" への返信", reply.ReplySuffix);
+        Assert.True(reply.IsImageOnly);
+    }
+
+    // The direct parent P is older than the unrelated A and B. It may arrive on
+    // the next page, or the reply R may arrive while the reader is looking at A.
+    [Theory]
+    [InlineData("RABP", "")]
+    [InlineData("RAB", "BP")]
+    [InlineData("ABP", "")]
+    public async Task FollowingPreservesFetchedOrderAcrossPagesAndHeldArrivals(string initial, string next)
+    {
+        var heads = 0;
+        var http = new StubHttp(request => request.Query["cursor"] is not null
+            ? StubHttp.Json(ReplyPage(next))
+            : StubHttp.Json(heads++ == 0 ? ReplyPage(initial, next.Length > 0) : ReplyPage("RABP")));
+        var muted = new Core.MutedAuthors();
+        var home = ViewModels.TimelineViewModel.Home(Client(http), muted);
+        string Order() => string.Concat(home.Posts.Select(post => post.Body));
+
+        await home.LoadAsync();
+        Assert.Equal(initial, Order());
+        if (home.CanLoadMore) await home.LoadMoreAsync();
+        var displayed = initial.Contains('R') ? "RABP" : "ABP";
+        Assert.Equal(displayed, Order());
+
+        var position = new Core.ReadingPosition(home.Posts.Select(p => p.RowKey).ToList(), 1, -8);
+        home.Reading.Position = position;
+        await home.LoadAsync();
+        Assert.Equal(displayed, Order());
+        Assert.Equal(position, home.Reading.Position);
+        if (displayed == "ABP")
+        {
+            Assert.Equal(1, home.Reading.PendingCount);
+            await home.AcceptAsync();
+            Assert.True(home.Reading.Return());
+            Assert.Equal(position, home.Reading.Position);
+        }
+        Assert.Equal("RABP", Order());
+        Assert.Equal("自分の投稿への返信", Assert.Single(home.Posts, p => p.ShowsReply).ReplyMarkerText);
+        Assert.All(home.Posts, row => Assert.False(row.ConnectsToPrevious || row.ConnectsToNext));
+        muted.Mute("did:plc:a");
+        home.RemoveMutedPosts();
+        Assert.Equal("RBP", Order());
+    }
+
+    [Fact]
+    public async Task NonHomeFeedsStillConnectTheSelfThreadAndHideItsReplyLabel()
+    {
+        var client = Client(new StubHttp(ReplyPage("RABP")));
+        var feed = new ViewModels.TimelineViewModel(client, new(), cursor => client.AuthorFeedLoadAsync("did:plc:b", cursor));
+
+        await feed.LoadAsync();
+
+        Assert.Equal(["P", "R", "A", "B"], feed.Posts.Select(p => p.Body));
+        Assert.True(feed.Posts[0].ConnectsToNext);
+        Assert.True(feed.Posts[1].ConnectsToPrevious);
+        Assert.False(feed.Posts[1].ShowsReply);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GroupingWithANewlyLoadedParentHidesOnlyTheReplyContext(bool reposted)
+    {
+        var first = JsonNode.Parse(ReplyPage("R", hasMore: true))!;
+        if (reposted)
+            first["feed"]![0]!["reason"] = JsonNode.Parse(TimelineBody)!["feed"]![1]!["reason"]!.DeepClone();
+        var client = Client(new StubHttp(request =>
+            StubHttp.Json(request.Query["cursor"] is null ? first.ToJsonString() : ReplyPage("P"))));
+        var feed = new ViewModels.TimelineViewModel(client, new(), cursor => client.AuthorFeedLoadAsync("did:plc:b", cursor));
+
+        await feed.LoadAsync();
+        var reply = Assert.Single(feed.Posts);
+        Assert.True(reply.HasContext);
+        Assert.True(reply.ShowsReply);
+
+        await feed.LoadMoreAsync();
+        Assert.Equal(["P", "R"], feed.Posts.Select(p => p.Body));
+        Assert.False(feed.Posts[0].HasContext);
+        Assert.False(reply.ShowsReply);
+        Assert.Equal(reposted, reply.ShowsRepost);
+        Assert.Equal(reposted, reply.HasContext);
+        Assert.Equal(reposted ? "Bob がリポスト" : null, reply.ContextLabel);
+    }
+
+    private static string ReplyPage(string order, bool hasMore = false)
+    {
+        JsonObject Row(char key)
+        {
+            var did = key == 'A' ? "did:plc:a" : "did:plc:b";
+            var post = Post($"at://{did}/app.bsky.feed.post/{key}", key.ToString());
+            post["author"]!["did"] = did;
+            post["record"]!["createdAt"] = "2026-06-04T" + (key switch
+            {
+                'R' => "11:59:24Z", 'A' => "11:54:00Z", 'B' => "11:49:00Z", _ => "10:00:00Z",
+            });
+            var row = new JsonObject { ["post"] = post };
+            if (key == 'R') row["reply"] = new JsonObject { ["parent"] = Post("at://did:plc:b/app.bsky.feed.post/P", "P") };
+            return row;
+        }
+        return new JsonObject { ["feed"] = new JsonArray(order.Select(Row).ToArray()), ["cursor"] = hasMore ? "next" : null }.ToJsonString();
+    }
+
+    [Fact]
     public async Task TimelinePageMapsLikeTheBridge()
     {
         var http = new StubHttp(TimelineBody);

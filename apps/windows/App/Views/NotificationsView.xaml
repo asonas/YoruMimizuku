@@ -12,7 +12,7 @@
         </Grid.RowDefinitions>
         <Button Margin="8" HorizontalAlignment="Center" Click="OnIncomingClick"
                 Content="{x:Bind Vm.Reading.Label, Mode=OneWay}"
-                Visibility="{x:Bind Vm.Reading.ButtonVisibility, Mode=OneWay}" />
+                Visibility="{x:Bind Vm.Reading.ShowsButton, Mode=OneWay}" />
         <ListView Grid.Row="1" x:Name="List" ItemsSource="{x:Bind Vm.Items, Mode=OneWay}" SelectionMode="Single" KeyDown="OnListKeyDown">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="interop:NotificationGroupDto">

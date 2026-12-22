@@ -1,5 +1,4 @@
 using System;
-using Microsoft.UI.Xaml;
 using YoruMimizuku.App.Mvvm;
 using YoruMimizuku.Core;
 
@@ -21,7 +20,7 @@ public sealed class ReadingState : ObservableObject
         set { if (SetProperty(ref _pendingCount, value)) UpdateButton(); }
     }
 
-    public Visibility ButtonVisibility => PendingCount > 0 || _returnTo is not null ? Visibility.Visible : Visibility.Collapsed;
+    public bool ShowsButton => PendingCount > 0 || _returnTo is not null;
     public string Label => _returnTo is null ? $"新着 {PendingCount} 件" :
         PendingCount == 0 ? "読んでいた位置へ" : $"読んでいた位置へ（新着 {PendingCount} 件）";
 
@@ -50,6 +49,6 @@ public sealed class ReadingState : ObservableObject
     private void UpdateButton()
     {
         OnPropertyChanged(nameof(Label));
-        OnPropertyChanged(nameof(ButtonVisibility));
+        OnPropertyChanged(nameof(ShowsButton));
     }
 }
