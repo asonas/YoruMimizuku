@@ -14,6 +14,10 @@ public enum TimelineMediaPlacement
 /// <summary>The timeline row's layout math, as the Swift TimelineLayout defines it.</summary>
 public static class TimelineLayout
 {
+    /// <summary>The single row shared by image-only posts and compact conversation media.</summary>
+    public static (int Shown, int Height, int Hidden) ImageStrip(int count) =>
+        (Math.Min(count, 4), count switch { 1 => 128, 2 => 120, 3 => 116, _ => 100 }, Math.Max(0, count - 4));
+
     /// <summary>The body-and-media width from which the row reflows: text 360 + gap 16 + rail 300, rounded.</summary>
     public const double ReflowThreshold = 680;
 

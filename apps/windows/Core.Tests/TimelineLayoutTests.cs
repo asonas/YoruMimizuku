@@ -4,6 +4,17 @@ namespace YoruMimizuku.Core.Tests;
 public class TimelineLayoutTests
 {
     [Fact]
+    public void ImageStripCountsOnlyImagesBeyondTheFourth()
+    {
+        Assert.Equal((1, 128, 0), TimelineLayout.ImageStrip(1));
+        Assert.Equal((2, 120, 0), TimelineLayout.ImageStrip(2));
+        Assert.Equal((3, 116, 0), TimelineLayout.ImageStrip(3));
+        Assert.Equal((4, 100, 0), TimelineLayout.ImageStrip(4));
+        Assert.Equal((4, 100, 1), TimelineLayout.ImageStrip(5));
+        Assert.Equal((4, 100, 3), TimelineLayout.ImageStrip(7));
+    }
+
+    [Fact]
     public void ReflowsFromSixHundredEightyWide()
     {
         Assert.Equal(TimelineMediaPlacement.Vertical, TimelineLayout.Placement(679));

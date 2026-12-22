@@ -285,6 +285,25 @@
             </Grid>
         </Grid>
 
+        <Grid x:Name="Lightbox" Grid.RowSpan="2" Background="#ED000000" Visibility="Collapsed"
+              IsTabStop="True" TabFocusNavigation="Cycle" AutomationProperties.Name="画像ビューア">
+            <Image x:Name="LightboxImage" Stretch="Uniform" Margin="38,48" Tapped="OnLightboxTapped" />
+            <Button x:Name="LightboxPrev" AutomationProperties.Name="前の画像" Click="OnLightboxPrev"
+                    VerticalAlignment="Center" HorizontalAlignment="Left" Margin="8,0">
+                <FontIcon Glyph="&#xE76B;" FontSize="16" />
+            </Button>
+            <Button x:Name="LightboxNext" AutomationProperties.Name="次の画像" Click="OnLightboxNext"
+                    VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0">
+                <FontIcon Glyph="&#xE76C;" FontSize="16" />
+            </Button>
+            <Button AutomationProperties.Name="画像を閉じる" ToolTipService.ToolTip="閉じる (Esc)"
+                    HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,8" Click="OnLightboxClose">
+                <FontIcon Glyph="&#xE711;" FontSize="14" />
+            </Button>
+            <TextBlock x:Name="ImagePosition" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                       Margin="12" Foreground="White" AutomationProperties.LiveSetting="Polite" />
+        </Grid>
+
         <!-- In-app confirmation pill (e.g. after copying a link), above every pane. -->
         <views:ToastView Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                          Margin="20,20,20,28" Canvas.ZIndex="10" />

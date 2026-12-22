@@ -180,19 +180,5 @@
             <Button Content="再試行" Click="OnRetryClick" HorizontalAlignment="Center" />
         </StackPanel>
 
-        <!-- Image lightbox overlay -->
-        <Grid x:Name="Lightbox" Grid.RowSpan="2" Background="#E6000000" Visibility="Collapsed"
-              Tapped="OnLightboxTapped" IsTabStop="True">
-            <Image x:Name="LightboxImage" Stretch="Uniform" Margin="40" />
-            <Button x:Name="LightboxPrev" Content="&#xE76B;" FontFamily="Segoe MDL2 Assets"
-                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="16,0,0,0"
-                    Click="OnLightboxPrev" />
-            <Button x:Name="LightboxNext" Content="&#xE76C;" FontFamily="Segoe MDL2 Assets"
-                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,16,16,0"
-                    Click="OnLightboxNext" />
-            <Button Content="&#xE711;" FontFamily="Segoe MDL2 Assets"
-                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,16,0"
-                    Click="OnLightboxClose" />
-        </Grid>
     </Grid>
 </UserControl>

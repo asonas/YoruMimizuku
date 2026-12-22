@@ -97,6 +97,9 @@ public sealed class WorkspaceViewModel : ObservableObject
     public event Action? FiltersChanged;
     public event Action<PostItem?, bool>? ComposeRequested;
     public event Action<PostItem>? DeleteRequested;
+    public event Action<IReadOnlyList<PostImageDto>, int>? ImagesRequested;
+
+    public void OpenImages(IReadOnlyList<PostImageDto> images, int index) => ImagesRequested?.Invoke(images, index);
 
     public void Compose(PostItem? target = null, bool quote = false)
     {

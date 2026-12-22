@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -42,6 +43,12 @@ public sealed partial class ConversationView : UserControl
         Spinner.IsActive = false;
         Render();
         RenderReplies();
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (IsLoaded && ConversationScroll.ViewportHeight > 0 &&
+                ParentCard.ActualHeight > ConversationScroll.ViewportHeight - 120)
+                FocusedCard.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.1 });
+        });
     }
 
     private void Render()
@@ -62,6 +69,10 @@ public sealed partial class ConversationView : UserControl
             ParentAuthor.Text = parent.AuthorDisplayName;
             PostBody.Fill(ParentBody, parent.Segments, _workspace);
             ParentCard.Tag = parent;
+            ParentBody.Visibility = string.IsNullOrWhiteSpace(parent.Body) ? Visibility.Collapsed : Visibility.Visible;
+            ParentMedia.Children.Clear();
+            AddCompactMedia(ParentMedia, parent.Images, parent.Video, parent.MediaWarning, parent.Id, parent.AuthorHandle);
+            ParentMedia.Visibility = ParentMedia.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             var menu = new MenuFlyout();
             if (parent.CopyText.Length > 0)
             {
@@ -108,22 +119,17 @@ public sealed partial class ConversationView : UserControl
         MediaHost.Visibility = revealed ? Visibility.Visible : Visibility.Collapsed;
         if (!revealed) return;
 
-        foreach (var image in post.Images)
+        for (int i = 0; i < post.Images.Count; i++)
         {
+            var index = i;
+            var image = post.Images[index];
             if (!Uri.TryCreate(image.FullsizeUrl ?? image.ThumbUrl, UriKind.Absolute, out var url)) continue;
             var tile = new Grid();
             tile.Children.Add(new Image { Source = new BitmapImage(url), Stretch = Stretch.Uniform });
             if (!string.IsNullOrWhiteSpace(image.Alt)) tile.Children.Add(FeedView.AltButton(image.Alt));
-            tile.Tapped += async (_, e) =>
+            tile.Tapped += (_, e) =>
             {
-                if (!PostBody.IsRowTap(tile, e)) return;
-                var full = new ContentDialog
-                {
-                    XamlRoot = XamlRoot,
-                    Content = new Image { Source = new BitmapImage(url), Stretch = Stretch.Uniform },
-                    CloseButtonText = "閉じる"
-                };
-                await Services.ThemeService.ShowAsync(full);
+                if (PostBody.IsRowTap(tile, e)) _workspace.OpenImages(post.Images, index);
             };
             MediaHost.Children.Add(new Border
             {
@@ -279,7 +285,8 @@ public sealed partial class ConversationView : UserControl
         // text would not reach the row.
         var body = new RichTextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = false };
         PostBody.Fill(body, node.Post.Segments, _workspace);
-        content.Children.Add(body);
+        if (!string.IsNullOrWhiteSpace(post.Body)) content.Children.Add(body);
+        AddCompactMedia(content, post.Images, post.Video, post.MediaWarning, post.Id, post.AuthorHandle);
         var actions = new PostActions();
         actions.Bind(post, _workspace);
         content.Children.Add(actions);
@@ -303,6 +310,55 @@ public sealed partial class ConversationView : UserControl
             if (PostBody.IsRowTap(row, e)) _workspace.OpenConversation(post.Id, post.AuthorDisplayName);
         };
         return row;
+    }
+
+    private void AddCompactMedia(StackPanel content, IReadOnlyList<PostImageDto> images, PostVideoDto? video,
+        string? warning, string id, string handle)
+    {
+        if (images.Count == 0 && video is null) return;
+        if (warning is not null)
+        {
+            content.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(5), HorizontalAlignment = HorizontalAlignment.Left,
+                Padding = new Thickness(6, 2, 6, 2), Background = (Brush)Application.Current.Resources["AppErrorTintBrush"],
+                Child = new TextBlock
+                {
+                    Text = warning == "graphic" ? "閲覧注意（過激なメディア）" : "閲覧注意（センシティブ）",
+                    FontSize = 12, TextWrapping = TextWrapping.Wrap,
+                    Foreground = (Brush)Application.Current.Resources["AppErrorBrush"],
+                }
+            });
+        }
+        else if (images.Count > 0)
+        {
+            var strip = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+            PostImageStrip.Populate(strip, images, _workspace);
+            content.Children.Add(strip);
+        }
+        else if (video is not null)
+        {
+            var poster = new Grid { Height = 112, CornerRadius = new CornerRadius(8),
+                Background = (Brush)Application.Current.Resources["AppRowHoverBrush"] };
+            if (Uri.TryCreate(video.ThumbUrl, UriKind.Absolute, out var url))
+                poster.Background = new ImageBrush { ImageSource = new BitmapImage(url), Stretch = Stretch.UniformToFill };
+            poster.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Black) { Opacity = 0.6 },
+                CornerRadius = new CornerRadius(18), Width = 36, Height = 36,
+                Child = new FontIcon { Glyph = "\uE768", FontSize = 16, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) }
+            });
+            var button = new Button
+            {
+                Content = poster, Padding = new Thickness(0), BorderThickness = new Thickness(0),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button,
+                string.IsNullOrWhiteSpace(video.Alt) ? "動画をブラウザで開く" : $"動画 {video.Alt} をブラウザで開く");
+            ToolTipService.SetToolTip(button, "ブラウザで開く");
+            button.Click += async (_, _) => await PostActions.OpenAsync(id, handle);
+            content.Children.Add(button);
+        }
     }
 
     private static void HighlightOnHover(Border row)

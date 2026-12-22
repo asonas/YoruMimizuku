@@ -28,9 +28,6 @@ public sealed partial class FeedView : UserControl
     private readonly Core.MutedAuthors _muted;
     private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(30) };
 
-    private List<string> _lightboxUrls = new();
-    private int _lightboxIndex;
-
     public FeedView(TimelineViewModel vm, WorkspaceViewModel workspace)
     {
         Vm = vm;
@@ -145,8 +142,6 @@ public sealed partial class FeedView : UserControl
         var rows = (int)Math.Ceiling(images.Count / (double)columns);
         for (var r = 0; r < rows; r++) host.RowDefinitions.Add(new RowDefinition());
 
-        var fullsizeUrls = images.Select(i => i.FullsizeUrl ?? i.ThumbUrl ?? "").ToList();
-
         for (var i = 0; i < images.Count; i++)
         {
             var image = images[i];
@@ -181,7 +176,7 @@ public sealed partial class FeedView : UserControl
             var index = i;
             border.Tapped += (sender, e) =>
             {
-                if (PostBody.IsRowTap(border, e) && TryUri(fullsizeUrls[index], out _)) OpenLightbox(fullsizeUrls, index);
+                if (PostBody.IsRowTap(border, e)) _workspace.OpenImages(images, index);
             };
             Grid.SetColumn(border, i % columns);
             Grid.SetRow(border, i / columns);
@@ -576,46 +571,6 @@ public sealed partial class FeedView : UserControl
         }
     }
 
-    // -- Lightbox --
-
-    private void OpenLightbox(List<string> urls, int index)
-    {
-        if (urls.Count == 0) return;
-        _lightboxUrls = urls;
-        _lightboxIndex = Math.Clamp(index, 0, urls.Count - 1);
-        ShowLightboxImage();
-        Lightbox.Visibility = Visibility.Visible;
-        Lightbox.Focus(FocusState.Programmatic);
-    }
-
-    private void ShowLightboxImage()
-    {
-        if (TryUri(_lightboxUrls[_lightboxIndex], out var uri))
-        {
-            LightboxImage.Source = new BitmapImage(uri);
-        }
-        LightboxPrev.Visibility = _lightboxIndex > 0 ? Visibility.Visible : Visibility.Collapsed;
-        LightboxNext.Visibility = _lightboxIndex < _lightboxUrls.Count - 1 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void OnLightboxPrev(object sender, RoutedEventArgs e)
-    {
-        if (_lightboxIndex > 0) { _lightboxIndex--; ShowLightboxImage(); }
-    }
-
-    private void OnLightboxNext(object sender, RoutedEventArgs e)
-    {
-        if (_lightboxIndex < _lightboxUrls.Count - 1) { _lightboxIndex++; ShowLightboxImage(); }
-    }
-
-    private void OnLightboxClose(object sender, RoutedEventArgs e) => CloseLightbox();
-    private void OnLightboxTapped(object sender, TappedRoutedEventArgs e) => CloseLightbox();
-    private void CloseLightbox()
-    {
-        Lightbox.Visibility = Visibility.Collapsed;
-        LightboxImage.Source = null;
-    }
-
     // -- Scrolling / refresh / compose --
 
     private async void OnIncomingClick(object sender, RoutedEventArgs e)
@@ -679,7 +634,7 @@ public sealed partial class FeedView : UserControl
     /// click and the selectable body takes Ctrl+C-like chords.
     private async void OnFeedPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (Lightbox.Visibility == Visibility.Visible || PostBody.Editing(XamlRoot)) return;
+        if (PostBody.Editing(XamlRoot)) return;
         if (!IsKeyDown(VirtualKey.Control))
         {
             if (e.Key == VirtualKey.Enter && e.OriginalSource is ListViewItem && FocusedPost is { } selected)
@@ -710,10 +665,6 @@ public sealed partial class FeedView : UserControl
         if (PostBody.Editing(XamlRoot)) return;
         // The plain keys only: Ctrl+Shift+J/K and Ctrl+Shift+N belong to the window.
         if (IsKeyDown(VirtualKey.Control) || IsKeyDown(VirtualKey.Menu)) return;
-        // While the lightbox covers the posts, the post keys would act on a post the
-        // reader cannot see, as on macOS; only the lightbox's own keys work.
-        var lightboxOpen = Lightbox.Visibility == Visibility.Visible;
-        if (lightboxOpen && e.Key is not (VirtualKey.Escape or VirtualKey.Left or VirtualKey.Right)) return;
         switch (e.Key)
         {
             case VirtualKey.J:
@@ -753,18 +704,6 @@ public sealed partial class FeedView : UserControl
                 break;
             case VirtualKey.O:
                 await OpenFocusedPermalinkAsync();
-                e.Handled = true;
-                break;
-            case VirtualKey.Escape:
-                CloseLightbox();
-                e.Handled = true;
-                break;
-            case VirtualKey.Left when Lightbox.Visibility == Visibility.Visible:
-                OnLightboxPrev(this, new RoutedEventArgs());
-                e.Handled = true;
-                break;
-            case VirtualKey.Right when Lightbox.Visibility == Visibility.Visible:
-                OnLightboxNext(this, new RoutedEventArgs());
                 e.Handled = true;
                 break;
         }

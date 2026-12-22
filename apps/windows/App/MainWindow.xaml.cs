@@ -103,6 +103,7 @@ public sealed partial class MainWindow : Window
         _workspace.FiltersChanged += SaveFilters;
         _workspace.ComposeRequested += OnComposeRequested;
         _workspace.DeleteRequested += OnDeleteRequested;
+        _workspace.ImagesRequested += OpenImages;
         _workspace.SavedFeedsChanged += BuildTabs;
         _workspace.Detail.Changed += ShowDetail;
         _notificationsTimer.Interval = TimeSpan.FromSeconds(AppSettings.Shared.NotificationPollIntervalSeconds);
@@ -241,6 +242,7 @@ public sealed partial class MainWindow : Window
     /// which stays loaded behind it.
     private void ShowLogin(AccountDto? reauth = null)
     {
+        if (Lightbox.Visibility == Visibility.Visible) CloseLightbox();
         var login = new LoginView(reauth?.Handle ?? reauth?.Did, canCancel: reauth is not null);
         login.Authenticated += did =>
         {
@@ -318,6 +320,7 @@ public sealed partial class MainWindow : Window
     private void EnterShell(AccountDto? account)
     {
         if (account is null) { ShowLogin(); return; }
+        if (Lightbox.Visibility == Visibility.Visible) CloseLightbox();
         HideSettings();
         _account = account;
         _reauth = null;
@@ -864,6 +867,18 @@ public sealed partial class MainWindow : Window
 
     private void OnRootKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (Lightbox.Visibility == Visibility.Visible)
+        {
+            switch (e.Key)
+            {
+                case VirtualKey.Escape: CloseLightbox(); break;
+                case VirtualKey.Left: ShowImage(_imageIndex - 1); break;
+                case VirtualKey.Right: ShowImage(_imageIndex + 1); break;
+                default: return;
+            }
+            e.Handled = true;
+            return;
+        }
         if (FocusManager.GetFocusedElement(RootGrid.XamlRoot) is TextBox or RichEditBox or PasswordBox) return;
         // Ctrl+F, the macOS 検索 ⌘F: focus the search box.
         if (ShellRoot.Visibility == Visibility.Visible && IsKeyDown(VirtualKey.Control) && !IsKeyDown(VirtualKey.Shift))

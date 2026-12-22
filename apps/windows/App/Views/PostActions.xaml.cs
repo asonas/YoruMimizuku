@@ -180,9 +180,11 @@ public sealed partial class PostActions : UserControl
         ToastCenter.Shared.Show(root, message);
     }
 
-    public static async Task OpenAsync(PostItem post)
+    public static Task OpenAsync(PostItem post) => OpenAsync(post.Id, post.AuthorHandle);
+
+    internal static async Task OpenAsync(string id, string handle)
     {
-        var link = await App.Client.PostPermalinkAsync(post.Id, post.AuthorHandle);
+        var link = await App.Client.PostPermalinkAsync(id, handle);
         if (Uri.TryCreate(link.Url, UriKind.Absolute, out var uri)) await Launcher.LaunchUriAsync(uri);
     }
 }
