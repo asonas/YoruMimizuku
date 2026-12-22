@@ -52,6 +52,7 @@ public interface IAccountClient
 
     Task<TimelinePageDto> TimelineLoadAsync(string? cursor = null);
     Task<TimelinePageDto> AuthorFeedLoadAsync(string actor, string? cursor = null);
+    Task<TimelinePageDto> AuthorMediaLoadAsync(string authorDid, string? cursor = null);
     Task<ConversationThreadDto> ThreadLoadAsync(string uri);
     Task<List<NotificationGroupDto>> NotificationsLoadAsync();
 

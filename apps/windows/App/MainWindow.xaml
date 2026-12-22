@@ -85,6 +85,8 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="CaptionInset" Width="138" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" Spacing="6" Padding="12,0,0,0"
                         Visibility="{Binding Visibility, ElementName=ShellRoot}">
@@ -98,6 +100,28 @@
                                 GotFocus="OnSearchFocus" />
             </StackPanel>
             <Grid x:Name="DragRegion" Grid.Column="1" Background="Transparent" />
+            <!-- Share the native caption row. Reserve the system buttons outside the interactive header. -->
+            <Grid x:Name="DetailBar" Grid.Column="2" Visibility="Collapsed" Padding="10,0,4,0"
+                  BorderThickness="1,0,0,0" BorderBrush="{ThemeResource AppHairlineBrush}" ColumnSpacing="3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="DetailHeading" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold"
+                           Foreground="{ThemeResource AppTextBrush}" TextTrimming="CharacterEllipsis"
+                           AutomationProperties.HeadingLevel="Level2" />
+                <Button x:Name="SwitchDetail" Grid.Column="1" Click="OnSwitchDetail" Padding="6,3"
+                        Foreground="{ThemeResource AppLinkBrush}" Background="Transparent" BorderThickness="0" />
+                <Button x:Name="DetailMore" Grid.Column="1" Click="OnDetailMore" Style="{StaticResource DetailBarButtonStyle}"
+                        AutomationProperties.Name="プロフィールのその他の操作" ToolTipService.ToolTip="その他の操作">
+                    <FontIcon Glyph="&#xE712;" FontSize="16" />
+                </Button>
+                <Button x:Name="DetailClose" Grid.Column="2" Click="OnDetailCloseClick" Style="{StaticResource DetailBarButtonStyle}"
+                        ToolTipService.ToolTip="閉じる" AutomationProperties.Name="閉じる">
+                    <FontIcon Glyph="&#xE711;" FontSize="12" />
+                </Button>
+            </Grid>
         </Grid>
 
         <ContentControl x:Name="LoginHost" Grid.Row="1" HorizontalContentAlignment="Stretch"
@@ -227,39 +251,14 @@
                     <Grid x:Name="DetailPane" Grid.Column="1" SizeChanged="OnDetailSizeChanged" Background="{ThemeResource AppSideBrush}"
                           BorderBrush="{ThemeResource AppHairlineBrush}" BorderThickness="1,0,0,0">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
                             <RowDefinition x:Name="DetailContentRow" Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <Border x:Name="DetailBar" MinHeight="44" Padding="8,0" Visibility="Collapsed"
-                                BorderBrush="{ThemeResource AppHairlineBrush}" BorderThickness="0,0,0,1">
-                            <Grid ColumnSpacing="2" VerticalAlignment="Center">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Button x:Name="DetailClose" Click="OnDetailCloseClick" Style="{StaticResource DetailBarButtonStyle}"
-                                        ToolTipService.ToolTip="閉じる" AutomationProperties.Name="閉じる">
-                                    <FontIcon Glyph="&#xE711;" FontSize="12" />
-                                </Button>
-                                <TextBlock x:Name="DetailTitle" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center"
-                                           FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                                           Foreground="{ThemeResource AppTextBrush}" />
-                                <!-- A conversation's スレッド / レコード switch, as in the prototype. -->
-                                <SelectorBar x:Name="DetailTabs" Grid.Column="2" Visibility="Collapsed"
-                                             Padding="0" SelectionChanged="OnDetailTabChanged">
-                                    <SelectorBarItem x:Name="ThreadTabItem" Text="スレッド" />
-                                    <SelectorBarItem x:Name="RecordTabItem" Text="レコード" />
-                                </SelectorBar>
-                            </Grid>
-                        </Border>
-
-                        <ContentControl x:Name="DetailHost" Grid.Row="1"
+                        <ContentControl x:Name="DetailHost" Grid.Row="0"
                                         HorizontalContentAlignment="Stretch"
                                         VerticalContentAlignment="Stretch" />
-                        <ContentControl x:Name="EditorHost" Grid.Row="2" Visibility="Collapsed"
+                        <ContentControl x:Name="EditorHost" Grid.Row="1" Visibility="Collapsed"
                                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
                     </Grid>
                     <Thumb x:Name="Divider" Grid.Column="1" HorizontalAlignment="Left" Width="5" Background="Transparent"

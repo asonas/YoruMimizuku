@@ -97,7 +97,17 @@ public sealed record ThreadNodeDto(PostDisplayDto Post, List<ThreadNodeDto> Repl
 
 public sealed record ConversationThreadDto(PostDisplayDto Focus, List<ThreadNodeDto> Replies);
 
-public sealed record ProfileDto(string Did, string Handle, string? DisplayName, string? AvatarUrl, string? Bio);
+public sealed record ProfileDto(string Did, string Handle, string? DisplayName, string? AvatarUrl, string? Bio)
+{
+    [JsonIgnore] public string? CopyableHandle => Handle.Trim().TrimStart('@') switch
+    {
+        "" or "handle.invalid" => null,
+        var handle when handle.StartsWith("did:", System.StringComparison.Ordinal) => null,
+        var handle => handle,
+    };
+
+    [JsonIgnore] public string? CopyableDid => Did.StartsWith("did:", System.StringComparison.Ordinal) ? Did : null;
+}
 
 public sealed record NotificationActorDto(string DisplayName, string Handle, string? AvatarUrl)
 {

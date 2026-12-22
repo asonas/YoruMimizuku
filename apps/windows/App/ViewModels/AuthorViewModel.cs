@@ -14,8 +14,9 @@ public sealed class AuthorViewModel : ObservableObject
     private ProfileDto? _profile;
     public ProfileDto? Profile { get => _profile; private set => SetProperty(ref _profile, value); }
 
+    public ProfileDto Snapshot => Profile ?? new ProfileDto(Actor, Handle, DisplayName, AvatarUrl, null);
     public string HeaderName => Profile?.DisplayName is { Length: > 0 } name ? name : DisplayName;
-    public string HeaderHandle => "@" + (Profile?.Handle ?? Handle);
+    public string HeaderHandle => "@" + Snapshot.Handle.TrimStart('@');
     public string? HeaderAvatarUrl => Profile?.AvatarUrl ?? AvatarUrl;
     public string? Bio => Profile?.Bio;
 

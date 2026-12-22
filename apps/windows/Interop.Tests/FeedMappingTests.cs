@@ -382,6 +382,82 @@ public class FeedMappingTests
     """;
 
     [Fact]
+    public async Task AuthorMediaRequestsOnlyThatAuthorsMediaAndPreservesTheCursor()
+    {
+        var feed = JsonNode.Parse(TimelineBody)!["feed"]!.AsArray();
+        feed.Add(feed[0]!.DeepClone());
+        var plain = Post("at://plain", "no media");
+        plain["author"]!["did"] = "did:plc:alice";
+        feed.Add(new JsonObject { ["post"] = plain });
+        var video = JsonNode.Parse(RichFeedBody)!["feed"]![3]!.DeepClone();
+        video["post"]!["author"]!["did"] = "did:plc:alice";
+        feed.Add(video);
+        var repost = feed[0]!.DeepClone();
+        repost["post"]!["uri"] = "at://reposted";
+        repost["post"]!["author"]!["did"] = "did:plc:other";
+        feed.Add(repost);
+        var http = new StubHttp(feed.Parent!.ToJsonString());
+        var client = Client(http);
+
+        var page = await client.AuthorMediaLoadAsync("did:plc:alice", "page-one");
+
+        Assert.Equal("/xrpc/app.bsky.feed.getAuthorFeed", http.Last.Path);
+        Assert.Equal("posts_with_media", http.Last.Query["filter"]);
+        Assert.Equal("did:plc:alice", http.Last.Query["actor"]);
+        Assert.Equal("page-one", http.Last.Query["cursor"]);
+        Assert.Equal("next-page", page.Cursor);
+        Assert.Equal(["hello timeline", "video"], page.Posts.Select(p => p.Body));
+        await client.AuthorFeedLoadAsync("did:plc:alice");
+        Assert.Equal("posts_and_author_threads", http.Last.Query["filter"]);
+    }
+
+    [Fact]
+    public async Task MediaPagingSkipsFilteredPagesAndRetriesTheSameCursorWithoutRepeatingTiles()
+    {
+        var attempts = 0;
+        var last = JsonNode.Parse(TimelineBody)!;
+        last["feed"]![1]!["post"] = last["feed"]![0]!["post"]!.DeepClone();
+        last["feed"]![1]!["post"]!["uri"] = "at://did:plc:alice/app.bsky.feed.post/next";
+        last["cursor"] = null;
+        var http = new StubHttp(request => request.Query["cursor"] switch
+        {
+            null => StubHttp.Json("""{"feed":[],"cursor":"first"}"""),
+            "first" => StubHttp.Json(TimelineBody),
+            "next-page" when attempts++ == 0 => StubHttp.Json("{}", System.Net.HttpStatusCode.ServiceUnavailable),
+            _ => StubHttp.Json(last.ToJsonString()),
+        });
+        var media = new ViewModels.AuthorMediaViewModel(Client(http), "did:plc:alice", new());
+        await media.LoadMoreAsync();
+        Assert.Single(media.Posts);
+        await media.LoadMoreAsync();
+        Assert.NotNull(media.Failure);
+        Assert.Single(media.Posts);
+        await media.LoadMoreAsync();
+        Assert.Null(media.Failure);
+        Assert.Equal(["aaa", "next"], media.Posts.Select(p => p.Id.Split('/').Last()));
+        Assert.Equal([null, "first", "next-page", "next-page"], http.Requests.Select(r => r.Query["cursor"]));
+        Assert.False(media.CanLoadMore);
+    }
+
+    [Fact]
+    public async Task ClosingAProfileDiscardsInFlightMediaAndStopsPaging()
+    {
+        ViewModels.AuthorMediaViewModel? media = null;
+        var http = new StubHttp(_ =>
+        {
+            media!.Close();
+            return StubHttp.Json(TimelineBody);
+        });
+        media = new ViewModels.AuthorMediaViewModel(Client(http), "did:plc:alice", new());
+
+        await media.LoadMoreAsync();
+
+        Assert.Empty(media.Posts);
+        Assert.False(media.CanLoadMore);
+        Assert.False(media.IsLoading);
+    }
+
+    [Fact]
     public async Task AuthorFeedMapsSegmentsReplyParentEmbedsAndViewerStateLikeTheBridge()
     {
         var http = new StubHttp(RichFeedBody);

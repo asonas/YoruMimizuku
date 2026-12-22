@@ -61,6 +61,14 @@ public sealed class CoreAccountClient(
     public Task<TimelinePageDto> AuthorFeedLoadAsync(string actor, string? cursor = null) =>
         Run(async () => Page(await feeds.GetAuthorFeedAsync(actor, cursor)));
 
+    public Task<TimelinePageDto> AuthorMediaLoadAsync(string authorDid, string? cursor = null) =>
+        Run(async () =>
+        {
+            var response = await feeds.GetAuthorFeedAsync(authorDid, cursor, filter: "posts_with_media");
+            var tiles = AuthorMedia.Posts(response.Feed.Select(PostDisplay.From), authorDid);
+            return new TimelinePageDto(tiles.Select(CoreDtos.Post).ToList(), response.Cursor);
+        });
+
     public Task<ConversationThreadDto> ThreadLoadAsync(string uri) =>
         Run(async () =>
         {

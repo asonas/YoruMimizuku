@@ -20,6 +20,7 @@
 
   <!-- Exercise the view models without loading WinUI. -->
   <ItemGroup>
+    <Compile Include="..\App\ViewModels\AuthorMediaViewModel.cs" Link="AuthorMediaViewModel.cs" />
     <Compile Include="..\App\ViewModels\ComposerViewModel.cs" Link="ComposerViewModel.cs" />
     <Compile Include="..\App\ViewModels\TimelineViewModel.cs" Link="TimelineViewModel.cs" />
     <Compile Include="..\App\ViewModels\ReadingState.cs" Link="ReadingState.cs" />

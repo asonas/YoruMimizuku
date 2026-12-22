@@ -54,7 +54,7 @@ public sealed partial class NotificationsView : UserControl
     private void Open(NotificationGroupDto group)
     {
         if (group.TargetUri is { } uri)
-            _workspace.OpenConversation(uri, group.LeadActor?.DisplayName ?? "会話");
+            _workspace.OpenConversation(uri);
         else if (group.Reason == "follow" && group.LeadActor is { } actor)
             _workspace.OpenAuthor(actor.Did ?? actor.Handle, actor.Handle, actor.DisplayName, actor.AvatarUrl);
     }

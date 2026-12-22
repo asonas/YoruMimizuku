@@ -7,6 +7,7 @@
     <Grid Background="{ThemeResource AppBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -21,15 +22,69 @@
                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                     <TextBlock x:Name="DisplayNameText" FontSize="18" FontWeight="SemiBold"
                                Foreground="{ThemeResource AppTextBrush}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock x:Name="HandleText" Foreground="{ThemeResource AppTertiaryTextBrush}"
-                               TextTrimming="CharacterEllipsis" />
+                    <Grid HorizontalAlignment="Left" ColumnSpacing="3">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="HandleText" Foreground="{ThemeResource AppTertiaryTextBrush}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Button Grid.Column="1" Click="OnCopyMenu" Width="30" Height="28" Padding="0"
+                                Background="Transparent" BorderThickness="0" Foreground="{ThemeResource AppSecondaryTextBrush}"
+                                ToolTipService.ToolTip="コピーする項目を選択" AutomationProperties.Name="コピーする項目を選択">
+                            <FontIcon FontSize="15" Glyph="&#xE8C8;" />
+                        </Button>
+                    </Grid>
                     <TextBlock x:Name="BioText" Foreground="{ThemeResource AppTertiaryTextBrush}"
                                TextWrapping="Wrap" Visibility="Collapsed" />
-                    <Button x:Name="More" Visibility="Collapsed" Content="リスト・ミュート" Click="OnMore" />
                 </StackPanel>
             </Grid>
         </Border>
 
-        <ContentControl x:Name="FeedHost" Grid.Row="1" />
+        <SelectorBar x:Name="AuthorTabs" Grid.Row="1" AutomationProperties.Name="プロフィールの表示">
+            <SelectorBarItem x:Name="PostsTab" Text="投稿" IsSelected="True" />
+            <SelectorBarItem x:Name="MediaTab" Text="メディア" />
+        </SelectorBar>
+
+        <ContentControl x:Name="FeedHost" Grid.Row="2" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        <Grid x:Name="MediaPanel" Grid.Row="2" Visibility="Collapsed" Margin="16,12,16,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <GridView x:Name="MediaTiles" Padding="0" SelectionMode="None" IsItemClickEnabled="True"
+                      ItemClick="OnMediaClick" ContainerContentChanging="OnTileChanging"
+                      SizeChanged="OnMediaSizeChanged" AutomationProperties.Name="投稿したメディア">
+                <GridView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="3" ItemWidth="92" ItemHeight="92" />
+                    </ItemsPanelTemplate>
+                </GridView.ItemsPanel>
+                <GridView.ItemContainerStyle>
+                    <Style TargetType="GridViewItem">
+                        <Setter Property="Margin" Value="0" />
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                        <Setter Property="MinWidth" Value="0" />
+                        <Setter Property="MinHeight" Value="0" />
+                    </Style>
+                </GridView.ItemContainerStyle>
+                <GridView.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="2" CornerRadius="6" Background="{ThemeResource AppRowHoverBrush}" />
+                    </DataTemplate>
+                </GridView.ItemTemplate>
+            </GridView>
+            <StackPanel x:Name="MediaStatus" VerticalAlignment="Top" HorizontalAlignment="Center"
+                        Spacing="8" Padding="6,12" AutomationProperties.LiveSetting="Polite">
+                <ProgressRing x:Name="MediaSpinner" IsActive="False" Visibility="Collapsed"
+                              AutomationProperties.Name="メディアを読み込み中" />
+                <TextBlock x:Name="MediaMessage" TextAlignment="Center" TextWrapping="Wrap"
+                           Foreground="{ThemeResource AppSecondaryTextBrush}" />
+                <Button x:Name="MediaRetry" Content="再試行" Click="OnRetryMedia"
+                        Visibility="Collapsed" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Grid>
     </Grid>
 </UserControl>

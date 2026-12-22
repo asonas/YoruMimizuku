@@ -198,7 +198,7 @@ public sealed partial class ConversationView : UserControl
     {
         if (sender is Border { Tag: ReplyParentDto parent } row && PostBody.IsRowTap(row, e))
         {
-            _workspace.OpenConversation(parent.Id, parent.AuthorDisplayName);
+            _workspace.OpenConversation(parent.Id);
         }
     }
 
@@ -307,7 +307,7 @@ public sealed partial class ConversationView : UserControl
         HighlightOnHover(row);
         row.Tapped += (_, e) =>
         {
-            if (PostBody.IsRowTap(row, e)) _workspace.OpenConversation(post.Id, post.AuthorDisplayName);
+            if (PostBody.IsRowTap(row, e)) _workspace.OpenConversation(post.Id);
         };
         return row;
     }

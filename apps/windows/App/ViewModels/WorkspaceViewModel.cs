@@ -31,17 +31,11 @@ public sealed class WorkspaceTab : ObservableObject
 }
 
 /// <summary>The page the detail pane shows; the window builds its view.</summary>
-public abstract class DetailPage
-{
-    /// <summary>The detail bar's title.</summary>
-    public abstract string Title { get; }
-}
+public abstract class DetailPage { }
 
-/// <summary>A conversation; <paramref name="title"/> is its anchor's author.</summary>
-public sealed class ConversationPage(string anchorUri, string title) : DetailPage
+public sealed class ConversationPage(string anchorUri) : DetailPage
 {
     public string AnchorUri { get; } = anchorUri;
-    public override string Title => title;
 
     private bool _revealsMedia;
 
@@ -64,7 +58,6 @@ public sealed class ConversationPage(string anchorUri, string title) : DetailPag
 public sealed class AuthorPage(AuthorViewModel author) : DetailPage
 {
     public AuthorViewModel Author { get; } = author;
-    public override string Title => Author.HeaderName;
 }
 
 /// <summary>
@@ -250,11 +243,10 @@ public sealed class WorkspaceViewModel : ObservableObject
         Changed?.Invoke();
     }
 
-    /// <summary>Open the conversation around <paramref name="anchorUri"/> in the
-    /// detail pane; <paramref name="title"/> is its author's name.</summary>
-    public void OpenConversation(string anchorUri, string title)
+    /// <summary>Open the conversation around <paramref name="anchorUri"/> in the detail pane.</summary>
+    public void OpenConversation(string anchorUri)
     {
-        Detail.Open(new Core.DetailEntry.Conversation(anchorUri), () => new ConversationPage(anchorUri, title));
+        Detail.Open(new Core.DetailEntry.Conversation(anchorUri), () => new ConversationPage(anchorUri));
     }
 
     /// <summary>Uncover or cover <paramref name="post"/>'s labeled media in the detail
@@ -262,14 +254,14 @@ public sealed class WorkspaceViewModel : ObservableObject
     /// Port of the Swift <c>DetailPaneModel.toggleMediaReveal</c>.</summary>
     public void ToggleMediaReveal(PostItem post)
     {
-        OpenConversation(post.Id, post.AuthorDisplayName);
+        OpenConversation(post.Id);
         if (Detail.Current is ConversationPage page) page.RevealsMedia = !page.RevealsMedia;
     }
 
     /// <summary>Open <paramref name="post"/>'s conversation on its レコード tab (レコードを表示).</summary>
     public void OpenRecord(PostItem post)
     {
-        Detail.OpenRecord(new Core.DetailEntry.Conversation(post.Id), () => new ConversationPage(post.Id, post.AuthorDisplayName));
+        Detail.OpenRecord(new Core.DetailEntry.Conversation(post.Id), () => new ConversationPage(post.Id));
     }
 
     public void OpenAuthor(PostItem post)

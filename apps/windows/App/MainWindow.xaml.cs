@@ -57,6 +57,7 @@ public sealed partial class MainWindow : Window
         Title = "YoruMimizuku";
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragRegion);
+        RootGrid.Loaded += (_, _) => RootGrid.XamlRoot.Changed += (_, _) => UpdateLayout();
         AccountBar.Height = Core.DesignMetrics.AccountBarHeight;
         Scenery.Height = Core.DesignMetrics.SceneryHeight;
         _themeSettings = Microsoft.UI.System.ThemeSettings.CreateForWindowId(AppWindow.Id);
@@ -219,6 +220,17 @@ public sealed partial class MainWindow : Window
             : new GridLength(Math.Clamp(available * _timelineFraction, minTimeline, Math.Min(960, available - minDetail)));
         DetailColumn.Width = _overlay ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         Grid.SetColumn(DetailPane, _overlay ? 0 : 1);
+
+        // Caption insets are in physical pixels. Keep a drag target between search and detail.
+        double inset = AppWindow.TitleBar.RightInset / (RootGrid.XamlRoot?.RasterizationScale ?? 1);
+        CaptionInset.Width = new GridLength(inset > 0 ? inset : 138);
+        bool showHeader = _workspace.Detail.Current is not null && Panes.Visibility == Visibility.Visible;
+        DetailBar.Visibility = showHeader ? Visibility.Visible : Visibility.Collapsed;
+        double space = width - CaptionInset.Width.Value;
+        SearchBox.Width = _overlay && showHeader ? Math.Clamp(space - 268, 70, 174) : 174;
+        DetailBar.Width = Math.Max(0, _overlay
+            ? space - SearchBox.Width - 80
+            : space - sidebar - TimelineColumn.Width.Value);
         Divider.Visibility = _overlay ? Visibility.Collapsed : Visibility.Visible;
         bool hasPage = _workspace.Detail.Current is not null || Editor is not null;
         SizeEditor();
@@ -265,10 +277,12 @@ public sealed partial class MainWindow : Window
             LoginHost.Content = null;
             LoginHost.Visibility = Visibility.Collapsed;
             ShellRoot.Visibility = Visibility.Visible;
+            UpdateLayout();
         };
         LoginHost.Content = login;
         LoginHost.Visibility = Visibility.Visible;
         ShellRoot.Visibility = Visibility.Collapsed;
+        DetailBar.Visibility = Visibility.Collapsed;
     }
 
     /// A call made as some account found its refresh token dead. If it is this window's
@@ -776,6 +790,7 @@ public sealed partial class MainWindow : Window
         SettingsHost.Content = new SettingsView();
         SettingsHost.Visibility = Visibility.Visible;
         Panes.Visibility = Visibility.Collapsed;
+        UpdateLayout();
     }
 
     private void HideSettings()
@@ -783,6 +798,7 @@ public sealed partial class MainWindow : Window
         SettingsHost.Visibility = Visibility.Collapsed;
         SettingsHost.Content = null;
         Panes.Visibility = Visibility.Visible;
+        UpdateLayout();
     }
 
     private async Task OpenFilterEditorAsync(SavedFilterModel? editing)
@@ -888,32 +904,37 @@ public sealed partial class MainWindow : Window
         // The shown page with another tab: switch views without reloading it.
         if (page is null || !ReferenceEquals(page, _shownDetailPage))
         {
+            if (DetailHost.Content is AuthorView previous) previous.Close();
             _shownDetailPage = page;
-            DetailBar.Visibility = page is null ? Visibility.Collapsed : Visibility.Visible;
             if (page is not null && ContentHost.Visibility == Visibility.Visible)
                 _returnFocus = FocusManager.GetFocusedElement(RootGrid.XamlRoot) as UIElement;
             UpdateLayout();
             if (_overlay && page is not null) DetailClose.Focus(FocusState.Programmatic);
             if (page is null && Editor is null) RestoreRowFocus();
-            DetailTitle.Text = page?.Title ?? "";
             DetailHost.Content = page is not null && _workspace.Account is { } account
                 ? BuildDetailView(page, account)
                 : null;
         }
-        var conversation = DetailHost.Content as ConversationPane;
-        DetailTabs.Visibility = conversation is null ? Visibility.Collapsed : Visibility.Visible;
-        if (conversation is null) return;
         var tab = _workspace.Detail.Tab;
-        DetailTabs.SelectedItem = tab == Core.DetailTab.Record ? RecordTabItem : ThreadTabItem;
-        conversation.Show(tab);
+        var author = page is AuthorPage;
+        DetailHeading.Text = author ? "プロフィール" : tab == Core.DetailTab.Record ? "レコード" : "会話";
+        SwitchDetail.Visibility = author ? Visibility.Collapsed : Visibility.Visible;
+        DetailMore.Visibility = author ? Visibility.Visible : Visibility.Collapsed;
+        SwitchDetail.Content = tab == Core.DetailTab.Record ? "会話" : "レコード";
+        AutomationProperties.SetName(SwitchDetail, $"{SwitchDetail.Content}を表示");
+        if (DetailHost.Content is ConversationPane conversation) conversation.Show(tab);
     }
 
     private DetailPage? _shownDetailPage;
 
-    /// The bar's スレッド / レコード switch. Setting the selection from the model
-    /// lands here too, and showing the tab already shown does nothing.
-    private void OnDetailTabChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) =>
-        _workspace.Detail.ShowTab(ReferenceEquals(sender.SelectedItem, RecordTabItem) ? Core.DetailTab.Record : Core.DetailTab.Thread);
+    private void OnSwitchDetail(object sender, RoutedEventArgs e) =>
+        _workspace.Detail.ShowTab(_workspace.Detail.Tab == Core.DetailTab.Record
+            ? Core.DetailTab.Thread : Core.DetailTab.Record);
+
+    private void OnDetailMore(object sender, RoutedEventArgs e)
+    {
+        if (DetailHost.Content is AuthorView author) author.ShowMore(DetailMore);
+    }
 
     private UIElement BuildDetailView(DetailPage page, IAccountClient account)
     {
@@ -923,6 +944,7 @@ public sealed partial class MainWindow : Window
                 return new ConversationPane(new ThreadViewModel(account, conversation.AnchorUri), conversation, _workspace);
             case AuthorPage author:
                 var view = new AuthorView(author.Author, account, _workspace);
+                DetailMore.IsEnabled = false;
                 _ = LoadAuthorAsync(author, view);
                 return view;
             default:
@@ -930,11 +952,10 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// An author opened from a mention has no name until its profile loads.
     private async Task LoadAuthorAsync(AuthorPage page, AuthorView view)
     {
         await view.LoadAsync();
-        if (ReferenceEquals(_workspace.Detail.Current, page)) DetailTitle.Text = page.Title;
+        if (ReferenceEquals(_workspace.Detail.Current, page)) DetailMore.IsEnabled = page.Author.Profile is not null;
     }
 
     private void OnDetailCloseClick(object sender, RoutedEventArgs e) => _workspace.Detail.Close();

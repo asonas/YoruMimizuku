@@ -208,6 +208,17 @@ public class NotificationSearchProfileMappingTests
     }
     """;
 
+    [Fact]
+    public void CopyableProfileValuesRequireAResolvedHandleAndAnActualDid()
+    {
+        var profile = new ProfileDto("did:web:profile.example", "@mio.photo", "Mio", null, null);
+        Assert.Equal("mio.photo", profile.CopyableHandle);
+        Assert.Equal("did:web:profile.example", profile.CopyableDid);
+        Assert.Null((profile with { Handle = "handle.invalid" }).CopyableHandle);
+        Assert.Null((profile with { Handle = "" }).CopyableHandle);
+        Assert.Null((profile with { Did = "mio.photo" }).CopyableDid);
+    }
+
     /// The bridge reads a basic profile, so the bio stays empty even when the server sends one.
     [Fact]
     public async Task ProfileAndAvatarMapLikeTheBridge()

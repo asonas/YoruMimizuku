@@ -54,7 +54,7 @@ public sealed partial class MainWindow
             && !current.Vm.HasPending)
         {
             HideSettings();
-            if (post.Reply is not null) _workspace.OpenConversation(target!.Id, target.AuthorDisplayName);
+            if (post.Reply is not null) _workspace.OpenConversation(target!.Id);
             current.FocusEditor();
             return;
         }
@@ -84,7 +84,7 @@ public sealed partial class MainWindow
                 ShellRoot.Visibility != Visibility.Visible || FocusExistingEditor(draft)) return;
             HideSettings();
             if (draft.Post.Reply is { } reply)
-                _workspace.OpenConversation(reply.Parent.Uri, target?.AuthorDisplayName ?? draft.TargetLabel?.Split('\n')[0] ?? "会話");
+                _workspace.OpenConversation(reply.Parent.Uri);
             else
                 _workspace.Detail.Close();
 

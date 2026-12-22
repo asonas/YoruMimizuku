@@ -538,7 +538,7 @@ public sealed partial class FeedView : UserControl
         border.Tapped += (_, e) =>
         {
             e.Handled = true;
-            _workspace.OpenConversation(quote.Id, quote.AuthorDisplayName);
+            _workspace.OpenConversation(quote.Id);
         };
         ToolTipService.SetToolTip(border, "@" + quote.AuthorHandle + " の会話を開く");
         return border;
@@ -664,7 +664,7 @@ public sealed partial class FeedView : UserControl
     {
         if (sender is not Border { Tag: PostItem post } row || !PostBody.IsRowTap(row, e)) return;
         PostsList.SelectedItem = post;
-        _workspace.OpenConversation(post.Id, post.AuthorDisplayName);
+        _workspace.OpenConversation(post.Id);
     }
 
     // -- Keyboard --
@@ -679,7 +679,7 @@ public sealed partial class FeedView : UserControl
         {
             if (e.Key == VirtualKey.Enter && e.OriginalSource is ListViewItem && FocusedPost is { } selected)
             {
-                _workspace.OpenConversation(selected.Id, selected.AuthorDisplayName);
+                _workspace.OpenConversation(selected.Id);
                 e.Handled = true;
             }
             return;
