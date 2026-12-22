@@ -181,7 +181,7 @@ public sealed partial class MainWindow
         {
             var drafts = await App.Drafts.ListAsync(did);
             if (read != _draftRead || _workspace.AccountDid != did || !OpenWindows.Contains(this)) return null;
-            DraftsCount.Text = drafts.Count.ToString();
+            DraftsCount.Text = drafts.Count > 0 ? drafts.Count.ToString() : "";
             var title = $"下書き {drafts.Count}件";
             ToolTipService.SetToolTip(DraftsButton, title);
             AutomationProperties.SetName(DraftsButton, title);

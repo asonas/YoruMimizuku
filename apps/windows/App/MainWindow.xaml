@@ -94,7 +94,8 @@
                 </Button>
                 <AutoSuggestBox x:Name="SearchBox" Width="174" VerticalAlignment="Center"
                                 PlaceholderText="検索" QueryIcon="Find" ToolTipService.ToolTip="検索 (Ctrl+F)"
-                                AutomationProperties.Name="検索" QuerySubmitted="OnSearchSubmitted" />
+                                AutomationProperties.Name="検索" QuerySubmitted="OnSearchSubmitted"
+                                GotFocus="OnSearchFocus" />
             </StackPanel>
             <Grid x:Name="DragRegion" Grid.Column="1" Background="Transparent" />
         </Grid>
@@ -127,28 +128,6 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <StackPanel Padding="14,14,14,4" Spacing="2">
-                        <Button Click="OnNewPost" MinHeight="44" Padding="0" Margin="0,0,0,12"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                CornerRadius="9" BorderThickness="0" Background="{ThemeResource AppAccentBrush}"
-                                Foreground="{ThemeResource AppAccentForegroundBrush}"
-                                AutomationProperties.Name="新規投稿" ToolTipService.ToolTip="新規投稿 (Ctrl+N)">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="44" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE70F;" FontSize="18" />
-                                <Grid x:Name="ComposeLabel" Grid.Column="1" Margin="0,0,13,0" ColumnSpacing="4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="新規投稿" FontWeight="Bold" FontSize="15" />
-                                    <TextBlock Grid.Column="1" Text="Ctrl+N" FontSize="13" HorizontalAlignment="Right"
-                                               VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
-                                </Grid>
-                            </Grid>
-                        </Button>
                         <StackPanel x:Name="FixedItems" Spacing="2" />
                         <!-- Drafts are not timelines and do not consume a shortcut or a cycle position. -->
                         <Button x:Name="DraftsButton" Click="OnDraftsClick" Visibility="Collapsed" MinHeight="40"
@@ -163,7 +142,7 @@
                                 <FontIcon Glyph="&#xE70B;" FontSize="17" />
                                 <Grid x:Name="DraftsLabel" Grid.Column="1" Margin="0,0,13,0">
                                     <TextBlock Text="下書き" FontSize="15" />
-                                    <TextBlock x:Name="DraftsCount" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    <TextBlock x:Name="DraftsCount" FontFamily="Consolas" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                Foreground="{ThemeResource AppSecondaryTextBrush}" FontSize="13" />
                                 </Grid>
                             </Grid>
@@ -201,17 +180,29 @@
 
                     <Grid x:Name="AccountBar" Grid.Row="2" BorderThickness="0,1,0,0"
                           BorderBrush="{ThemeResource AppHairlineBrush}" Padding="14,0">
+                        <Button x:Name="OwnProfile" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                Width="42" Height="42" Padding="0" CornerRadius="21" Background="Transparent"
+                                BorderThickness="0" Click="OnOwnProfile" ToolTipService.ToolTip="自分のページを開く"
+                                AutomationProperties.Name="自分のページを開く">
+                            <PersonPicture x:Name="AccountAvatar" Width="36" Height="36" />
+                        </Button>
                         <Button x:Name="AccountFooter" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                Padding="4,0" Background="Transparent" BorderThickness="0" Margin="0,0,36,0"
-                                Visibility="Collapsed" ToolTipService.ToolTip="アカウント">
-                            <Grid ColumnSpacing="8">
+                                Padding="2,0" Background="Transparent" BorderThickness="0" Margin="46,0,32,0"
+                                MinWidth="0" Visibility="Collapsed" ToolTipService.ToolTip="アカウントを切り替える">
+                            <Grid ColumnSpacing="4">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="36" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <PersonPicture x:Name="AccountAvatar" Width="36" Height="36" />
-                                <TextBlock x:Name="AccountHandle" Grid.Column="1" VerticalAlignment="Center" FontWeight="Bold"
-                                           Foreground="{ThemeResource AppTextBrush}" TextTrimming="CharacterEllipsis" />
+                                <StackPanel x:Name="AccountLabels" VerticalAlignment="Center" Spacing="1">
+                                    <TextBlock x:Name="AccountName" FontWeight="SemiBold" FontSize="14" Visibility="Collapsed"
+                                               Foreground="{ThemeResource AppTextBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="AccountHandle" FontSize="12"
+                                               Foreground="{ThemeResource AppSecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <Path Grid.Column="1" Width="11" Height="15" Stretch="Uniform" StrokeThickness="1.5"
+                                      Data="M1 6 L6 1 L11 6 M1 10 L6 15 L11 10"
+                                      Stroke="{ThemeResource AppSecondaryTextBrush}" VerticalAlignment="Center" />
                             </Grid>
                             <Button.Flyout>
                                 <MenuFlyout x:Name="AccountMenu" Opening="OnAccountMenuOpening" />

@@ -306,6 +306,12 @@ public sealed class WorkspaceViewModel : ObservableObject
         AddFilter(filter);
     }
 
+    public void BeginSearch()
+    {
+        if (Selected.Kind != WorkspaceTabKind.Search)
+            Selected = new WorkspaceTab(WorkspaceTabKind.Search, "search", "検索");
+    }
+
     /// <summary>Show posts matching <paramref name="text"/> in the timeline column without
     /// adding a filter. Blank text is a no-op. Mirrors the Swift openSearch(query:).</summary>
     public void OpenSearch(string text)

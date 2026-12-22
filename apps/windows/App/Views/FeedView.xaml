@@ -47,7 +47,6 @@
                         Background="{ThemeResource AppNavSelectionBrush}" Foreground="{ThemeResource AppLinkBrush}" />
             </CommandBar.Content>
             <AppBarButton Icon="Refresh" Label="更新" Click="OnRefreshClick" ToolTipService.ToolTip="新着を読み込む (Ctrl+R)" />
-            <AppBarButton Icon="Add" Label="投稿" Click="OnComposeClick" />
         </CommandBar>
 
         <ListView x:Name="PostsList"
@@ -209,6 +208,10 @@
 
         <ProgressRing Grid.Row="1" IsActive="{x:Bind Vm.IsLoading, Mode=OneWay}"
                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+
+        <TextBlock Grid.Row="1" x:Name="SearchStatus" Visibility="Collapsed" Margin="16,78,16,0"
+                   AutomationProperties.LiveSetting="Polite" TextAlignment="Center" TextWrapping="Wrap"
+                   Foreground="{ThemeResource AppSecondaryTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
 
         <!-- Classified failed-state (offline / rate-limited / server / unknown) with retry -->
         <StackPanel Grid.Row="1" Visibility="{x:Bind Vm.HasError, Mode=OneWay}"

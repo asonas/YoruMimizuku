@@ -113,6 +113,14 @@ public sealed partial class MainWindow : Window
         };
         AppSettings.Shared.NotificationSettingsChanged += OnNotificationSettingsChanged;
         App.Client.SessionExpired += OnSessionExpired;
+        // Layout changes can move focus to the search field. They must not replace
+        // the timeline, so only a click, typing or Ctrl+F starts a search.
+        SearchBox.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => BeginSearch()), true);
+        SearchBox.TextChanged += (_, args) =>
+        {
+            if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput) BeginSearch();
+        };
+        RootGrid.PreviewKeyDown += OnWindowShortcut;
         RootGrid.KeyDown += OnRootKeyDown;
         _ = InitializeAsync();
     }
@@ -190,11 +198,15 @@ public sealed partial class MainWindow : Window
         if (compact != _compact)
         {
             _compact = compact;
-            ComposeLabel.Visibility = DraftsLabel.Visibility = AccountHandle.Visibility =
+            DraftsLabel.Visibility = AccountLabels.Visibility =
                 FeedLabel.Visibility = ListLabel.Visibility = FilterLabel.Visibility =
                 compact ? Visibility.Collapsed : Visibility.Visible;
-            AccountFooter.Margin = compact ? new Thickness(0, 0, 0, 32) : new Thickness(0, 0, 36, 0);
-            SettingsButton.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+            AccountBar.Padding = new Thickness(compact ? 4 : 14, 0, compact ? 4 : 14, 0);
+            OwnProfile.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            OwnProfile.Margin = compact ? new Thickness(0, 0, 0, 32) : new Thickness(0);
+            AccountFooter.Margin = compact ? new Thickness(0, 0, 32, 0) : new Thickness(46, 0, 32, 0);
+            AccountFooter.VerticalAlignment = compact ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+            AccountFooter.Height = compact ? 28 : 48;
             SettingsButton.VerticalAlignment = compact ? VerticalAlignment.Bottom : VerticalAlignment.Center;
             BuildTabs();
             UpdateScenery();
@@ -348,6 +360,7 @@ public sealed partial class MainWindow : Window
         _notifications = notifications;
         _lastNotifiedUnread = notifications.UnreadCount;
         AccountAvatar.ProfilePicture = null;
+        SearchBox.Text = "";
         // Pins belong to the account, so the previous account's go, and the new one's load.
         _workspace.ClearSavedFeeds();
         _ = _workspace.ReloadSavedFeedsAsync();
@@ -380,23 +393,45 @@ public sealed partial class MainWindow : Window
         BuildTabs();
     }
 
-    private async Task LoadAccountFooterAsync(AccountDto? account)
+    private async Task LoadAccountFooterAsync(AccountDto account)
     {
-        if (account is null || _workspace.Account is not { } client) return;
-        AccountHandle.Text = account.Handle is { Length: > 0 } h ? "@" + h : account.Did;
-        AutomationProperties.SetName(AccountFooter, $"アカウント {AccountHandle.Text}");
-        AccountFooter.Visibility = Visibility.Visible;
-        try { _accountSummaries = await App.Client.AccountSummariesAsync(); }
+        if (_workspace.Account is not { } client) return;
+        ShowAccount(account, null);
+        try
+        {
+            var summaries = await App.Client.AccountSummariesAsync();
+            if (_workspace.Account != client) return;
+            _accountSummaries = summaries;
+        }
         catch (Exception ex) { AppLog.Write("account summaries load failed", ex); }
         try
         {
-            var avatar = await client.AvatarAsync();
-            if (_workspace.AccountDid == account.Did && avatar.AvatarUrl is { Length: > 0 } url)
-            {
-                AccountAvatar.ProfilePicture = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(url));
-            }
+            var profile = await client.ProfileAsync(account.Did);
+            if (_workspace.Account == client && profile.Did == account.Did) ShowAccount(account, profile);
         }
-        catch (Exception ex) { AppLog.Write("avatar load failed", ex); }
+        catch (Exception ex) { AppLog.Write("account profile load failed", ex); }
+    }
+
+    private void ShowAccount(AccountDto account, ProfileDto? profile)
+    {
+        var handle = profile?.Handle ?? account.Handle;
+        AccountHandle.Text = string.IsNullOrWhiteSpace(handle) ? account.Did : "@" + handle;
+        AccountName.Text = profile?.DisplayName?.Trim() ?? "";
+        AccountName.Visibility = AccountName.Text.Length > 0 && AccountName.Text != handle &&
+            AccountName.Text != AccountHandle.Text ? Visibility.Visible : Visibility.Collapsed;
+        AccountAvatar.DisplayName = AccountName.Text.Length > 0 ? AccountName.Text : AccountHandle.Text;
+        AccountAvatar.ProfilePicture = Uri.TryCreate(profile?.AvatarUrl, UriKind.Absolute, out var url)
+            ? new BitmapImage(url) : null;
+        AutomationProperties.SetName(AccountFooter, $"アカウントを切り替える {AccountHandle.Text}");
+        AccountFooter.Visibility = Visibility.Visible;
+    }
+
+    private void OnOwnProfile(object sender, RoutedEventArgs e)
+    {
+        if (_workspace.AccountDid is not { } did) return;
+        HideSettings();
+        _workspace.OpenAuthor(did, AccountHandle.Text.TrimStart('@'), AccountName.Text,
+            (AccountAvatar.ProfilePicture as BitmapImage)?.UriSource?.OriginalString);
     }
 
     // -- Account switcher (footer menu) --
@@ -547,6 +582,10 @@ public sealed partial class MainWindow : Window
         FeedRows.Children.Clear();
         ListRows.Children.Clear();
         FilterRows.Children.Clear();
+        // Measure with the same font as the shortcuts, including Windows text scaling.
+        var sample = new TextBlock { Text = "Ctrl+M", FontSize = 13 };
+        sample.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        double shortcutWidth = Math.Ceiling(sample.DesiredSize.Width);
         for (int index = 0; index < _workspace.Tabs.Count; index++)
         {
             var tab = _workspace.Tabs[index];
@@ -557,13 +596,13 @@ public sealed partial class MainWindow : Window
                 WorkspaceTabKind.SavedFeed => FeedRows,
                 _ => FixedItems,
             };
-            rows.Children.Add(MakeNavItem(tab, index));
+            rows.Children.Add(MakeNavItem(tab, index, shortcutWidth));
         }
         Feeds.Visibility = FeedRows.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         Lists.Visibility = ListRows.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private RadioButton MakeNavItem(WorkspaceTab tab, int index)
+    private RadioButton MakeNavItem(WorkspaceTab tab, int index, double shortcutWidth)
     {
         var item = new RadioButton
         {
@@ -585,7 +624,7 @@ public sealed partial class MainWindow : Window
         if (!_compact)
         {
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(shortcutWidth + 17) });
             var title = new TextBlock
             {
                 Text = tab.Title, TextTrimming = TextTrimming.CharacterEllipsis,
@@ -596,9 +635,12 @@ public sealed partial class MainWindow : Window
             var suffix = new TextBlock
             {
                 Text = unread > 0 ? (unread > 99 ? "99+" : unread.ToString()) : hint,
+                FontWeight = unread > 0 ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
                 Foreground = (Brush)Application.Current.Resources[unread > 0 ? "AppRepostBrush" : "AppSecondaryTextBrush"],
                 FontSize = 13, Margin = new Thickness(4, 0, 13, 0), VerticalAlignment = VerticalAlignment.Center,
             };
+            suffix.HorizontalAlignment = unread > 0 ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            if (unread > 0) suffix.FontFamily = new FontFamily("Consolas");
             Grid.SetColumn(suffix, 2);
             row.Children.Add(suffix);
         }
@@ -684,7 +726,7 @@ public sealed partial class MainWindow : Window
         FontSize = 18,
         Glyph = tab.Kind switch
         {
-            WorkspaceTabKind.Home => "\uE716",            // People
+            WorkspaceTabKind.Home => "\uE80F",            // Home
             WorkspaceTabKind.Notifications => "\uEA8F",   // Ringer
             WorkspaceTabKind.SavedFeed when tab.SavedFeed?.Kind == Core.SavedFeedKind.List => "\uE8FD", // BulletedList
             WorkspaceTabKind.SavedFeed => "\uE909",       // World: a feed from the network
@@ -694,8 +736,6 @@ public sealed partial class MainWindow : Window
     };
 
     private async void OnAddFilter(object sender, RoutedEventArgs e) => await OpenFilterEditorAsync(null);
-
-    private void OnNewPost(object sender, RoutedEventArgs e) => _workspace.Compose();
 
     private async void OnDeleteRequested(PostItem post)
     {
@@ -773,9 +813,21 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var query = tab.Kind == WorkspaceTabKind.Search ? tab.Filter?.Name : tab.Filter?.ToSearchJson().ToJsonString();
+        if (tab is { Kind: WorkspaceTabKind.Search, Filter: null })
+        {
+            ShowTimeline(new TextBlock
+            {
+                Text = "キーワードを入力して Enter で検索します",
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24, 60, 24, 0),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
+                Foreground = (Brush)Application.Current.Resources["AppSecondaryTextBrush"],
+            });
+            return;
+        }
+
+        var query = tab.Filter?.ToSearchJson().ToJsonString();
         var key = (account.Did, tab.Kind, tab.Id, query);
-        if (!_timelines.TryGetValue(key, out var model))
+        if (tab.Kind == WorkspaceTabKind.Search || !_timelines.TryGetValue(key, out var model))
         {
             model = tab switch
             {
@@ -783,24 +835,46 @@ public sealed partial class MainWindow : Window
                 { Filter: { } filter } => new(account, _workspace.Muted, cursor => account.SearchLoadAsync(filter.ToSearchJson(), cursor)),
                 _ => TimelineViewModel.Home(account, _workspace.Muted),
             };
-            _timelines[key] = model;
+            if (tab.Kind != WorkspaceTabKind.Search) _timelines[key] = model;
         }
         if (ContentHost.Content is FeedView current && current.Vm == model) return;
         var feed = new FeedView(model, _workspace);
-        if (tab.Kind == WorkspaceTabKind.Search)
-        {
-            var save = new AppBarButton { Icon = new SymbolIcon(Symbol.Save), Label = "フィルターとして保存" };
-            ToolTipService.SetToolTip(save, "この検索をサイドバーのフィルターに残す");
-            save.Click += (_, _) => _workspace.SaveSearchAsFilter();
-            feed.AddCommand(save);
-        }
+        if (tab.Kind == WorkspaceTabKind.Search) feed.ConfigureSearch(tab.Filter!.Name, SearchBox);
         // Install the account's view before any await. A late page can update only its own model.
         ShowTimeline(feed);
         await feed.LoadAsync();
     }
 
-    private void OnSearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) =>
+    private void BeginSearch()
+    {
+        if (_workspace.Account is null || ShellRoot.Visibility != Visibility.Visible) return;
+        if (SettingsHost.Visibility == Visibility.Visible) HideSettings();
+        _workspace.BeginSearch();
+    }
+
+    private bool _composingSearch;
+    private int _searchComposition;
+    private TextBox? _searchEditor;
+
+    private void OnSearchFocus(object sender, RoutedEventArgs e)
+    {
+        // AutoSuggestBox hosts the TextBox that receives IME composition events.
+        if (ViewTree.Find<TextBox>(SearchBox) is not { } editor || editor == _searchEditor) return;
+        _searchEditor = editor;
+        editor.TextCompositionStarted += (_, _) => { _searchComposition++; _composingSearch = true; };
+        editor.TextCompositionEnded += (_, _) =>
+        {
+            var current = _searchComposition;
+            DispatcherQueue.TryEnqueue(() => { if (current == _searchComposition) _composingSearch = false; });
+        };
+    }
+
+    private void OnSearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (_composingSearch) return;
+        BeginSearch();
         _workspace.OpenSearch(args.QueryText);
+    }
 
     private void ShowTimeline(UIElement timeline) => ContentHost.Content = timeline;
 
@@ -865,6 +939,23 @@ public sealed partial class MainWindow : Window
 
     private void OnDetailCloseClick(object sender, RoutedEventArgs e) => _workspace.Detail.Close();
 
+    private void OnWindowShortcut(object sender, KeyRoutedEventArgs e)
+    {
+        // The search editor can have keyboard focus even while Following is visible.
+        if (e.Key is not (VirtualKey.N or VirtualKey.F) || !IsKeyDown(VirtualKey.Control) ||
+            IsKeyDown(VirtualKey.Shift) || IsKeyDown(VirtualKey.Menu) ||
+            ShellRoot.Visibility != Visibility.Visible || Lightbox.Visibility == Visibility.Visible) return;
+        var focus = FocusManager.GetFocusedElement(RootGrid.XamlRoot);
+        if (focus is RichEditBox or PasswordBox || focus is TextBox field && field != _searchEditor) return;
+        e.Handled = true;
+        if (e.Key == VirtualKey.N) _workspace.Compose();
+        else
+        {
+            BeginSearch();
+            SearchBox.Focus(FocusState.Keyboard);
+        }
+    }
+
     private void OnRootKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (Lightbox.Visibility == Visibility.Visible)
@@ -880,19 +971,10 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (FocusManager.GetFocusedElement(RootGrid.XamlRoot) is TextBox or RichEditBox or PasswordBox) return;
-        // Ctrl+F, the macOS 検索 ⌘F: focus the search box.
         if (ShellRoot.Visibility == Visibility.Visible && IsKeyDown(VirtualKey.Control) && !IsKeyDown(VirtualKey.Shift))
         {
             switch (e.Key)
             {
-                case VirtualKey.N:
-                    OnNewPost(this, e);
-                    e.Handled = true;
-                    return;
-                case VirtualKey.F:
-                    SearchBox.Focus(FocusState.Keyboard);
-                    e.Handled = true;
-                    return;
                 // Ctrl+R, the macOS 新着を読み込む ⌘R, as the timeline's 更新 button.
                 case VirtualKey.R:
                     _ = ReloadTimelineAsync();

@@ -49,8 +49,39 @@ public sealed partial class FeedView : UserControl
         PreviewKeyDown += OnFeedPreviewKeyDown;
     }
 
-    /// <summary>Add a timeline-specific action after 更新 and 投稿.</summary>
-    public void AddCommand(AppBarButton button) => Commands.PrimaryCommands.Add(button);
+    public void ConfigureSearch(string query, AutoSuggestBox field)
+    {
+        var save = new AppBarButton { Icon = new SymbolIcon(Symbol.Save), Label = "フィルターとして保存" };
+        ToolTipService.SetToolTip(save, "この検索をサイドバーのフィルターに残す");
+        Commands.PrimaryCommands.Add(save);
+        bool Matches() => Vm.Posts.Count > 0 && !Vm.IsLoading && !Vm.HasError && field.Text.Trim() == query;
+        save.Click += (_, _) => { if (Matches()) _workspace.SaveSearchAsFilter(); };
+
+        void Refresh()
+        {
+            bool completed = !Vm.IsLoading && !Vm.HasError;
+            save.Visibility = completed && Vm.Posts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            save.IsEnabled = Matches();
+            SearchStatus.Visibility = !Vm.HasError && Vm.Posts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            SearchStatus.Text = Vm.IsLoading ? "検索中…" : "一致する投稿はありません";
+        }
+
+        void FieldChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Refresh();
+        void ResultsChanged(object? sender, EventArgs args) => Refresh();
+        Loaded += (_, _) =>
+        {
+            field.TextChanged += FieldChanged;
+            Vm.PropertyChanged += ResultsChanged;
+            Vm.Posts.CollectionChanged += ResultsChanged;
+            Refresh();
+        };
+        Unloaded += (_, _) =>
+        {
+            field.TextChanged -= FieldChanged;
+            Vm.PropertyChanged -= ResultsChanged;
+            Vm.Posts.CollectionChanged -= ResultsChanged;
+        };
+    }
 
     public async Task LoadAsync()
     {
@@ -598,7 +629,6 @@ public sealed partial class FeedView : UserControl
 
     private async void OnRefreshClick(object sender, RoutedEventArgs e) => await Vm.AcceptAsync();
     private async void OnRetryClick(object sender, RoutedEventArgs e) => await Vm.RetryAsync();
-    private void OnComposeClick(object sender, RoutedEventArgs e) => OpenComposer();
 
     /// The avatar drags its post's author onto a sidebar list.
     private void OnAvatarDragStarting(UIElement sender, DragStartingEventArgs args)
