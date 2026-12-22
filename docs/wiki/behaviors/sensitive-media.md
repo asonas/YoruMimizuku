@@ -1,7 +1,7 @@
 ---
 title: Sensitive Media Blur
 type: behavior
-updated: 2026-12-08
+updated: 2026-12-21
 sources:
   - docs/adr/0002-overall-design.md
   - docs/adr/0012-ipados-parity.md
@@ -12,6 +12,8 @@ sources:
   - apps/ipados/Views/PostRowView.swift
   - apps/windows/App/Views/FeedView.xaml.cs
   - apps/windows/App/Views/ConversationView.xaml.cs
+  - apps/windows/App/Views/AuthorView.xaml.cs
+  - apps/windows/App/MainWindow.Images.cs
   - core/Sources/YoruMimizukuKit/NotificationGroup.swift
   - apps/macos/Views/QuoteCardView.swift
   - apps/ipados/Views/QuoteCardView.swift
@@ -65,10 +67,12 @@ The conversation in the detail pane shows the anchor's media as macOS does: a
 labeled post shows a 閲覧注意 bar with 表示する / 隠す and keeps the images and
 video poster hidden until revealed. The state belongs to the conversation page
 (`ConversationPage.RevealsMedia`), so the timeline's `s` key and the bar's button
-flip the same switch (2026-11-21). The conversation stacks the images at full
-width with their alt text under them; unlike macOS, tapping one there does not
-open the lightbox, which belongs to the timeline's `FeedView`
-(`apps/windows/App/Views/ConversationView.xaml.cs`).
+flip the same switch (2026-11-21). The anchor stacks full-width images and their alt text.
+A revealed image opens the same window's viewer. A parent or reply with a
+warning shows only the warning tag. A covered [[author-tab]] tile opens the
+post with the warning still in place. Neither surface exposes a covered
+thumbnail, alt text or a direct viewer link (`ConversationView.xaml.cs`,
+`AuthorView.xaml.cs`, `MainWindow.Images.cs`).
 
 ## Quote cards and notification thumbnails
 

@@ -1,7 +1,7 @@
 ---
 title: Composing Posts
 type: behavior
-updated: 2026-12-20
+updated: 2026-12-21
 sources:
   - https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/lexicons/app/bsky/feed/post.json
   - https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/lexicons/app/bsky/embed/images.json
@@ -201,7 +201,7 @@ Interactive verification of the Apple dialogs and dismissal gestures is still pe
 
 ## Windows editor and recovery
 
-The Windows desktop design deliberately keeps the timeline available alongside the editor at normal widths. New posts and quotes open in the right pane. Replies open the thread and focus the editor below it. Moving to another post changes the page above the editor. The sender DID, reply root and parent or quoted URI and CID stay with the draft. A reply needs both strong references from the original post. If the root of a reply is missing, the editor refuses to guess it. Opening the same saved draft in a second window brings its editor forward (`MainWindow.Composer.cs`, `PostDisplay.cs`, [[app-shell]]).
+The Windows desktop design deliberately keeps the timeline available alongside the editor at normal widths. Ctrl+N opens a new post. The sidebar and timeline command bar have no compose button (`MainWindow.xaml`, `FeedView.xaml`). New posts and quotes open in the right pane. Replies open the thread and focus the editor below it. Moving to another post changes the page above the editor. The sender DID, reply root and parent or quoted URI and CID stay with the draft. A reply needs both strong references from the original post. If the root of a reply is missing, the editor refuses to guess it. Opening the same saved draft in a second window brings its editor forward (`MainWindow.Composer.cs`, `PostDisplay.cs`, [[app-shell]]).
 
 The body shows graphemes remaining. Windows checks the [post limits](https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/lexicons/app/bsky/feed/post.json) of 300 graphemes and 3,000 UTF-8 bytes before uploading. The [image limit](https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/lexicons/app/bsky/embed/images.json) is 2,000,000 bytes per image and the [video limit](https://raw.githubusercontent.com/bluesky-social/bsky/main/lexicons/app/bsky/embed/video.json) is 300,000,000 bytes. Attaching one kind disables the other until the user removes it. Enter alone never posts. A fresh Ctrl+Enter in the body submits only outside IME conversion. Text and ALT edits reach the model synchronously so closing or submitting in the same input cycle keeps the last edit (`ComposerPane.xaml.cs`, `PostDraft` in `PostService.cs`).
 

@@ -7,6 +7,8 @@ sources:
   - apps/windows/Core/PostReactions.cs
   - apps/windows/Core/PostDisplay.cs
   - apps/windows/App/ViewModels/TimelineViewModel.cs
+  - apps/windows/App/ViewModels/PostItem.cs
+  - apps/windows/Interop.Tests/FeedMappingTests.cs
   - apps/windows/App/ViewModels/ReadingState.cs
   - apps/windows/App/Views/ReadingList.cs
   - apps/windows/App/Views/PostActions.xaml.cs
@@ -24,6 +26,8 @@ sources:
   - apps/ipados/Views/VideoPosterView.swift
   - core/Sources/YoruMimizukuKit/LinkPreviewLoader.swift
   - core/Sources/YoruMimizukuKit/FeedThreading.swift
+  - core/Sources/YoruMimizukuKit/ReplyContext.swift
+  - apps/windows/App/Views/PostImageStrip.cs
   - core/Sources/YoruMimizukuKit/ToastCenter.swift
   - apps/windows/App/Services/ToastCenter.cs
   - apps/windows/App/Views/ToastView.xaml.cs
@@ -49,6 +53,9 @@ sources:
   - apps/windows/Core/FeedThreading.cs
   - apps/windows/App/Views/FeedView.xaml
   - apps/windows/App/Views/FeedView.xaml.cs
+  - design/elyx/IMPLEMENTATION-REPLIES.md
+  - design/elyx/resources/assets/repeat-2.svg
+  - design/elyx/resources/assets/corner-up-left.svg
   - apps/windows/App/Views/ConversationView.xaml
   - apps/windows/App/Views/ConversationView.xaml.cs
   - apps/windows/Core/Timeline.cs
@@ -83,7 +90,7 @@ features:
     windows: full
     ios: full
     android: planned
-    note: "Both cores read a gallery's `app.bsky.embed.gallery#viewImage` items as images, also inside recordWithMedia and quoted posts (`Timeline.swift` for macOS and iPadOS, `apps/windows/Core/Timeline.cs`). The macOS row shows four thumbnails with +N on the fourth; Windows and iPadOS rows lay out every image ([[timeline-media-layout]])."
+    note: "Both cores read a gallery's `app.bsky.embed.gallery#viewImage` items as images, also inside recordWithMedia and quoted posts (`Timeline.swift` for macOS and iPadOS, `apps/windows/Core/Timeline.cs`). On both desktops an image-only row shows up to four thumbnails with +N on the fourth. iPadOS keeps its full grid ([[timeline-media-layout]])."
   - name: Keyboard navigation & post actions (j/k, n, f, o)
     macos: full
     windows: full
@@ -153,7 +160,17 @@ features:
     windows: full
     ios: full
     android: planned
-    note: "Since 2026-12-21 macOS shows フォロー中 in the fetched order instead (see the section on it); other macOS sources still group. macOS and iPadOS group only a single author's self-thread into one oldest-first block (over the tested FeedThreading.arrange) with a connector line under the avatar and the in-block reply marker/divider dropped; multi-author/branching replies stay independent rows with their reply-context marker. Authors are compared by DID (the API's author DID, else the repo in the post URI). Windows groups the same way in its C# core's FeedThreading.Arrange ([[windows]], [[ipados]])."
+    note: "Search, filters, feeds, lists and author posts group a single author's self-thread into an oldest-first block. Both desktop apps keep フォロー中 in fetched order. iPadOS still groups its home feed ([[ipados]])."
+  - name: Following in fetched order with reply labels
+    macos: full
+    windows: full
+    ios: planned
+    android: planned
+  - name: Conversation reply images and video posters
+    macos: full
+    windows: full
+    ios: planned
+    android: planned
   - name: Timestamp tap opens the conversation
     macos: full
     windows: differs
@@ -182,9 +199,19 @@ On the display side, the state machine (idle / loading / loaded / failed), polli
 
 ## Thread grouping in the feed
 
-A feed page that contains several posts of the same author's self-thread ("1/3 … 3/3") no longer lists them as independent newest-first rows (`0017-feed-self-thread-grouping.md`). The pure `FeedThreading.arrange` (`YoruMimizukuKit`, unit-tested) climbs each post's `replyParent` links **only while the parent shares the post's author**, resolving it to the topmost same-author ancestor present on the page and emitting that self-thread as one block, oldest first, at the feed position of the block's newest member. The climb stops where the author changes, so a multi-author, branching conversation is **not** collapsed into one flat chronological block: each reply to (or from) another account stays an independent row and keeps its "@x への返信" context marker. Posts whose parents are not on the page stay where they were, and duplicate post IDs are emitted once. The macOS `FeedView` renders a grouped self-thread block with a thread connector line between the grouped rows' avatars, hides the now-redundant reply marker inside a block, and drops the divider between grouped rows; j/k focus movement and the infinite-scroll trigger follow the displayed order (`FeedThreading.swift`, `apps/macos/Views/FeedView.swift`, `apps/macos/Views/PostRowView.swift`). iPadOS shares this path with real post handles, so it groups identically. Authors are compared by DID: the post's `authorDID` (the API's `author.did`), else the repo in the post URI, never the handle, which unresolved accounts share as `handle.invalid` (#12). Windows groups the same way in its C# core (`apps/windows/Core/FeedThreading.cs`).
+In grouped feeds, several posts of the same author's self-thread ("1/3 … 3/3") form one block (`0017-feed-self-thread-grouping.md`). The pure `FeedThreading.arrange` (`YoruMimizukuKit`, unit-tested) climbs each post's `replyParent` links **only while the parent shares the post's author**, resolving it to the topmost same-author ancestor present on the page and emitting that self-thread as one block, oldest first, at the feed position of the block's newest member. The climb stops where the author changes, so a multi-author, branching conversation is **not** collapsed into one flat chronological block: each reply to (or from) another account stays an independent row and keeps its "@x への返信" context marker. Posts whose parents are not on the page stay where they were, and duplicate post IDs are emitted once. The macOS `FeedView` renders a grouped self-thread block with a thread connector line between the grouped rows' avatars, hides the now-redundant reply marker inside a block, and drops the divider between grouped rows; j/k focus movement and the infinite-scroll trigger follow the displayed order (`FeedThreading.swift`, `apps/macos/Views/FeedView.swift`, `apps/macos/Views/PostRowView.swift`). iPadOS shares this path with real post handles, so it groups identically. Authors are compared by DID: the post's `authorDID` (the API's `author.did`), else the repo in the post URI, never the handle, which unresolved accounts share as `handle.invalid` (#12). Windows groups the same way in its C# core (`apps/windows/Core/FeedThreading.cs`).
 
-Since 2026-12-21 macOS no longer groups フォロー中 (the home timeline): its rows keep the order `getTimeline` returned them in, after muting, de-duplication and the held 新着, with no connector lines, through `FeedThreading.items(_:order: .fetched)`; drawing, the first focus, j/k and scroll restore read that order. A self-reply fetched before its parent stays above it, and a parent that arrives on a later page does not move it. The conversation pane shows the context. Other sources (search, filters, lists, custom feeds, author pages) still group. Each reply row says whom it answers in the row's context line above the name line, the slot 「〜がリポスト」 also uses: the text starts at the name's left edge and the glyph hangs into the avatar column, and the avatar starts at the name line (2026-12-22; a brief move under the name line was reverted). The line comes from the reply and its direct parent only (`ReplyContext`): 「自分の投稿への返信」 when the same DID wrote both, 「@handle への返信」 for another author with a showable handle, and 「返信」 when the parent cannot be read (deleted, blocked, not hydrated) or named. A post counts as a reply from the feed item's `reply` or the record's `reply`, so a reply to a deleted post is not taken for a plain one; `replyCount` is not used. A reposted reply shows the repost line, then the reply line, in that slot. Windows still groups フォロー中 until it takes the same change (`design/elyx/IMPLEMENTATION-REPLIES.md`).
+### Following and reply labels
+
+Since 2026-12-21 macOS and [[windows]] keep フォロー中 in the order returned by `getTimeline` after muting, de-duplication and acceptance of held arrivals. The first focus, j/k and scroll restoration use that same order. There are no connectors. A self-reply fetched before its parent stays above it even if the parent arrives on another page. The conversation pane shows the parent when available. Search, filters, lists, custom feeds and author pages still group (`FeedThreading.items(_:order: .fetched)`, `apps/windows/Core/FeedThreading.cs`, `TimelineViewModel.cs`, `design/elyx/IMPLEMENTATION-REPLIES.md`).
+
+The reply label describes the **direct parent**. 「自分の投稿への返信」 means the same nonempty DID wrote both posts. 「@handle への返信」 names another author with a usable handle. 「返信」 covers deleted, blocked, missing or unnameable parents. The feed item's `reply` or the record's `reply` establishes that a post is a reply, independent of the number of replies it has received. Clicking the label opens the row's own conversation (`ReplyContext.swift`, `apps/windows/Core/PostDisplay.cs`, `FeedView.xaml.cs`).
+
+On both desktops, repost and reply context share the area **above the author line**. A reposted reply shows 「〜がリポスト」 first and the reply label on the next line. When a grouped reply's parent appears directly above it, only the reply label disappears, even if the parent arrived on a later page. With neither line visible the area takes no space (`TimelineRowView.swift`, `PostItem.cs`, `FeedMappingTests.cs`).
+
+The 2026-12-22 design revision reversed a brief move below the name. Both labels align with the author's name and body. Their icons hang into the avatar column to distinguish the context from a second name. The top of the avatar aligns with the author line. A long handle truncates before 「への返信」 so the suffix stays visible (`design/elyx/IMPLEMENTATION-REPLIES.md`, `TimelineRowView.contextLines`, `FeedView.xaml`).
+
+At the reference Windows size, the 14-DIP icons (`repeat-2.svg` for reposts and `corner-up-left.svg` for replies) start 60 DIPs from the row's left edge. A 6-DIP gap puts the text at 80. Each line is 16 DIPs high at the default text scale, with regular 12-DIP text. Icons and text use the timestamp color. The full reply label remains available to assistive technology. The body or image strip follows the author line (`apps/windows/App/Views/FeedView.xaml`, [[timeline-media-layout]]).
 
 ## Home / List (Jetstream live) — designed, deferred
 
@@ -269,7 +296,7 @@ A conversation tab loads one post's thread through `app.bsky.feed.getPostThread`
 
 To populate the tree, `getPostThread` is asked for descendants (`depth=6`, deeper than the rendered cap so there is headroom for future depth and for the re-anchor cue). `ThreadViewPost` decodes its `replies` array tolerantly: a `notFoundPost` / `blockedPost` element has no `post`, so it is dropped (via the `ReplyNodeBox` wrapper, mirroring the `FacetFeatureBox` idiom) while the server's order is preserved. A pure, unit-tested `ThreadNode.childTree(of:maxDepth:)` in `YoruMimizukuKit` maps those descendants into a depth-tagged tree capped at `maxDepth: 3`; the loader hands the view both the focus and the tree as a single `ConversationThread` value. `ConversationView` renders each reply node as an indented `PostRowView` (inset by depth, with a left connector line); a node whose subtree was cut at the cap but still reports replies shows a **「さらに表示」** button that re-anchors the tab on it (reusing the same re-anchor path as an ancestor tap).
 
-Only the anchor post is mutable: `ThreadViewModel.toggleLike` / `toggleRepost` act on the focus alone, so on macOS a reply shows no reactions until it is re-anchored as a new focus (a deliberate Phase D scope choice; syncing reactions across views is work unit B). Each macOS reply has a … menu with 本文をコピー and リンクをコピー. Since 2026-12-21 a reply or ancestor row also shows its media: images in one row (`PostImageStrip`, shared with image-only timeline rows) that open the lightbox, a video poster that opens the post, or the warning for labeled media. Lines follow the reply tree, never authorship: a reply hangs off its parent's rail, which runs on past every row of the parent's replies until the last one, so siblings never read as parent and child (2026-12-21, `apps/macos/Views/ConversationView.swift`). Re-anchoring by tapping an arbitrary reply row is not wired yet — re-anchoring is available on ancestors and on the 「さらに表示」 cue (plan `2026-06-08-phase-d-conversation-child-tree` (git history)).
+Only the anchor post is mutable: `ThreadViewModel.toggleLike` / `toggleRepost` act on the focus alone, so on macOS a reply shows no reactions until it is re-anchored as a new focus (a deliberate Phase D scope choice; syncing reactions across views is work unit B). Each macOS reply has a … menu with 本文をコピー and リンクをコピー. Since 2026-12-21 both desktops show media on replies and the immediate parent. Images share the image-only timeline strip and viewer. Labeled attachments show only a warning tag. Videos show a poster. Windows opens the post in the browser for playback, as in a feed (issue [#43](https://github.com/asonas/YoruMimizuku/issues/43), `apps/windows/App/Views/ConversationView.xaml.cs`). Lines follow the reply tree, never authorship: a reply hangs off its parent's rail, which runs on past every row of the parent's replies until the last one, so siblings never read as parent and child (2026-12-21, `apps/macos/Views/ConversationView.swift`). Re-anchoring by tapping an arbitrary reply row is not wired yet — re-anchoring is available on ancestors and on the 「さらに表示」 cue (plan `2026-06-08-phase-d-conversation-child-tree` (git history)).
 
 The iPadOS conversation view reuses the shared `ThreadViewModel` and
 `ConversationThread` shape, rendering the focus post and descendant reply tree in

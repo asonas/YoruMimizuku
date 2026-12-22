@@ -8,7 +8,14 @@ sources:
   - docs/adr/0008-ipados.md
   - docs/adr/0027-windows-csharp-core.md
   - apps/windows/Interop/CoreAccountClient.cs
+  - apps/macos/Views/AuthorView.swift
+  - apps/macos/Views/AuthorMediaGrid.swift
+  - core/Sources/YoruMimizukuKit/AuthorMedia.swift
   - apps/windows/Core/FeedService.cs
+  - apps/windows/Core/AuthorMedia.cs
+  - apps/windows/Interop/Dtos.cs
+  - apps/windows/App/ViewModels/AuthorMediaViewModel.cs
+  - apps/windows/App/Views/AuthorView.xaml
   - apps/windows/App/ViewModels/AuthorViewModel.cs
   - apps/windows/App/ViewModels/WorkspaceViewModel.cs
   - apps/windows/App/Views/AuthorView.xaml.cs
@@ -18,6 +25,16 @@ features:
     macos: full
     windows: full
     ios: full
+    android: planned
+  - name: Profile media grid
+    macos: full
+    windows: full
+    ios: planned
+    android: planned
+  - name: Copy a profile's handle or DID
+    macos: full
+    windows: full
+    ios: planned
     android: planned
 ---
 
@@ -35,7 +52,13 @@ Because `PostDisplay` carries no DID field, the author's DID is derived from the
 
 The tab is a profile header (avatar, display name, `@handle`, and bio when available) above the user's `app.bsky.feed.getAuthorFeed` posts, fetched with `filter=posts_and_author_threads`. The header captures the tapped avatar's basics so it renders instantly, then loads the full profile in the background; a failed profile load keeps the initial snapshot rather than surfacing an error, because the header is cosmetic. The feed reuses `FeedView`, so infinite scroll and the post action affordances come along unchanged; on macOS its j/k keys stay with the timeline column. The tab is strictly view-only — there is no follow or edit control (plan `2026-06-08-phase-c-author-tab` (git history) Tasks 1, 2, 7).
 
-On macOS the page follows the desktop design (2026-12-20): the detail pane's head names it プロフィール, with a … menu holding リストに追加 and, for someone other than the viewer, この人をミュート (the same actions a post's menu offers), and close. Below it the header shows a 56pt face, the name, the handle with a copy button whose native menu copies the handle (without @; disabled for `handle.invalid`) or the DID (the follower count until 2026-12-21), the bio, and the followers / following / posts counts from `app.bsky.actor.getProfile`. A count the response leaves out shows as 「—」, never 0. The page uses the pane's side color, and the header keeps its full height above the feed (`apps/macos/Views/AuthorView.swift`, `apps/macos/Views/DetailPaneView.swift`). Since 2026-12-21 投稿 and メディア tabs sit under the header, 投稿 first; each keeps its scroll while the other is shown. メディア loads `getAuthorFeed` with `filter=posts_with_media` when first shown and lays the author's own posts with an image or a video (`AuthorMedia.posts`, matched on the loaded profile's DID) one per square tile in three columns, with a stacked mark for several images and a play mark for video (decorations; the tile's spoken label names the kind, count and alt text). A tile opens its images in the lightbox, or its post for a video or labeled media, which stays covered. Loading, failure with 再試行, and 「表示できるメディアはありません」 are told apart (`apps/macos/Views/AuthorMediaGrid.swift`).
+On both desktops the page opens with プロフィール, a … menu for リストに追加 and, for another user, この人をミュート, and a close button. The sidebar account avatar opens your own page. The adjacent name opens the account menu. The copy menu beside the profile handle contains exactly two values, the handle without @ and the DID. An unavailable value is disabled, including `handle.invalid` and a DID still awaiting resolution from a notification handle (`apps/macos/Views/AuthorView.swift`, `apps/windows/Interop/Dtos.cs`, `apps/windows/App/Views/AuthorView.xaml.cs`).
+
+### 投稿 and メディア
+
+Both desktop apps open on 投稿 and keep each tab's scroll position while the other is visible. The first visit to メディア requests `getAuthorFeed` with `filter=posts_with_media`. Match the post author's DID to the profile and keep one square per post with images or video. This excludes other people's reposted media. The three-column grid uses a stacked mark for several images and a play mark for video. The spoken label includes the kind, count and available alt text. An image opens the viewer. A video or a covered tile opens the post, keeping sensitive media covered ([[sensitive-media]]). Loading, failure with 再試行 and 「表示できるメディアはありません」 are distinct (`AuthorMedia.swift`, `AuthorMediaGrid.swift`, `apps/windows/Core/AuthorMedia.cs`, `AuthorView.xaml`).
+
+On Windows the grid requests the next cursor when the last tile comes into view. It skips empty or overlapping pages, stops on a repeated cursor, and retries a failed page without dropping the tiles already shown. Closing the page discards late responses (`AuthorMediaViewModel.cs`, `AuthorView.xaml.cs`).
 
 On [[windows]], the window's `IAccountClient` loads the feed with `AuthorFeedLoadAsync` (the C# core's `FeedService.GetAuthorFeedAsync`) and the header with `ProfileAsync` (`ProfileService.GetProfileAsync`). `AuthorViewModel` owns the profile snapshot plus a reused `TimelineViewModel` over `AuthorFeedLoadAsync`, and `AuthorView` renders the profile header above a nested `FeedView`. Feed and conversation avatars derive the DID from the post AT-URI; notification actors still open by handle because the grouped notification actor DTO has no DID, matching the accepted limitation below (`apps/windows/Interop/CoreAccountClient.cs`, `apps/windows/Core/FeedService.cs`, `apps/windows/App/ViewModels/AuthorViewModel.cs`, `apps/windows/App/Views/AuthorView.xaml.cs`).
 
@@ -54,5 +77,5 @@ A new `WorkspaceTab.author(UUID)` kind is backed by an ephemeral `AuthorTab`, wh
 
 Two limitations are accepted in this version:
 
-- **Bio and counts on macOS only.** `ProfileService` decodes `ProfileViewDetailed` (bio and the three counts) since 2026-12-20, and the macOS loader maps them into `AuthorProfile`. The iPadOS loader still passes no bio or counts, so its header shows name, handle, and avatar as before.
+- **Bio and counts on macOS only.** macOS maps the bio and followers / following / posts counts from `ProfileViewDetailed` into `AuthorProfile`, showing 「—」 for an absent count. Windows retains the basic profile snapshot used throughout the C# client (`apps/windows/Core/ProfileService.cs`, `apps/windows/Interop/CoreDtos.cs`). Its copy menu and media query use this snapshot's identifiers. iPadOS also shows only the name, handle and avatar.
 - **Notification actors have no DID.** `NotificationGroup.Actor` exposes only `displayName` / `handle` / `avatarURL`, so author tabs opened from a notification dedupe by **handle** (passed as both the `actor` query value and the dedupe key), whereas tabs opened from a post dedupe by **DID**. Opening the same user from both a post and a notification can briefly create two tabs for that user.

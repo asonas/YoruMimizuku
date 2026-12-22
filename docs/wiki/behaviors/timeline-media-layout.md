@@ -1,7 +1,7 @@
 ---
 title: Timeline Media Layout (Tall-Image Crop and Wide-Column Reflow)
 type: behavior
-updated: 2026-12-21
+updated: 2026-12-22
 sources:
   - docs/adr/0023-macos-prototype-rows.md
   - apps/macos/Views/TimelineRowView.swift
@@ -14,8 +14,18 @@ sources:
   - apps/ipados/Views/PostRowView.swift
   - apps/ipados/Views/TimelineListView.swift
   - apps/windows/Core/TimelineLayout.cs
+  - apps/windows/App/Views/FeedView.xaml
   - apps/windows/App/Views/FeedView.xaml.cs
+  - apps/macos/Views/PostImageStrip.swift
+  - apps/windows/Core/PostDisplay.cs
+  - apps/windows/App/Views/PostImageStrip.cs
+  - apps/windows/App/MainWindow.Images.cs
 features:
+  - name: Image-only posts in one row with +N
+    macos: full
+    windows: full
+    ios: planned
+    android: planned
   - name: Tall-image crop (5:4 cap with top-anchor and "全体表示" hint)
     macos: full
     windows: full
@@ -36,7 +46,7 @@ This page documents two related layout improvements to the timeline post row lan
 
 ## macOS lists since 2026-11-20
 
-On macOS the timeline lists no longer lay out full media: following the desktop prototype, a list row (`TimelineRowView`) shows up to four 64×44 thumbnails (since 2026-12-11 to the right of the text, two to a row, so a post with media takes no more height than its text needs) (an ALT badge when the image has alt text, a play mark on video; since 2026-12-10 clicking the video thumbnail opens the post and plays the video in the detail pane, see [[timeline-streaming]]) and hides sensitive media behind a warn-colored tag; full images, link cards and quoted posts are read in the detail pane, which follows the selected row. Since 2026-12-21 a post of images alone (no text beyond whitespace, video, quote or link card; `PostDisplay.isImageOnly`) without a sensitive-media label lays them under the author's name instead, up to four in one row of equal widths (8pt corners, 128 / 120 / 116 / 100pt tall for one to four), with the actions below; this applies wherever `FeedView` lists posts, the author page included. Since 2026-12-08 a post with more than four images, such as a gallery ([[timeline-streaming]]), shows "+N" for the rest over the fourth thumbnail, and that thumbnail's accessibility label adds 「ほか N 枚」. Clicking any thumbnail hands every image to the lightbox, and the detail pane shows every image (`apps/macos/Views/TimelineRowView.swift`, `apps/macos/Views/ConversationView.swift`). Windows and iPadOS rows still lay out every image in their grid, so they show no count. The reflow described below applies to `PostRowView`, which on macOS now draws only the composer's preview of the post being replied to or quoted and the design catalog; the detail pane's conversation is `ConversationView`, which lays a post's images out in its own grid ([[app-shell]], `docs/adr/0023-macos-prototype-rows.md`).
+On macOS the timeline lists no longer lay out full media: following the desktop prototype, a list row (`TimelineRowView`) shows up to four 64×44 thumbnails (since 2026-12-11 to the right of the text, two to a row, so a post with media takes no more height than its text needs) (an ALT badge when the image has alt text, a play mark on video; since 2026-12-10 clicking the video thumbnail opens the post and plays the video in the detail pane, see [[timeline-streaming]]) and hides sensitive media behind a warn-colored tag; full images, link cards and quoted posts are read in the detail pane, which follows the selected row. Since 2026-12-21 a post of images alone (no text beyond whitespace, video, quote or link card; `PostDisplay.isImageOnly`) without a sensitive-media label lays them under the author's name instead, up to four in one row of equal widths (8pt corners, 128 / 120 / 116 / 100pt tall for one to four), with the actions below; this applies wherever `FeedView` lists posts, the author page included. Since 2026-12-08 a post with more than four images, such as a gallery ([[timeline-streaming]]), shows "+N" for the rest over the fourth thumbnail, and that thumbnail's accessibility label adds 「ほか N 枚」. Clicking any thumbnail hands every image to the lightbox, and the detail pane shows every image (`apps/macos/Views/TimelineRowView.swift`, `apps/macos/Views/ConversationView.swift`). Windows uses the same strip for image-only posts. With text it keeps its full grid and wide-column reflow. iPadOS keeps its full grid in both cases. The reflow described below applies to `PostRowView`, which on macOS now draws only the composer's preview of the post being replied to or quoted and the design catalog; the detail pane's conversation is `ConversationView`, which lays a post's images out in its own grid ([[app-shell]], `docs/adr/0023-macos-prototype-rows.md`).
 
 ## Problem
 
@@ -68,7 +78,9 @@ The key functions are: `placement(regionWidth:)` → `.vertical` or `.reflow`; `
 
 ## On Windows
 
-[[windows]] ports `TimelineLayout` to its C# core (`apps/windows/Core/TimelineLayout.cs`, `TimelineLayoutTests`, the same cases as the Swift tests) and applies it in `FeedView`. Each row's body and media sit in one grid; on `SizeChanged` the row measures that region and, at 680 or more with media to move (images, a video, or a link card, including the OGP card a bare link will fetch), puts the media column in a 300-wide rail after a 16 gap, otherwise stacks it under the body at up to 440 wide. A single image's height is its width over the clamped ratio (4:3 when the embed reports none), filled top-anchored with an `ImageBrush`; below 5:4 a small 全体表示 badge sits at the bottom right instead of the macOS gradient, and the tap still opens the lightbox. Images are rebuilt only when the post or the media width changes (`apps/windows/App/Views/FeedView.xaml.cs`).
+[[windows]] ports `TimelineLayout` to its C# core (`apps/windows/Core/TimelineLayout.cs`, `TimelineLayoutTests`, the same cases as the Swift tests) and applies it in `FeedView`. A post with images, only whitespace or no body, and no video, quote or link card bypasses reflow at every width. Any repost and reply context appears above the author line. The image strip sits directly below the name (`FeedView.xaml`, [[timeline-streaming]]). The strip has one to four equal tiles, 128 / 120 / 116 / 100 DIPs high respectively. The fourth tile overlays +N for the remaining images and includes 「ほか N 枚」 in its accessible name. It opens on image four and keeps the rest accessible with the arrow buttons or keys. The same strip appears in conversation replies. The window's viewer also opens from the anchor and profile grid and closes with Escape (`PostImageStrip.cs`, `MainWindow.Images.cs`, [[sensitive-media]]).
+
+For other rows the body and media sit in one grid. On `SizeChanged` the row measures that region and, at 680 or more with media to move (images, a video, or a link card, including the OGP card a bare link will fetch), puts the media column in a 300-wide rail after a 16 gap, otherwise stacks it under the body at up to 440 wide. A single image's height is its width over the clamped ratio (4:3 when the embed reports none), filled top-anchored with an `ImageBrush`; below 5:4 a small 全体表示 badge sits at the bottom right instead of the macOS gradient, and the tap still opens the lightbox. Images are rebuilt only when the post or the media width changes (`apps/windows/App/Views/FeedView.xaml.cs`).
 
 ## Wide-Column Reflow (≥ 680 pt Region Width)
 

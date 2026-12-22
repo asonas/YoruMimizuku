@@ -1,9 +1,13 @@
 ---
 title: Platform — Windows
 type: platform
-updated: 2026-12-20
+updated: 2026-12-22
 sources:
   - apps/windows/App/MainWindow.Composer.cs
+  - apps/windows/App/MainWindow.Images.cs
+  - apps/windows/App/Views/PostImageStrip.cs
+  - apps/windows/Core/AuthorMedia.cs
+  - apps/windows/App/ViewModels/AuthorMediaViewModel.cs
   - apps/windows/Core/PostService.cs
   - apps/windows/Core/DraftStore.cs
   - apps/windows/Core/Accounts/DpapiFileStorage.cs
@@ -12,6 +16,8 @@ sources:
   - apps/windows/App/Views/ReadingList.cs
   - apps/windows/Core/PostReactions.cs
   - apps/windows/Core/FeedReading.cs
+  - apps/windows/Core/FeedThreading.cs
+  - apps/windows/App/ViewModels/TimelineViewModel.cs
   - apps/windows/App/MainWindow.xaml
   - apps/windows/App/Services/ThemeService.cs
   - docs/adr/0003-app-icon.md
@@ -26,6 +32,8 @@ sources:
   - apps/windows/README.md
   - core/Package.swift
   - apps/windows/App/Services/RelativeTime.cs
+  - apps/windows/Interop.Tests/RelativeTimeTests.cs
+  - core/Sources/YoruMimizukuKit/RelativeTimeFormatter.swift
   - apps/windows/App/ViewModels/ComposerViewModel.cs
   - apps/windows/App/Views/ComposerPane.xaml
   - apps/windows/App/Views/ComposerPane.xaml.cs
@@ -107,19 +115,25 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
   like/repost/reply icons, infinite scroll, 30s polling with held arrivals, j/k, n-to-compose,
   per-post separators), conversation (ancestor + descendant reply tree),
   notifications, composer, settings; a three-pane shell (ADR 0026): the
-  sidebar with fixed compose, following, notification and draft controls, a scrolling
-  library with filter context menus and an account footer, `Ctrl+Shift+J/K`
+  sidebar with fixed フォロー中, 通知 and 下書き, a scrolling library with filter
+  menus and an account footer, `Ctrl+Shift+J/K`
   cycling, the selected timeline, and a detail pane that
   shows one conversation or author page at a time, as on macOS (the tested
   `Core/DetailPaneModel.cs`); `Ctrl+Shift+N` opens a new window ([[app-shell]]).
 - The desktop palette, system/light/dark setting and optional scenery follow
   [[design-system]] and [[app-shell]]. `MainWindow.xaml` keeps native caption buttons
-  and a draggable split. Settings and narrow detail keep the current timeline alive.
-- The title bar search box (`AutoSuggestBox`, Ctrl+F) shows a
-  submitted search in the timeline column without saving it; the timeline's
-  "フィルターとして保存" keeps it as a filter, and choosing any sidebar row discards
-  it. The query rule is the macOS one, in the tested `Core/SavedFilter.cs`
-  (`ForSearch`) ([[app-shell]]).
+  and a draggable split. The 会話 / レコード / プロフィール heading, actions and close
+  share the caption row. Settings and narrow detail keep the current timeline alive.
+- The sidebar measures Ctrl+M once per rebuild and left-aligns Ctrl+1…9 in that
+  space. An unread count uses monospaced digits. The account bar shows the name
+  and handle. The avatar opens your profile and the name opens the account menu.
+  The compact rail keeps both actions. Ctrl+N starts a post. Neither the sidebar
+  nor the timeline command bar contains a new-post button (`MainWindow.xaml.cs`).
+- Search stays in the title bar (`AutoSuggestBox`, Ctrl+F) so it is reachable
+  even with the sidebar collapsed. The timeline distinguishes idle, searching,
+  no matches and failure with retry. Only a successful nonempty result can be
+  saved as a filter and the field must still match. Selecting a sidebar row
+  discards the results (`FeedView.xaml.cs`, [[app-shell]]).
 - The sidebar lists the account's pinned feeds and lists (`savedFeedsPrefV2`)
   read-only, as on macOS: `Core/SavedFeedsService.cs` reads the pins and names them
   (`getPreferences`, one `getFeedGenerators`, `getList` per list, skipping a list the
@@ -159,7 +173,11 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
 - Author pages open in the detail pane: avatar taps in feeds and conversations
   derive the actor DID from the post AT-URI, notification actors open by handle,
   and `AuthorView` renders a profile header over a reused feed loaded through
-  `AuthorFeedLoadAsync` / `ProfileAsync` ([[author-tab]]).
+  `AuthorFeedLoadAsync` / `ProfileAsync`. The handle's copy menu contains only
+  the handle and DID. 投稿 and メディア retain their own scroll positions.
+  メディア pages through `getAuthorFeed(filter=posts_with_media)`, keeping the
+  profile's own image and video posts in three square columns. It marks albums
+  and videos and covers sensitive tiles (`AuthorMedia.cs`, [[author-tab]]).
 - Timeline rows take the macOS keys: j/k focus, n compose, f toggles like, r
   reposts (asking before an undo), ⇧R quotes, l opens the post's links (at most
   five), s uncovers labeled media in the detail pane's conversation, and o opens
@@ -178,8 +196,8 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
   count until the reader accepts the rows and can return to the prior position.
   Likes and reposts share pending state and rollback by viewer DID and post URI
   across the feed and conversation ([[timeline-streaming]], `ReadingList.cs`, `PostReactions.cs`).
-- レコードを表示 opens the conversation on the detail pane's レコード tab, whose
-  bar switch (スレッド / レコード) every conversation has; この人をミュート mutes
+- レコードを表示 opens the record view. The heading switches between
+  会話 and レコード. この人をミュート mutes
   the author for the window's account and the window's `MutedAuthors` drops their
   posts from every timeline it shows (`App/Views/RecordView.cs`,
   `Core/MutedAuthors.cs`) ([[app-shell]]).
@@ -188,16 +206,23 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
   `app.bsky.embed.external` card comes through `PostDisplayDTO.linkCard`; a bare
   link in a text-only post resolves its OGP preview lazily via `OgpLoadAsync`
   (the core's `LinkPreviewLoader` / `Ogp`), cached per URL ([[timeline-streaming]]).
-- The feed groups same-thread posts web-style: after each load the timeline sends
-  every post's id / author DID / createdAt / reply-parent id to `FeedArrangeAsync`
-  (the core's `FeedThreading.Arrange`) and reorders the rows in place
-  with `Move`, drawing a connector under the avatar, hiding the in-block reply
-  marker, and dropping the in-block divider ([[timeline-streaming]]).
+- Only フォロー中 uses `FeedThreading.Order.Fetched`. A reply stays in its
+  fetched position even when its parent arrives later. Search, filters,
+  lists, feeds and the author's 投稿 tab retain self-thread grouping.
+  Repost and reply labels share the area above the author and avatar.
+  The labels align with the author’s name, with icons to their left.
+  A reposted reply shows the repost first, then 自分の投稿への返信,
+  @handle への返信 or 返信. A connected reply immediately below its parent
+  omits only the reply line (`FeedView.xaml`, [[timeline-streaming]]).
+- An image-only row shows up to four pictures in one strip, with +N on
+  the last one for overflow. The viewer can step through the entire set
+  (`PostImageStrip.cs`, `MainWindow.Images.cs`, [[timeline-media-layout]]).
 - The conversation view renders the focused post's descendant reply tree:
   `ThreadLoadAsync` returns the focus + tree from the core's
   `ThreadNode.ChildTree(maxDepth: 3)`, and each reply is indented by depth
   with a left connector; the parent and each reply re-anchor the detail pane on
-  that post, as on macOS. The focused post has a reply button, since the feed's
+  that post. The parent and replies show an image strip, a video poster or a
+  warning tag. The focused post has a reply button, since the feed's
   reply count opens the conversation ([[timeline-streaming]], [[app-shell]]).
 - The shell is multi-window: `Ctrl+Shift+N` opens another independent workspace
   window, the analogue of a macOS `WindowGroup` window. Only the primary window
@@ -291,10 +316,12 @@ the user to sign in to it again, as macOS does ([[oauth-flow]]).
   authorize URL, the app loads it in an embedded `WebView2`, intercepts the
   `as.ason:` redirect, and calls `LoginCompleteAsync` to finish the token
   exchange — no custom URI-scheme registration needed.
-- **Relative timestamps** are formatted by `Services/RelativeTime.cs`, deliberately
-  mirroring the Swift `RelativeTimeFormatter` ("now" / "30s" / "2m" / "3h" / "2d")
-  so the Windows timeline reads like the macOS one ([[timeline-streaming]]). The
-  window / taskbar icon is set by `Services/AppIcon.cs` from a bundled `.ico`
+- **Relative timestamps** in the timeline and conversations use the Japanese
+  style of the macOS desktop (`RelativeTimeFormatter.swift`). Posts less than
+  five seconds old show 今. Older posts use whole units such as 30秒, 2分,
+  3時間 and 2日 (`Services/RelativeTime.cs`, `RelativeTimeTests.cs`,
+  [[timeline-streaming]]).
+- The window / taskbar icon is set by `Services/AppIcon.cs` from a bundled `.ico`
   that embeds the 256 px [[macos]] moon and owl PNG
   (`0003-app-icon.md`, `scripts/windows/make-appicon.ps1`).
 - Theme (randoma11y / monochrome), display density, and font size persist to a JSON

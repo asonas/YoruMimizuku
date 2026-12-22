@@ -9,6 +9,18 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-22 update (Windows relative timestamps)
+
+- sources: `apps/windows/App/Services/RelativeTime.cs`, `apps/windows/Interop.Tests/RelativeTimeTests.cs`, `core/Sources/YoruMimizukuKit/RelativeTimeFormatter.swift`
+- updated: [[windows]]
+- note: Windows posts and conversations use the same Japanese time units as the macOS desktop.
+
+## 2026-12-22 update (Windows repost and reply context)
+
+- sources: `apps/windows/App/Views/FeedView.xaml`, `apps/windows/App/ViewModels/PostItem.cs`, `apps/windows/Interop.Tests/FeedMappingTests.cs`
+- updated: [[timeline-streaming]], [[timeline-media-layout]], [[windows]], [[app-shell]]
+- note: Repost and reply labels align with the author’s name in a shared area above it. A connected reply keeps any repost attribution.
+
 ## 2026-12-22 update (one context line for replies and reposts)
 
 - sources: `TimelineRowView.swift`, `design/elyx/IMPLEMENTATION-REPLIES.md`
@@ -20,6 +32,12 @@ Recent activity: `grep "^## " log.md | head -5`.
 - sources: `TimelineRowView.swift`, `design/elyx/IMPLEMENTATION-REPLIES.md`
 - updated: [[timeline-streaming]]
 - note: macOS and the Elyx design move a reply row's 「〜への返信」 line from above the author to under the name line, above the body. Windows was asked to follow.
+
+## 2026-12-21 update (Windows desktop navigation, replies and media)
+
+- sources: `design/elyx/IMPLEMENTATION-GAPS.md`, `design/elyx/IMPLEMENTATION-REPLIES.md`, `MainWindow.xaml`, `TimelineViewModel.cs`, `FeedView.xaml.cs`, `AuthorView.xaml.cs`, `ConversationView.xaml.cs`
+- updated: [[windows]], [[app-shell]], [[author-tab]], [[compose-post]], [[timeline-streaming]], [[timeline-media-layout]], [[sensitive-media]], [[support-matrix]]
+- note: Following keeps fetched order. Both desktops share reply labels, image strips and a paged profile gallery. Windows retains title-bar search for the compact rail.
 
 ## 2026-12-21 update (macOS timeline row height)
 
