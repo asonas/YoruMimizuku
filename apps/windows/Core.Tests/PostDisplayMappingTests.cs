@@ -42,6 +42,23 @@ public class PostDisplayMappingTests
         new(images ?? [], external, video, record);
 
     [Fact]
+    public void ImageOnlyNeedsImagesWithNoTextOrOtherEmbed()
+    {
+        var image = new EmbedImage("https://cdn.example/t.jpg", "https://cdn.example/f.jpg", "cat", null);
+        var quote = new EmbedRecord("at://q", "cid", Post().Author, Post().Record, []);
+        var video = new EmbedVideo("https://video.example/v.m3u8", null, null, null);
+        var link = new EmbedExternal("https://example.com", "title", "", null);
+
+        Assert.True(Feed(Post(text: "", embed: Embed([image, image]))).IsImageOnly);
+        Assert.True(Feed(Post(text: "　 \n", embed: Embed([image]))).IsImageOnly);
+        Assert.False(Feed(Post(text: "")).IsImageOnly);
+        Assert.False(Feed(Post(text: "hi", embed: Embed([image]))).IsImageOnly);
+        Assert.False(Feed(Post(text: "", embed: Embed([image], video: video))).IsImageOnly);
+        Assert.False(Feed(Post(text: "", embed: Embed([image], record: quote))).IsImageOnly);
+        Assert.False(Feed(Post(text: "", embed: Embed([image], external: link))).IsImageOnly);
+    }
+
+    [Fact]
     public void CarriesTheAuthorVerification()
     {
         Assert.True(Feed(Post(isVerified: true)).AuthorIsVerified);

@@ -55,6 +55,49 @@ public class FeedMappingTests
     """;
 
     [Fact]
+    public async Task ReplyLabelsUseTheDirectParentAndKeepEvidenceWhenItIsHidden()
+    {
+        var feed = new JsonArray();
+        void Add(string id, JsonObject? parent = null, bool recordOnly = false, bool repost = false)
+        {
+            var post = Post("at://did:plc:b/app.bsky.feed.post/" + id, id);
+            if (recordOnly) post["record"]!["reply"] = new JsonObject();
+            if (id == "missing") post["author"]!["did"] = "";
+            var row = new JsonObject { ["post"] = post };
+            if (parent != null) row["reply"] = new JsonObject { ["root"] = Post("at://root", "root"), ["parent"] = parent };
+            if (repost) row["reason"] = new JsonObject
+            {
+                ["by"] = new JsonObject { ["did"] = "did:plc:c", ["handle"] = "c.example" },
+                ["indexedAt"] = "2026-06-04T12:15:00Z",
+            };
+            feed.Add(row);
+        }
+        JsonObject Parent(string did, string handle)
+        {
+            var parent = Post("at://parent", "parent");
+            parent["$type"] = "app.bsky.feed.defs#postView";
+            parent["author"] = new JsonObject { ["did"] = did, ["handle"] = handle };
+            return parent;
+        }
+        Add("plain");
+        Add("self", Parent("did:plc:b", "b.example"));
+        Add("other", Parent("did:plc:a", "a.example"), repost: true);
+        Add("missing", Parent("", "x.example"));
+        Add("invalid", Parent("did:plc:a", "handle.invalid"));
+        var blocked = Parent("did:plc:a", "hidden.example");
+        blocked["$type"] = "app.bsky.feed.defs#blockedPost";
+        Add("blocked", blocked);
+        Add("deleted", new JsonObject { ["$type"] = "app.bsky.feed.defs#notFoundPost" });
+        Add("record", recordOnly: true);
+
+        var http = new StubHttp(new JsonObject { ["feed"] = feed }.ToJsonString());
+        var page = await Client(http).TimelineLoadAsync();
+        Assert.Equal([null, "自分の投稿への返信", "@a.example への返信", "@x.example への返信",
+            "返信", "返信", "返信", "返信"], page.Posts.Select(p => p.ReplyMarkerText));
+        Assert.Equal("c.example がリポスト", page.Posts[2].ContextLabel);
+    }
+
+    [Fact]
     public async Task TimelinePageMapsLikeTheBridge()
     {
         var http = new StubHttp(TimelineBody);
@@ -320,6 +363,22 @@ public class FeedMappingTests
     """;
 
     /// The ReplyParentDto carries one level: the bridge drops the rest of the chain.
+    [Fact]
+    public async Task ConversationCarriesCoveredParentImagesAndTheReplyVideoPoster()
+    {
+        var json = JsonNode.Parse(AncestorChainBody)!;
+        var parent = json["thread"]!["parent"]!["post"]!;
+        parent["embed"] = JsonNode.Parse(TimelineBody)!["feed"]![0]!["post"]!["embed"]!.DeepClone();
+        parent["labels"] = JsonNode.Parse("""[{"val":"graphic-media"}]""");
+        var video = JsonNode.Parse(RichFeedBody)!["feed"]![3]!["post"]!.DeepClone();
+        json["thread"]!["replies"] = new JsonArray(new JsonObject { ["post"] = video });
+
+        var thread = await Client(new StubHttp(json.ToJsonString())).ThreadLoadAsync("at://did:plc:c/app.bsky.feed.post/leaf");
+        Assert.Equal("graphic", thread.Focus.ReplyParent!.MediaWarning);
+        Assert.Equal("a cat", thread.Focus.ReplyParent.Images[0].Alt);
+        Assert.Equal("https://video.example/watch/thumbnail.jpg", Assert.Single(thread.Replies).Post.Video!.ThumbUrl);
+    }
+
     [Fact]
     public async Task ThreadFocusCarriesOnlyItsImmediateParent()
     {

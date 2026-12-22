@@ -44,7 +44,9 @@ public sealed record FeedViewPost(PostView Post, ReasonRepost? Reason, ReplyRef?
 public sealed record ReplyRef(PostView? Parent)
 {
     public static ReplyRef FromJson(JsonElement json) =>
-        new(json.Optional("parent") is { } parent ? Tolerant(() => PostView.FromJson(parent)) : null);
+        new(json.Optional("parent") is { } parent &&
+            parent.OptionalString("$type") is null or "app.bsky.feed.defs#postView"
+            ? Tolerant(() => PostView.FromJson(parent)) : null);
 }
 
 /// <summary>The repost that put a post in the feed.</summary>

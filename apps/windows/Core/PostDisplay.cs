@@ -112,6 +112,20 @@ public sealed record PostDisplay(
 
     public ReplyTarget? ReplyTarget { get; init; }
 
+    public bool IsReply { get; init; }
+
+    public bool IsImageOnly => Images.Count > 0 && Video is null && Quote is null &&
+        LinkCard is null && string.IsNullOrWhiteSpace(Body);
+
+    /// <summary>Only the direct parent can identify the recipient. A hidden parent still leaves a reply.</summary>
+    public string? ReplyMarkerText => ReplyParent switch
+    {
+        null => IsReply ? "返信" : null,
+        { AuthorDid: var did } when !string.IsNullOrEmpty(AuthorDid) && did == AuthorDid => "自分の投稿への返信",
+        { AuthorHandle: "" or "handle.invalid" } => "返信",
+        var parent => $"@{parent.AuthorHandle} への返信",
+    };
+
     public string CopyText => string.Concat(Segments.Select(segment =>
         segment.Kind == RichTextSegmentKind.Link && segment.Url is { } url ? url.OriginalString : segment.Text));
 
@@ -159,6 +173,7 @@ public sealed record PostDisplay(
             post.Viewer?.Like,
             post.Viewer?.Repost)
         {
+            IsReply = post.Record.IsReply,
             ReplyTarget = post.Record is { IsReply: true, Root: null } ? null :
                 new ReplyTarget(post.Record.Root ?? new StrongRef(post.Uri, post.Cid), new StrongRef(post.Uri, post.Cid)),
         };
@@ -169,6 +184,7 @@ public sealed record PostDisplay(
         {
             RowKey = item.Reason is { } repost ? $"{item.Post.Uri}\n{repost.By.Did}\n{repost.IndexedAt}" : item.Post.Uri,
             ContextLabel = item.Reason is { } reason ? $"{DisplayName.Of(reason.By)} がリポスト" : null,
+            IsReply = item.Reply is not null || item.Post.Record.IsReply,
             ReplyParent = item.Reply?.Parent is { } parent ? From(parent) : null,
         };
 

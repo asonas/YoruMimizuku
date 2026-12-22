@@ -53,6 +53,9 @@ public sealed record ReplyParentDto(
 {
     [JsonIgnore] public string CopyText { get; init; } = Body;
     [JsonIgnore] public string? AuthorDid { get; init; }
+    [JsonIgnore] public IReadOnlyList<PostImageDto> Images { get; init; } = [];
+    [JsonIgnore] public PostVideoDto? Video { get; init; }
+    [JsonIgnore] public string? MediaWarning { get; init; }
 }
 
 public sealed record PostDisplayDto(
@@ -82,6 +85,8 @@ public sealed record PostDisplayDto(
 {
     [JsonIgnore] public string CopyText { get; init; } = Body;
     [JsonIgnore] public Core.ReplyTarget? ReplyTarget { get; init; }
+    [JsonIgnore] public string? ReplyMarkerText { get; init; }
+    [JsonIgnore] public bool IsImageOnly { get; init; }
     [JsonIgnore] public string RowKey { get; init; } = Id;
     [JsonIgnore] public string? AuthorDid { get; init; }
 }

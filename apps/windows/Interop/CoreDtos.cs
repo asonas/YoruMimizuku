@@ -23,12 +23,7 @@ internal static class CoreDtos
             p.Segments.Select(Segment).ToList(),
             Time(p.CreatedAt),
             p.ContextLabel,
-            p.MediaWarning switch
-            {
-                MediaWarning.Adult => "adult",
-                MediaWarning.Graphic => "graphic",
-                _ => null,
-            },
+            Warning(p.MediaWarning),
             p.Images.Select(Image).ToList(),
             p.LinkCard is { } card ? LinkCard(card) : null,
             p.Video is { } video ? Video(video) : null,
@@ -42,13 +37,27 @@ internal static class CoreDtos
             p.IsLiked,
             p.IsReposted,
             p.WebLinks.Select(u => u.OriginalString).ToList()) {
-                RowKey = p.RowKey, AuthorDid = p.AuthorDid, CopyText = p.CopyText, ReplyTarget = p.ReplyTarget
+                RowKey = p.RowKey, AuthorDid = p.AuthorDid, CopyText = p.CopyText, ReplyTarget = p.ReplyTarget,
+                ReplyMarkerText = p.ReplyMarkerText,
+                IsImageOnly = p.IsImageOnly,
             };
 
     /// <summary>One level only: the parent's own parent is not carried.</summary>
     private static ReplyParentDto ReplyParent(PostDisplay p) =>
         new(p.Id, p.AuthorDisplayName, p.AuthorHandle, Url(p.AvatarUrl), p.Body, p.Segments.Select(Segment).ToList())
-        { CopyText = p.CopyText, AuthorDid = p.AuthorDid };
+        {
+            CopyText = p.CopyText, AuthorDid = p.AuthorDid,
+            Images = p.Images.Select(Image).ToList(),
+            Video = p.Video is { } video ? Video(video) : null,
+            MediaWarning = Warning(p.MediaWarning),
+        };
+
+    private static string? Warning(MediaWarning? warning) => warning switch
+    {
+        MediaWarning.Adult => "adult",
+        MediaWarning.Graphic => "graphic",
+        _ => null,
+    };
 
     public static ThreadNodeDto ThreadNode(ThreadNode node) =>
         new(Post(node.Post), node.Replies.Select(ThreadNode).ToList(), node.Depth);
