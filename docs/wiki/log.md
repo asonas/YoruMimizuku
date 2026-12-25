@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-25 update (iPadOS footer avatar after a re-login)
+
+- sources: `core/Sources/PlatformApple/SignedInSession.swift`, `apps/ipados/Views/RootView.swift`
+- updated: [[accounts]], [[architecture]], [[oauth-flow]]
+- note: iPadOS had the same bug as macOS and now uses the same modifier, which moved to `PlatformApple`. Windows was never affected: it reloads the footer whenever it enters the shell.
+
 ## 2026-12-25 update (macOS footer avatar after a re-login)
 
 - sources: `apps/macos/Views/SignedInSession.swift`, `apps/macos/Views/RootView.swift`

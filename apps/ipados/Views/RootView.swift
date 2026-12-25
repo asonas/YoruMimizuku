@@ -61,8 +61,9 @@ struct RootView: View {
                         onAddAccount: { startAddAccount() },
                         onLogout: { logout() }
                     )
-                    .id("\(did)#\(reauthGeneration)")
-                    .task(id: currentDID) { await loadAvatar() }
+                    .signedInSession(SignedInSession(did: did, generation: reauthGeneration)) {
+                        try? await profileLoader.loadCurrentAvatar()
+                    } apply: { accountAvatarURL = $0 }
                 } else {
                     LoginView(model: loginModel) { did in
                         currentDID = did
@@ -115,10 +116,6 @@ struct RootView: View {
     /// The stored accounts for the switcher menu. Empty if the read fails.
     private var accounts: [AccountSummary] {
         (try? accountManager.summaries()) ?? []
-    }
-
-    private func loadAvatar() async {
-        accountAvatarURL = try? await profileLoader.loadCurrentAvatar()
     }
 
     /// Switch the active account to `did` and rebuild the signed-in subtree for it.

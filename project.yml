@@ -172,6 +172,7 @@ targets:
     platform: iOS
     sources:
       - apps/ipadosTests
+      - apps/sharedTests/SignedInSessionTests.swift
       - apps/ipados/Media/ImageDownsampler.swift
       - apps/ipados/Media/RemoteImage.swift
       - apps/ipados/Catalog/CatalogRegistry.swift
