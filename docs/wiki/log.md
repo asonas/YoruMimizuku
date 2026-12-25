@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-25 update (macOS footer avatar after a re-login)
+
+- sources: `apps/macos/Views/SignedInSession.swift`, `apps/macos/Views/RootView.swift`
+- updated: [[accounts]]
+- note: The avatar and display name are fetched again after signing in to the same account. Before, they stayed empty until a relaunch or an account switch.
+
 ## 2026-12-22 update (Windows relative timestamps)
 
 - sources: `apps/windows/App/Services/RelativeTime.cs`, `apps/windows/Interop.Tests/RelativeTimeTests.cs`, `core/Sources/YoruMimizukuKit/RelativeTimeFormatter.swift`

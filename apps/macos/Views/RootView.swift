@@ -25,7 +25,7 @@ struct RootView: View {
     /// flows never interfere.
     @State private var isReauthSheetShown = false
     /// Bumped on each successful re-auth and folded into the authenticated
-    /// subtree's `.id`, forcing an immediate rebuild + fresh load with new tokens.
+    /// session key, forcing an immediate rebuild + fresh load with new tokens.
     @State private var reauthGeneration = 0
     /// A login model dedicated to re-auth, pre-filled with the expired handle.
     @StateObject private var reauthLoginModel: LoginViewModel
@@ -81,8 +81,9 @@ struct RootView: View {
                             ComposerViewModel(submitter: LiveComposer(accountManager: accountManager, accountDID: did), quotedPost: post)
                         }
                     )
-                    .id("\(did)#\(reauthGeneration)")
-                    .task(id: currentDID) { await loadAvatar() }
+                    .signedInSession(SignedInSession(did: did, generation: reauthGeneration)) {
+                        await loadAvatar()
+                    }
                 } else {
                     LoginView(model: loginModel) { did in
                         currentDID = did
@@ -215,8 +216,8 @@ struct RootView: View {
     private func loadAvatar() async {
         guard let did = currentDID else { accountAvatar = nil; return }
         let face = try? await profileLoader.loadFace(of: did)
-        // A switch while this was loading leaves it to the newer task.
-        guard currentDID == did else { return }
+        // A switch or re-login while this was loading leaves it to the newer task.
+        guard !Task.isCancelled, currentDID == did else { return }
         accountAvatar = AccountAvatar(did: did, url: face?.avatarURL, displayName: face?.displayName)
     }
 
@@ -227,7 +228,7 @@ struct RootView: View {
     }
 }
 
-/// The signed-in UI for one account. Built per DID (via `.id(did)` in `RootView`)
+/// The signed-in UI for one account. Built per sign-in session in `RootView`
 /// so its `TimelineViewModel`, notifications, and the per-account filter store are
 /// always created with the real account DID.
 private struct AuthenticatedRootView: View {
