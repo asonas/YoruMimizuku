@@ -162,7 +162,9 @@ PY
 )"
 zip="$BUILD_DIR/$APP_NAME-$version.zip"
 rm -f "$zip"
-ditto -c -k --keepParent "$BUILD_DIR/export.noindex/$APP_NAME.app" "$zip"
+# Extended attributes would be stored as inline ._ files, which break the
+# code signature when the ZIP is extracted by a tool such as unzip.
+ditto -c -k --norsrc --noextattr --keepParent "$BUILD_DIR/export.noindex/$APP_NAME.app" "$zip"
 echo "Sparkle ZIP ready: $zip"
 """
 
