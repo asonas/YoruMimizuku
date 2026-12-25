@@ -121,6 +121,7 @@ targets:
     platform: macOS
     sources:
       - apps/macosTests
+      - apps/sharedTests/SignedInSessionTests.swift
       - path: design/icons
         type: folder
         buildPhase: resources
@@ -151,7 +152,6 @@ targets:
       - apps/macos/Views/VideoPosterView.swift
       - apps/macos/Views/ToastView.swift
       - apps/macos/Views/SessionReauthBanner.swift
-      - apps/macos/Views/SignedInSession.swift
       - apps/macos/Theme.swift
       - apps/macos/DisplaySettings.swift
       - apps/macos/NotificationSettings.swift

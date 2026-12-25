@@ -1,7 +1,7 @@
 ---
 title: Architecture (Ports & Adapters)
 type: concept
-updated: 2026-11-21
+updated: 2026-12-25
 sources:
   - docs/adr/0002-overall-design.md
   - docs/adr/0008-ipados.md
@@ -9,6 +9,7 @@ sources:
   - core/Sources/YoruMimizukuKit/RichText.swift
   - core/Sources/YoruMimizukuKit/WebURL.swift
   - core/Sources/YoruMimizukuKit/LinkCard.swift
+  - core/Sources/PlatformApple/SignedInSession.swift
 ---
 
 # Architecture (Ports & Adapters)
@@ -43,7 +44,7 @@ Networking, streams, and stores are `actor`-based for thread safety. Each tab's 
 
 ## How the platforms attach
 
-The ports are realized per platform: `PlatformApple` provides the Apple adapters used by macOS and iPadOS, and the Swift core is Apple-only. Windows does not use it: the WinUI app has its own C# core that ports the same logic (`0027-windows-csharp-core.md`). Those platform specifics are in [[macos]], [[ipados]], and [[windows]]. Persistence avoids SwiftData precisely to keep this portability: settings are Codable files, secrets are in secure storage (`0002-overall-design.md` §10, `0008-ipados.md` §4).
+The ports are realized per platform: `PlatformApple` provides the Apple adapters used by macOS and iPadOS, and the Swift core is Apple-only. SwiftUI code that both apps share also goes there (`SignedInSession`), because `YoruMimizukuKit` stays free of UI frameworks. Windows does not use it: the WinUI app has its own C# core that ports the same logic (`0027-windows-csharp-core.md`). Those platform specifics are in [[macos]], [[ipados]], and [[windows]]. Persistence avoids SwiftData precisely to keep this portability: settings are Codable files, secrets are in secure storage (`0002-overall-design.md` §10, `0008-ipados.md` §4).
 
 ## Image loading & caching (macOS app layer)
 

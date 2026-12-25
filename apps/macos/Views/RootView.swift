@@ -82,7 +82,9 @@ struct RootView: View {
                         }
                     )
                     .signedInSession(SignedInSession(did: did, generation: reauthGeneration)) {
-                        await loadAvatar()
+                        try? await profileLoader.loadFace(of: did)
+                    } apply: { face in
+                        accountAvatar = AccountAvatar(did: did, url: face?.avatarURL, displayName: face?.displayName)
                     }
                 } else {
                     LoginView(model: loginModel) { did in
@@ -211,14 +213,6 @@ struct RootView: View {
         guard let currentDID else { return "" }
         let account = try? accountManager.account(did: currentDID)
         return account?.handle ?? account?.did ?? ""
-    }
-
-    private func loadAvatar() async {
-        guard let did = currentDID else { accountAvatar = nil; return }
-        let face = try? await profileLoader.loadFace(of: did)
-        // A switch or re-login while this was loading leaves it to the newer task.
-        guard !Task.isCancelled, currentDID == did else { return }
-        accountAvatar = AccountAvatar(did: did, url: face?.avatarURL, displayName: face?.displayName)
     }
 
     private struct AccountAvatar: Equatable {

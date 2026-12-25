@@ -1,4 +1,9 @@
+import PlatformApple
+#if canImport(UIKit)
+import UIKit
+#else
 import AppKit
+#endif
 import SwiftUI
 import XCTest
 
@@ -7,7 +12,7 @@ final class SignedInSessionTests: XCTestCase {
     func testSameDIDReloginRunsLoadAgain() async throws {
         let model = SessionModel()
         let window = host(model)
-        defer { window.close() }
+        defer { dismiss(window) }
         try await waitUntil { model.loads.count == 1 }
 
         model.generation += 1
@@ -21,7 +26,7 @@ final class SignedInSessionTests: XCTestCase {
     func testSwitchingDIDRunsLoadAgain() async throws {
         let model = SessionModel()
         let window = host(model)
-        defer { window.close() }
+        defer { dismiss(window) }
         try await waitUntil { model.loads.count == 1 }
 
         model.did = "did:example:b"
@@ -35,7 +40,7 @@ final class SignedInSessionTests: XCTestCase {
     func testUnrelatedRenderDoesNotRunLoadAgain() async throws {
         let model = SessionModel()
         let window = host(model)
-        defer { window.close() }
+        defer { dismiss(window) }
         try await waitUntil { model.loads.count == 1 }
 
         model.unrelated += 1
@@ -47,6 +52,41 @@ final class SignedInSessionTests: XCTestCase {
         XCTAssertEqual(model.loads.count, 1)
     }
 
+    func testCancelledSameDIDLoadCannotOverwriteNewResult() async throws {
+        let model = SessionModel()
+        model.holdFirstLoad = true
+        let window = host(model)
+        defer {
+            model.pending?.resume(returning: -1)
+            dismiss(window)
+        }
+        try await waitUntil { model.pending != nil }
+        model.generation += 1
+        try await waitUntil { model.applied == [1] }
+        let held = model.pending
+        model.pending = nil
+        held?.resume(returning: 0)
+        try await waitUntil { model.firstLoadFinished }
+        // A main-actor barrier runs after the resumed load and its caller return.
+        await Task.yield()
+        XCTAssertEqual(model.applied, [1])
+    }
+
+    #if canImport(UIKit)
+    private func host(_ model: SessionModel) -> UIWindow {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
+        window.rootViewController = UIHostingController(rootView: SessionView(model: model))
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        window.rootViewController?.view.layoutIfNeeded()
+        return window
+    }
+
+    private func dismiss(_ window: UIWindow) {
+        window.isHidden = true
+        window.rootViewController = nil
+    }
+    #else
     private func host(_ model: SessionModel) -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 200, height: 100),
@@ -57,6 +97,9 @@ final class SignedInSessionTests: XCTestCase {
         window.orderFront(nil)
         return window
     }
+
+    private func dismiss(_ window: NSWindow) { window.close() }
+    #endif
 
     private func waitUntil(
         timeout: Duration = .seconds(2),
@@ -84,6 +127,21 @@ private final class SessionModel: ObservableObject {
     var renderedUnrelated = 0
     var loads: [SignedInSession] = []
     var onLoad: (() -> Void)?
+    var holdFirstLoad = false
+    var pending: CheckedContinuation<Int, Never>?
+    var firstLoadFinished = false
+    var applied: [Int] = []
+
+    func load(_ session: SignedInSession) async -> Int {
+        loads.append(session)
+        onLoad?()
+        if holdFirstLoad && session.generation == 0 {
+            let value = await withCheckedContinuation { pending = $0 }
+            firstLoadFinished = true
+            return value
+        }
+        return session.generation
+    }
 }
 
 @MainActor
@@ -94,9 +152,8 @@ private struct SessionView: View {
         let session = SignedInSession(did: model.did, generation: model.generation)
         Text("Revision \(model.unrelated)")
             .signedInSession(session) {
-                model.loads.append(session)
-                model.onLoad?()
-            }
+                await model.load(session)
+            } apply: { model.applied.append($0) }
             .onChange(of: model.unrelated) { _, value in
                 model.renderedUnrelated = value
             }

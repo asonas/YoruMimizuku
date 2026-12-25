@@ -10,7 +10,7 @@ sources:
   - core/Sources/BlueskyCore/Account/AccountManager.swift
   - apps/macos/Views/SidebarView.swift
   - apps/macos/Views/RootView.swift
-  - apps/macos/Views/SignedInSession.swift
+  - core/Sources/PlatformApple/SignedInSession.swift
   - apps/ipados/Views/RootView.swift
   - apps/windows/App/MainWindow.xaml.cs
   - apps/windows/App/App.xaml.cs
@@ -54,7 +54,7 @@ On macOS the switcher is the **sidebar footer**, not the design's title-bar top-
 
 User-initiated logout goes through `AccountManager.removeAndAdvance(did:) throws -> String?`: it removes the account, then switches to the first remaining DID and returns it, or returns `nil` when none remain (the window falls back to the login screen). Session expiry no longer shares this path: it keeps the account and routes to re-authentication instead (see the "Token refresh & session recovery" section in [[oauth-flow]]). The menu and its handlers are wired SidebarView → MainWindowView → RootView (`AccountManager.swift`, `apps/macos/Views/SidebarView.swift`, `apps/macos/Views/RootView.swift`). The footer layout that hosts this menu is described in [[app-shell]].
 
-The footer's avatar and display name are fetched once per sign-in: at launch, on an account switch, and after signing in again to an expired account. A re-login keeps the DID, so the fetch is keyed by the DID together with a sign-in count, the same key that rebuilds the signed-in views (`apps/macos/Views/SignedInSession.swift`). The handle is read from the stored account instead and needs no fetch.
+The footer's avatar and display name are fetched once per sign-in: at launch, on an account switch, and after signing in again to an expired account. A re-login keeps the DID, so the fetch is keyed by the DID together with a sign-in count, the same key that rebuilds the signed-in views (`core/Sources/PlatformApple/SignedInSession.swift`). The handle is read from the stored account instead and needs no fetch.
 
 On [[ipados]], the same rule is applied per scene: each iPad scene owns its active
 account and `WorkspaceModel`, while the secure account store and shared
