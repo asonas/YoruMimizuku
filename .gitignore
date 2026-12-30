@@ -8,5 +8,6 @@ apps/ipados/Info.plist
 build/
 
 # Agent worktrees and exported conversation context
+.worktrees/
 .claude/worktrees/
 .dev/contexts/
