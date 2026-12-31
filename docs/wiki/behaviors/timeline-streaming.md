@@ -1,7 +1,7 @@
 ---
 title: Timeline Fetching and Streaming
 type: behavior
-updated: 2026-12-22
+updated: 2026-12-31
 sources:
   - apps/windows/Core/FeedReading.cs
   - apps/windows/Core/PostReactions.cs
@@ -39,6 +39,10 @@ sources:
   - docs/adr/0008-ipados.md
   - core/Sources/YoruMimizukuKit/PostInteracting.swift
   - core/Sources/YoruMimizukuKit/TimelineViewModel.swift
+  - core/Sources/YoruMimizukuKit/ReadingState.swift
+  - apps/macos/Views/ReadingScroller.swift
+  - apps/macosTests/ReadingPositionTests.swift
+  - design/elyx/IMPLEMENTATION.md
   - core/Sources/YoruMimizukuKit/LoadFailure.swift
   - apps/macos/Views/PostRowView.swift
   - apps/macos/Views/FeedView.swift
@@ -69,11 +73,11 @@ features:
     ios: full
     android: planned
   - name: Hold new rows and return to the reading position
-    macos: none
+    macos: full
     windows: full
     ios: none
     android: planned
-    note: "The Windows desktop reading design deliberately holds polled rows until requested (`FeedReading.cs`, `ReadingList.cs`). Apple timelines retain the immediate merge in `TimelineViewModel.swift` for this Windows-only change ([[macos]], [[ipados]])."
+    note: "Holding belongs to the desktop reading design, which covers macOS and Windows only (`design/elyx/IMPLEMENTATION.md` B). iPadOS deliberately keeps merging each poll at once: the shared view models hold only after a view asks them to (`TimelineViewModel.holdNewPosts`), and the iPad views do not ([[ipados]])."
   - name: Jetstream live updates (home / list)
     macos: none
     windows: none
@@ -195,7 +199,7 @@ features:
 
 Each tab's data source is abstracted behind the `TimelineSource` protocol (`loadLatest()` / `loadOlder(cursor:)`, with an optional `liveUpdates`). Implementations are the Home / Feed / List / Author / Search / Notification / Thread sources. Networking, streams, and stores are kept thread-safe with an `actor`-based design (`0002-overall-design.md` §4.4).
 
-On the display side, the state machine (idle / loading / loaded / failed), polling, top-merge, and infinite scroll are centralized in `TimelineViewModel` (`YoruMimizukuKit`). Different sources are reused by swapping in a loader that satisfies the thin boundary `TimelineLoading.loadPage(cursor:) async throws -> TimelinePage`. Filter search rides on the same mechanism ([[filters]]).
+On the display side, the state machine (idle / loading / loaded / failed), polling, merging at the top (held back on macOS, see "Holding new rows"), and infinite scroll are centralized in `TimelineViewModel` (`YoruMimizukuKit`). Different sources are reused by swapping in a loader that satisfies the thin boundary `TimelineLoading.loadPage(cursor:) async throws -> TimelinePage`. Filter search rides on the same mechanism ([[filters]]).
 
 ## Thread grouping in the feed
 
@@ -219,11 +223,21 @@ The original v1 design (§6.1) called for Jetstream live updates on home and lis
 
 **On 2026-06-11 Jetstream was deferred out of the v1.0.0 scope entirely** (design spec §14 addendum, the landed plan `2026-06-11-yorumimizuku-v1.0.0-roadmap` (removed; see git history)): nothing of it exists in the codebase — no WebSocket port, no Jetstream decoder, no watchdog in `BlueskyCore` — and interval polling, originally specified as the fallback for users whose follow count exceeds Jetstream's `wantedDids` limit (§6.2), is now the permanent supported mode for every source including home. Revisiting Jetstream would start from a new dedicated design spec; it is not scheduled.
 
-## Holding new rows on Windows
+## Holding new rows on macOS and Windows
 
-The Windows desktop design separates receiving a page from inserting it so reading stays uninterrupted (2026-12-20, `apps/windows/Core/FeedReading.cs`, `apps/windows/App/ViewModels/TimelineViewModel.cs`). The selected feed polls every 30 seconds. Each poll updates 新着 N 件 without moving the shown rows or changing the older-page cursor. The count button, 更新 or Ctrl+R accepts the held rows, regroups self-threads and shows the head. 読んでいた位置へ restores the previous viewport. [[notifications]] uses the same interaction with its own polling interval. Apple retains the immediate merge in `core/Sources/YoruMimizukuKit/TimelineViewModel.swift` while the new interaction is scoped to Windows.
+The desktop design separates receiving a page from inserting it so reading stays uninterrupted (`design/elyx/IMPLEMENTATION.md` B; Windows since 2026-12-20, macOS since 2026-12-31). Each poll updates 新着 N 件 without moving the shown rows or changing the older-page cursor. The count button or ⌘R / Ctrl+R (on Windows also 更新) accepts the held rows, regroups self-threads and shows the head. The same button then reads 読んでいた位置へ and restores the previous viewport; if more rows arrive first it reads 読んでいた位置へ（新着 N 件）and still returns, while the key accepts. [[notifications]] uses the same interaction.
 
-Each window keeps the first visible row, its top offset and the displayed order per account and timeline, including a repeated search. A repost adds the reposter DID and indexing time to the post URI for reading, while reactions use the original URI. A deleted anchor falls back to the closest surviving neighbor, preferring the following row on ties. The virtualized list measures after layout, including after late media loads and narrow-pane navigation. This state lasts for the window session (`MainWindow.xaml.cs`, `ReadingList.cs`, `PostDisplay.cs`).
+The reading position is the first visible row and how far its top is from the top of the list, kept separately for each tab while the app runs. If that row is gone, for example after muting its author, the closest surviving row takes its place, the following one on a tie. It does not survive a relaunch, and on macOS an account switch also starts the timelines over (`apps/windows/Core/FeedReading.cs`, `core/Sources/YoruMimizukuKit/ReadingState.swift`).
+
+On macOS:
+
+- A tab holds from the first time it is shown. A filter that has only been polled in the background still opens on its newest posts (`TimelineViewModel.holdNewPosts`).
+- While rows are held, the shown ones take only new counts and like / repost state from a poll, so their heights do not change.
+- When more than one page arrives between polls, for example after the Mac slept, the rows already loaded stay. The posts in between are fetched when the last post above the gap scrolls into view (`TimelineViewModel.fillGap`), so the count covers only what has been fetched.
+- Rows are de-duplicated by post, not by repost as on [[windows]]. A shown post that is reposted again moves to the top when the rows are accepted, and 読んでいた位置へ then uses its neighbour.
+- `ReadingScroller` measures and restores the position in points through AppKit, because SwiftUI's `List` exposes neither (`apps/macos/Views/ReadingScroller.swift`).
+
+On Windows the selected feed polls every 30 seconds. Each window keeps the first visible row, its top offset and the displayed order per account and timeline, including a repeated search. A repost adds the reposter DID and indexing time to the post URI for reading, while reactions use the original URI. The virtualized list measures after layout, including after late media loads and narrow-pane navigation. This state lasts for the window session (`MainWindow.xaml.cs`, `ReadingList.cs`, `PostDisplay.cs`).
 
 ## Other sources (polling)
 

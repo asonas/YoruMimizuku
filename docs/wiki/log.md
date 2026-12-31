@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-31 update (macOS holds new rows)
+
+- sources: `core/Sources/YoruMimizukuKit/ReadingState.swift`, `core/Sources/YoruMimizukuKit/TimelineViewModel.swift`, `core/Sources/YoruMimizukuKit/NotificationsViewModel.swift`, `apps/macos/Views/ReadingScroller.swift`, `design/elyx/IMPLEMENTATION.md`
+- updated: [[timeline-streaming]], [[notifications]], [[app-shell]]
+- note: macOS now holds new posts and notifications behind a count and returns to the reading position, as Windows does. iPadOS keeps the immediate merge, recorded as a deliberate difference.
+
 ## 2026-12-31 update (macOS follow and unfollow from a profile)
 
 - sources: `core/Sources/YoruMimizukuKit/ProfileHeaderViewModel.swift`, `apps/macos/Views/FollowButton.swift`, `apps/macos/Timeline/LiveAccountFollower.swift`, `design/elyx/screens/desktop.md`

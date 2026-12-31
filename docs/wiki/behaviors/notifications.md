@@ -1,7 +1,7 @@
 ---
 title: Notifications
 type: behavior
-updated: 2026-12-20
+updated: 2026-12-31
 sources:
   - apps/windows/App/Views/NotificationsView.xaml.cs
   - apps/windows/Core/NotificationGroup.cs
@@ -15,6 +15,7 @@ sources:
   - apps/macos/Views/MainWindowView.swift
   - apps/macos/Views/NotificationsView.swift
   - core/Sources/YoruMimizukuKit/NotificationGroup.swift
+  - core/Sources/YoruMimizukuKit/NotificationsViewModel.swift
   - apps/windows/App/ViewModels/NotificationsViewModel.cs
   - apps/windows/App/MainWindow.xaml.cs
   - apps/ipados/Views/NotificationsListView.swift
@@ -58,6 +59,8 @@ Notifications reach the user through two channels: an in-app "Notifications" tab
 ## In-app tab
 
 The Notifications tab fetches `listNotifications` and groups items by kind (like / repost / follow / reply / mention / quote). Read state is advanced with `updateSeen`. As a polled, server-computed source it shares the timeline machinery — interval polling + backoff + pull-to-refresh — described in [[timeline-streaming]] (§6.3), and it additionally calls `getUnreadCount` to drive the badge.
+
+On macOS and [[windows]], notifications that arrive after the tab was first shown are held behind the same count button as posts, and the list keeps its position ([[timeline-streaming]]). A group that gains a newer reaction counts as new and moves up when accepted. On macOS a held notification has not been shown, so it stays unread and keeps the badge until it is accepted (`docs/adr/0001-notification-read-state.md`, `NotificationsViewModel.acceptNewItems`).
 
 The `listNotifications` request always carries an explicit `priority=false`. When the parameter is omitted, the AppView falls back to the account-level "priority notifications" preference, which silently drops notifications (such as replies) from accounts the viewer does not follow. The app has no priority-only mode of its own, so it always requests the full stream (`NotificationsService.swift` `notificationsURL`).
 
