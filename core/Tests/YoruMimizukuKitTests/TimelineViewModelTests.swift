@@ -891,7 +891,7 @@ final class TimelineViewModelTests: XCTestCase {
         vm.holdNewPosts()
         vm.reading.position = ReadingPosition(rowIDs: ["a", "b"], index: 0, offset: -9)
         await vm.refresh()
-        XCTAssertTrue(vm.hasGap(after: "a"))
+        XCTAssertFalse(vm.hasGap(after: "a"))
         XCTAssertNil(vm.posts[0].contextLabel)
         XCTAssertEqual(vm.posts[0].body, original.body)
         XCTAssertEqual(vm.posts[0].replyCount, 3)
@@ -901,6 +901,7 @@ final class TimelineViewModelTests: XCTestCase {
         XCTAssertEqual(vm.posts[0].viewerRepostURI, "repost")
         await vm.acceptNewPosts()
         XCTAssertEqual(vm.posts.map(\.id), ["x", "a", "b"])
+        XCTAssertTrue(vm.hasGap(after: "a"))
         XCTAssertEqual(vm.posts[1].contextLabel, "Reposted by Bob")
         XCTAssertEqual(vm.reading.returnPosition, ReadingPosition(rowIDs: ["b"], index: 0, offset: -9))
     }
@@ -988,9 +989,10 @@ final class TimelineViewModelTests: XCTestCase {
         vm.removePosts(byAuthor: "did:plc:hidden")
         await vm.refresh()
         vm.removePosts(byAuthor: "did:plc:bob")
+        XCTAssertFalse(vm.hasGap(after: "z"))
+        await vm.acceptNewPosts()
         XCTAssertTrue(vm.hasGap(after: "z"))
         XCTAssertFalse(vm.hasGap(after: bob))
-        await vm.acceptNewPosts()
         await vm.fillGap(after: "z")
         XCTAssertFalse(vm.hasGap(after: "z"))
         XCTAssertEqual(vm.posts.map(\.id), ["z", "y", "a"])
@@ -1060,6 +1062,72 @@ final class TimelineViewModelTests: XCTestCase {
         await vm.loadMore()
         XCTAssertEqual(loader.requestedCursors.last!, "older")
         XCTAssertEqual(vm.posts.map(\.id), ["x", "a"])
+    }
+
+    private func repost(_ id: String, key: String) -> PostDisplay {
+        var post = PostDisplay(id: id, authorDisplayName: "Author", authorHandle: "author.test",
+                               body: id, createdAt: Date(timeIntervalSince1970: 0), contextLabel: "Same name reposted")
+        post.repostKey = key
+        return post
+    }
+
+    func testGapAfterPageContainingRepostAndOriginal() async {
+        let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a", "b"]),
+            .success(TimelinePage(posts: [sample(id: "z"), repost("x", key: "first"), sample(id: "y"), sample(id: "x")], cursor: "gap")),
+            page(["w", "a"])]))
+        await vm.load()
+        vm.holdNewPosts()
+        await vm.refresh()
+        await vm.acceptNewPosts()
+        await vm.fillGap(after: "y")
+        XCTAssertEqual(vm.posts.map(\.id), ["z", "x", "y", "w", "a", "b"])
+        XCTAssertFalse(vm.hasGap(after: "y"))
+    }
+
+    func testRepostedGapAnchorDoesNotMoveGap() async {
+        let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a", "b"]),
+            .success(TimelinePage(posts: [sample(id: "z"), sample(id: "y")], cursor: "gap")),
+            .success(TimelinePage(posts: [repost("y", key: "new"), sample(id: "z")], cursor: "unused")),
+            page(["w", "a"])]))
+        await vm.load()
+        vm.holdNewPosts()
+        await vm.refresh()
+        await vm.refresh()
+        await vm.acceptNewPosts()
+        XCTAssertTrue(vm.hasGap(after: "z"))
+        await vm.fillGap(after: "z")
+        XCTAssertEqual(vm.posts.map(\.id), ["y", "z", "w", "a", "b"])
+    }
+
+    func testDeletedHeadAndOverlappingGapPagesKeepPageOrder() async {
+        let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a", "b"]),
+            .success(TimelinePage(posts: [sample(id: "z"), sample(id: "y")], cursor: "gap1")),
+            .success(TimelinePage(posts: [sample(id: "y"), sample(id: "x")], cursor: "gap2")),
+            .success(TimelinePage(posts: [sample(id: "x"), sample(id: "w")], cursor: "gap3")),
+            page(["v", "a"])]), interactor: FakeInteractor())
+        await vm.load()
+        vm.holdNewPosts()
+        await vm.refresh()
+        await vm.acceptNewPosts()
+        await vm.deletePost(sample(id: "z"))
+        await vm.refresh()
+        await vm.acceptNewPosts()
+        await vm.fillGap(after: "x")
+        await vm.fillGap(after: "w")
+        XCTAssertEqual(vm.posts.map(\.id), ["y", "x", "w", "v", "a", "b"])
+        XCTAssertFalse(vm.hasGap(after: "w"))
+    }
+
+    func testRepostKeyDistinguishesIdenticalContextLabels() async {
+        let vm = TimelineViewModel(loader: StubLoader(pages: [
+            .success(TimelinePage(posts: [repost("a", key: "did:first|1"), sample(id: "b")], cursor: nil)),
+            .success(TimelinePage(posts: [sample(id: "z"), repost("a", key: "did:second|2")], cursor: "gap"))]))
+        await vm.load()
+        vm.holdNewPosts()
+        await vm.refresh()
+        XCTAssertFalse(vm.hasGap(after: "a"))
+        await vm.acceptNewPosts()
+        XCTAssertTrue(vm.hasGap(after: "a"))
     }
 
     // MARK: - Muting

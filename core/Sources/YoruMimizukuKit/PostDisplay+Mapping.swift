@@ -103,6 +103,7 @@ extension PostDisplay {
             postView: feedViewPost.post, replyParent: replyParent,
             isReply: feedViewPost.reply != nil, contextLabel: contextLabel
         )
+        repostKey = feedViewPost.reason.map { "\($0.by.did)|\($0.indexedAt)" }
     }
 
     /// Map a `app.bsky.feed.getPostThread` node into a `PostDisplay`, recursively

@@ -160,6 +160,9 @@ public struct PostDisplay: Identifiable, Equatable, Sendable {
     /// (`s_strFromUTF8WithSub`, UTF-8 conversion) in Time Profiler.
     public let bodyAttributedString: AttributedString
     public let createdAt: Date
+    /// Identifies who reposted and when, distinguishing equal display names and
+    /// repeated reposts by the same person. Not used for display.
+    public internal(set) var repostKey: String? = nil
     public let contextLabel: String?
     /// The sensitive-content warning gating this post's media (images / video
     /// poster) behind a blur, or nil when no adult/graphic label applies.
