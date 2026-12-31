@@ -35,16 +35,18 @@ public enum OGP {
 
     private static func metaContent(in html: String, attribute: String, value: String) -> String? {
         let escaped = NSRegularExpression.escapedPattern(for: value)
-        // <meta property="og:x" ... content="...">
-        let forward = "<meta[^>]*\(attribute)\\s*=\\s*[\"']\(escaped)[\"'][^>]*content\\s*=\\s*[\"']([^\"']*)[\"']"
-        // <meta content="..." ... property="og:x">
-        let backward = "<meta[^>]*content\\s*=\\s*[\"']([^\"']*)[\"'][^>]*\(attribute)\\s*=\\s*[\"']\(escaped)[\"']"
+        let key = "\(attribute)\\s*=\\s*[\"']\(escaped)[\"']"
+        let content = "content\\s*=\\s*[\"']([^\"']*)[\"']"
+        // Hostile pages must not slow the scan: keep these patterns linear in the input.
+        // The fallback consumes a nonmatching tag so nested starts are not retried.
+        let forward = "<meta(?:(?>[^>]*?\(key))[^>]*\(content)|[^>]*+)"
+        let backward = "<meta(?:(?>[^>]*\(content))[^>]*\(key)|[^>]*+)"
         return firstCapture(forward, in: html).map(decodeEntities)
             ?? firstCapture(backward, in: html).map(decodeEntities)
     }
 
     private static func titleTag(in html: String) -> String? {
-        firstCapture("<title[^>]*>([^<]*)</title>", in: html)
+        firstCapture("<title[^>]*+(?:>([^<]*)</title>)?", in: html)
             .map(decodeEntities)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
@@ -54,9 +56,14 @@ public enum OGP {
             pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]
         ) else { return nil }
         let range = NSRange(html.startIndex..., in: html)
-        guard let match = regex.firstMatch(in: html, range: range),
-              let captured = Range(match.range(at: 1), in: html) else { return nil }
-        return String(html[captured])
+        var result: String?
+        regex.enumerateMatches(in: html, range: range) { match, _, stop in
+            guard let match,
+                  let captured = Range(match.range(at: 1), in: html) else { return }
+            result = String(html[captured])
+            stop.pointee = true
+        }
+        return result
     }
 
     /// Decode the named and numeric character references that commonly appear in
@@ -65,17 +72,22 @@ public enum OGP {
     static func decodeEntities(_ text: String) -> String {
         var result = text
         if let regex = try? NSRegularExpression(pattern: "&#(x?)([0-9a-fA-F]+);") {
-            let range = NSRange(result.startIndex..., in: result)
-            let matches = regex.matches(in: result, range: range).reversed()
-            for match in matches {
-                guard let whole = Range(match.range, in: result),
-                      let hexFlag = Range(match.range(at: 1), in: result),
-                      let digits = Range(match.range(at: 2), in: result) else { continue }
-                let radix = result[hexFlag].isEmpty ? 10 : 16
-                guard let value = UInt32(result[digits], radix: radix),
+            let range = NSRange(text.startIndex..., in: text)
+            result = ""
+            result.reserveCapacity(text.utf8.count)
+            var cursor = text.startIndex
+            for match in regex.matches(in: text, range: range) {
+                guard let whole = Range(match.range, in: text),
+                      let hexFlag = Range(match.range(at: 1), in: text),
+                      let digits = Range(match.range(at: 2), in: text) else { continue }
+                let radix = text[hexFlag].isEmpty ? 10 : 16
+                guard let value = UInt32(text[digits], radix: radix),
                       let scalar = Unicode.Scalar(value) else { continue }
-                result.replaceSubrange(whole, with: String(Character(scalar)))
+                result.append(contentsOf: text[cursor..<whole.lowerBound])
+                result.unicodeScalars.append(scalar)
+                cursor = whole.upperBound
             }
+            result.append(contentsOf: text[cursor...])
         }
         let named: [(String, String)] = [
             ("&quot;", "\""), ("&apos;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&"),

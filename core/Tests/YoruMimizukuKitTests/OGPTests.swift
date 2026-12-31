@@ -81,4 +81,46 @@ final class OGPTests: XCTestCase {
 
         XCTAssertEqual(OGP.parse(html: html, url: pageURL)?.title, "Spaced Out")
     }
+
+    func testReadsGreaterThanInContentInBothAttributeOrders() {
+        for html in [
+            "<meta property=\"og:title\" content=\"Home > Blog\">",
+            "<meta content=\"Home > Blog\" property=\"og:title\">",
+        ] {
+            XCTAssertEqual(OGP.parse(html: html, url: pageURL)?.title, "Home > Blog")
+        }
+    }
+
+    func testParsesUnclosedMetaTagsPromptly() {
+        let fragment = "<meta property=\"og:title\" "
+        let html = String(repeating: fragment, count: 1_000_000 / fragment.utf8.count)
+        assertParsesPromptly(html: html, expectedTitle: nil)
+    }
+
+    func testParsesUnclosedTitleTagsPromptly() {
+        let fragment = "<title"
+        let html = String(repeating: fragment, count: 1_000_000 / fragment.utf8.count)
+        assertParsesPromptly(html: html, expectedTitle: nil)
+    }
+
+    func testParsesRepeatedNumericReferencesPromptly() {
+        let prefix = "<meta property=\"og:title\" content=\""
+        let suffix = "\">"
+        let reference = "&#12354;"
+        let count = (1_000_000 - prefix.utf8.count - suffix.utf8.count) / reference.utf8.count
+        let html = prefix + String(repeating: reference, count: count) + suffix
+        assertParsesPromptly(html: html, expectedTitle: String(repeating: "あ", count: count))
+    }
+
+    private func assertParsesPromptly(html: String, expectedTitle: String?) {
+        let html = html + String(repeating: " ", count: 1_000_000 - html.utf8.count)
+        let parsed = expectation(description: "Parsed hostile page")
+        let url = pageURL
+        DispatchQueue.global().async {
+            XCTAssertEqual(OGP.parse(html: html, url: url)?.title, expectedTitle)
+            parsed.fulfill()
+        }
+        // Parsing takes about a second at most; 30 seconds tolerates busy machines and fails slow scans.
+        wait(for: [parsed], timeout: 30)
+    }
 }
