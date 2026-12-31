@@ -40,6 +40,7 @@ sources:
   - core/Sources/YoruMimizukuKit/PostInteracting.swift
   - core/Sources/YoruMimizukuKit/TimelineViewModel.swift
   - core/Sources/YoruMimizukuKit/ReadingState.swift
+  - core/Sources/YoruMimizukuKit/FeedRows.swift
   - apps/macos/Views/ReadingScroller.swift
   - apps/macosTests/ReadingPositionTests.swift
   - design/elyx/IMPLEMENTATION.md
@@ -233,9 +234,9 @@ On macOS:
 
 - A tab holds from the first time it is shown. A filter that has only been polled in the background still opens on its newest posts (`TimelineViewModel.holdNewPosts`).
 - While rows are held, the shown ones take only new counts and like / repost state from a poll, so their heights do not change.
-- When more than one page arrives between polls, for example after the Mac slept, the rows already loaded stay. The posts in between are fetched when the last post above the gap scrolls into view (`TimelineViewModel.fillGap`), so the count covers only what has been fetched.
+- When more than one page arrives between polls, for example after the Mac slept, the rows already loaded stay. The posts in between are fetched when the last post above the gap scrolls into view (`TimelineViewModel.fillGap`), so the count covers only what has been fetched. The gap has its own place between the rows and is not tied to a post, so a repost or a deletion next to it does not move it, and the filled posts follow the server's order (`core/Sources/YoruMimizukuKit/FeedRows.swift`).
 - Rows are de-duplicated by post, not by repost as on [[windows]]. A shown post that is reposted again moves to the top when the rows are accepted, and 読んでいた位置へ then uses its neighbour.
-- `ReadingScroller` measures and restores the position in points through AppKit, because SwiftUI's `List` exposes neither (`apps/macos/Views/ReadingScroller.swift`).
+- `ReadingScroller` measures and restores the position in points through AppKit, because SwiftUI's `List` exposes neither. When rows change above the reader during a scroll, for example when a gap is filled, it adds only the distance the visible row moved, so the scroll goes on (`apps/macos/Views/ReadingScroller.swift`).
 
 On Windows the selected feed polls every 30 seconds. Each window keeps the first visible row, its top offset and the displayed order per account and timeline, including a repeated search. A repost adds the reposter DID and indexing time to the post URI for reading, while reactions use the original URI. The virtualized list measures after layout, including after late media loads and narrow-pane navigation. This state lasts for the window session (`MainWindow.xaml.cs`, `ReadingList.cs`, `PostDisplay.cs`).
 

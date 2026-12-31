@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-31 update (macOS gaps and scrolling)
+
+- sources: `core/Sources/YoruMimizukuKit/FeedRows.swift`, `apps/macos/Views/ReadingScroller.swift`
+- updated: [[timeline-streaming]]
+- note: A gap in the held timeline keeps its own place when posts next to it are reposted or deleted, and rows that change during a scroll no longer stop it.
+
 ## 2026-12-31 update (macOS holds new rows)
 
 - sources: `core/Sources/YoruMimizukuKit/ReadingState.swift`, `core/Sources/YoruMimizukuKit/TimelineViewModel.swift`, `core/Sources/YoruMimizukuKit/NotificationsViewModel.swift`, `apps/macos/Views/ReadingScroller.swift`, `design/elyx/IMPLEMENTATION.md`
