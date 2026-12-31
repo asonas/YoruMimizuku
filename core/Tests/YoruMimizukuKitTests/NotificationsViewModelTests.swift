@@ -26,6 +26,81 @@ final class NotificationsViewModelTests: XCTestCase {
         )
     }
 
+    func testHoldingCopiesReadStateAndAcceptsNewerGroupAboveOldTail() async {
+        let old = NotificationGroup(id: "old", reason: .like, actors: [], subjectURI: nil,
+                                    latestCreatedAt: Date(timeIntervalSince1970: 1), isRead: false)
+        let baseline = sample(id: "a")
+        let loader = StubLoader(result: .success([baseline, old]))
+        let vm = NotificationsViewModel(loader: loader)
+        await vm.load()
+        vm.holdNewItems()
+        var read = baseline
+        read.isRead = true
+        loader.result = .success([read])
+        await vm.refresh()
+        XCTAssertTrue(vm.items[0].isRead)
+        XCTAssertEqual(vm.reading.newCount, 0)
+        let newer = NotificationGroup(id: "a", reason: .like, actors: baseline.actors + baseline.actors,
+            subjectURI: baseline.subjectURI, latestCreatedAt: baseline.latestCreatedAt.addingTimeInterval(1), isRead: false)
+        loader.result = .success([newer])
+        vm.reading.position = ReadingPosition(rowIDs: ["a", "old"], index: 0, offset: -3)
+        await vm.refresh()
+        XCTAssertEqual(vm.items[0].actors.count, 1)
+        XCTAssertEqual(vm.reading.newCount, 1)
+        await vm.acceptNewItems()
+        XCTAssertEqual(vm.items.map(\.id), ["a", "old"])
+        XCTAssertEqual(vm.items[0].actors.count, 2)
+        XCTAssertEqual(vm.reading.returnPosition?.rowIDs, ["old"])
+        XCTAssertEqual(vm.reading.returnPosition?.index, 0)
+    }
+
+    func testHeldNewNotificationsKeepRowsAndMatchImmediateUnreadCount() async {
+        let loader = StubLoader(result: .success([sample(id: "a")]))
+        let immediateLoader = StubLoader(result: loader.result)
+        let vm = NotificationsViewModel(loader: loader)
+        let immediate = NotificationsViewModel(loader: immediateLoader)
+        await vm.load()
+        await immediate.load()
+        vm.holdNewItems()
+        loader.result = .success([sample(id: "x"), sample(id: "a")])
+        immediateLoader.result = loader.result
+        var updates = 0
+        let subscription = vm.$state.dropFirst().sink { _ in updates += 1 }
+        await vm.refresh()
+        await immediate.refresh()
+        XCTAssertEqual(updates, 0)
+        XCTAssertEqual(vm.items.map(\.id), ["a"])
+        XCTAssertEqual(vm.reading.newCount, 1)
+        XCTAssertEqual(vm.unreadCount, immediate.unreadCount)
+        let position = ReadingPosition(rowIDs: ["a"], index: 0, offset: -8)
+        vm.reading.position = position
+        var moves: [ReadingPosition?] = []
+        let movement = vm.reading.moves.sink { moves.append($0) }
+        await vm.acceptNewItems()
+        XCTAssertEqual(vm.items, immediate.items)
+        XCTAssertEqual(vm.reading.newCount, 0)
+        XCTAssertEqual(vm.reading.returnPosition, position)
+        XCTAssertEqual(moves.count, 1)
+        XCTAssertNil(moves[0])
+        await vm.acceptNewItems()
+        XCTAssertEqual(moves.count, 1)
+        XCTAssertEqual(vm.reading.returnPosition, position)
+        withExtendedLifetime((subscription, movement)) {}
+    }
+
+    func testSuccessfulNotificationReloadDiscardsHeldItems() async {
+        let loader = StubLoader(result: .success([sample(id: "a")]))
+        let vm = NotificationsViewModel(loader: loader)
+        await vm.load()
+        vm.holdNewItems()
+        loader.result = .success([sample(id: "x"), sample(id: "a")])
+        await vm.refresh()
+        loader.result = .success([sample(id: "y")])
+        await vm.load()
+        XCTAssertEqual(vm.items.map(\.id), ["y"])
+        XCTAssertEqual(vm.reading.newCount, 0)
+    }
+
     func testInitialStateIsIdle() {
         let vm = NotificationsViewModel(loader: StubLoader(result: .success([])))
         XCTAssertEqual(vm.state, .idle)

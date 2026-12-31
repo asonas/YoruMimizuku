@@ -21,6 +21,7 @@ struct NotificationsView: View {
     @Environment(\.controlActiveState) private var windowState
     @Environment(\.scenePhase) private var scenePhase
 
+    @State private var scroller = ReadingScroller()
     @State private var focusedID: String?
     /// Bumped only by j/k, so a keyboard move scrolls the row into view and a click does not.
     @State private var scrollTick = 0
@@ -29,6 +30,11 @@ struct NotificationsView: View {
         VStack(spacing: 0) {
             content
         }
+        .onAppear {
+            model.holdNewItems()
+            focusedID = model.reading.focusedID
+        }
+        .onChange(of: focusedID) { _, id in model.reading.focusedID = id }
         .background(theme.canvas)
         .background { if registersKeyboardShortcuts { navShortcuts } }
     }
@@ -46,6 +52,8 @@ struct NotificationsView: View {
                     if items.isEmpty { emptyState } else { list(items) }
                 }
             }
+            .keepsReadingPosition(scroller, reading: model.reading, rowIDs: model.items.map(\.id),
+                                  currentRowIDs: { model.items.map(\.id) }, proxy: proxy)
             .onChange(of: scrollTick) { _, _ in
                 guard let id = focusedID else { return }
                 withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
@@ -61,6 +69,7 @@ struct NotificationsView: View {
                     onOpenAuthor: onOpenAuthor,
                     onOpen: { open(item) }
                 )
+                .readingRow(item.id, in: scroller)
                 .id(item.id)
                 Divider().overlay(theme.divider)
             }

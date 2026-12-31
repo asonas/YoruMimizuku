@@ -1,4 +1,67 @@
 import SwiftUI
+import YoruMimizukuKit
+
+struct NewPostsButton: View {
+    enum Style { case pill, bar }
+    @ObservedObject var reading: ReadingState
+    var style: Style = .pill
+    let accept: () -> Void
+    @EnvironmentObject private var theme: ThemeStore
+
+    private var label: String {
+        if reading.returnPosition != nil {
+            return reading.newCount > 0 ? "読んでいた位置へ（新着 \(reading.newCount) 件）" : "読んでいた位置へ"
+        }
+        return "新着 \(reading.newCount) 件"
+    }
+
+    var body: some View {
+        if reading.newCount > 0 || reading.returnPosition != nil {
+            if style == .pill {
+                helpedButton {
+                    HStack(spacing: 5) {
+                        if reading.returnPosition == nil { Icon(.arrowUp, size: 15) }
+                        ViewThatFits(in: .horizontal) {
+                            Text(label).fixedSize()
+                            if reading.returnPosition != nil { Text("読んでいた位置へ").fixedSize() }
+                        }
+                        .font(.appSize(13, weight: .bold)).lineLimit(1)
+                    }
+                    .foregroundStyle(theme.link)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(theme.navSelection, in: Capsule()).contentShape(Capsule())
+                }
+                .layoutPriority(1)
+                .accessibilityLabel(label)
+            } else {
+                button {
+                    HStack(spacing: 6) {
+                        if reading.returnPosition == nil { Icon(.arrowUp, size: 13.75) }
+                        Text(label).font(.appSize(12, weight: .semibold)).lineLimit(1).fixedSize()
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(theme.accent)
+                    .padding(.horizontal, 12).padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(theme.accentTint).contentShape(Rectangle())
+                }
+                .overlay(alignment: .bottom) { Rectangle().fill(theme.divider).frame(height: 1) }
+            }
+        }
+    }
+
+    @ViewBuilder private func helpedButton<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+        if reading.returnPosition == nil { button(label: label).help("新着の投稿へ移動") }
+        else { button(label: label) }
+    }
+
+    private func button<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+        Button {
+            if reading.returnPosition != nil { reading.returnToPosition() } else { accept() }
+        } label: { label() }
+        .buttonStyle(.plain)
+    }
+}
 
 /// A named detail-pane header with optional accent glyph and contextual controls.
 struct DetailHeader<Trailing: View>: View {

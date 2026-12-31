@@ -138,6 +138,8 @@ targets:
       - apps/macos/Catalog/CatalogRegistry.swift
       - apps/macos/Views/ComposerTextView.swift
       - apps/macos/Views/FeedView.swift
+      - apps/macos/Views/ReadingScroller.swift
+      - apps/macos/Views/NotificationsView.swift
       - apps/macos/Views/TimelineRowView.swift
       - apps/macos/Views/DetailChrome.swift
       - apps/macos/Views/PostImageStrip.swift

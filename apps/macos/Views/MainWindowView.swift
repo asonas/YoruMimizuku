@@ -106,9 +106,9 @@ struct MainWindowView: View {
         .focusedSceneValue(\.windowActions, WindowActions(
             reload: {
                 if workspace.selection == .notifications {
-                    Task { _ = await notifications.refresh() }
+                    Task { await notifications.acceptNewItems() }
                 } else {
-                    Task { _ = await activeTimelineModel.refresh() }
+                    Task { await activeTimelineModel.acceptNewPosts() }
                 }
             },
             focusSearch: { openSearchField() }
@@ -283,7 +283,10 @@ struct MainWindowView: View {
             )
         case .notifications:
             VStack(spacing: 0) {
-                PaneHead(workspace.selectionTitle) { ComposePenButton { composeFromMenu() } }
+                PaneHead(workspace.selectionTitle) {
+                    NewPostsButton(reading: notifications.reading) { Task { await notifications.acceptNewItems() } }
+                    ComposePenButton { composeFromMenu() }
+                }
                 NotificationsView(
                 model: notifications, now: now,
                 onOpenAuthor: { actor in

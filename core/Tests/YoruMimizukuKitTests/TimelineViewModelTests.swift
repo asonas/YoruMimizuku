@@ -816,75 +816,250 @@ final class TimelineViewModelTests: XCTestCase {
         XCTAssertEqual(vm.unreadCount, 2)
     }
 
-    // MARK: - New arrivals ("新着 n 件")
+    // MARK: - Holding
 
     private func page(_ ids: [String]) -> Result<TimelinePage, Error> {
         .success(TimelinePage(posts: ids.map { sample(id: $0) }, cursor: nil))
     }
 
-    func testTheFirstLoadIsSeenAndLaterHeadPostsAreNewArrivals() async {
-        let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a", "b"]), page(["y", "x", "a", "b"])]))
+    func testHoldingAccumulatesAndAcceptsWithoutMovingVisibleRows() async {
+        let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a", "b"]), page(["x", "a"]), page(["y", "x"])]))
         await vm.load()
-        XCTAssertEqual(vm.newArrivals, 0)
-
-        _ = await vm.refresh()
-
-        XCTAssertEqual(vm.newArrivals, 2)
+        vm.holdNewPosts()
+        let position = ReadingPosition(rowIDs: ["a", "b"], index: 1, offset: -4)
+        vm.reading.position = position
+        var moves: [ReadingPosition?] = []
+        let subscription = vm.reading.moves.sink { moves.append($0) }
+        await vm.refresh()
+        await vm.refresh()
+        XCTAssertEqual(vm.posts.map(\.id), ["a", "b"])
+        XCTAssertEqual(vm.reading.newCount, 2)
+        XCTAssertEqual(vm.unreadCount, 2)
+        await vm.acceptNewPosts()
+        XCTAssertEqual(vm.posts.map(\.id), ["y", "x", "a", "b"])
+        XCTAssertEqual(vm.reading.newCount, 0)
+        XCTAssertEqual(vm.reading.returnPosition, position)
+        XCTAssertEqual(moves.count, 1)
+        XCTAssertNil(moves[0])
+        withExtendedLifetime(subscription) {}
     }
 
-    func testMarkingTheHeadSeenClearsNewArrivals() async {
+    func testAcceptWithoutNewPostsDoesNotMove() async {
+        let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a"]), page(["a"])]))
+        await vm.load()
+        vm.holdNewPosts()
+        var moved = false
+        let subscription = vm.reading.moves.sink { _ in moved = true }
+        await vm.acceptNewPosts()
+        XCTAssertFalse(moved)
+        XCTAssertNil(vm.reading.returnPosition)
+        XCTAssertEqual(vm.posts.map(\.id), ["a"])
+        withExtendedLifetime(subscription) {}
+    }
+
+    func testGapKeepsOldRowsAndMovesUntilConnected() async {
+        let loader = StubLoader(pages: [page(["a", "b"]),
+            .success(TimelinePage(posts: [sample(id: "z")], cursor: "gap1")),
+            .failure(StubError()),
+            .success(TimelinePage(posts: [sample(id: "y")], cursor: "gap2")),
+            page(["x", "a"])])
+        let vm = TimelineViewModel(loader: loader)
+        await vm.load()
+        vm.holdNewPosts()
+        await vm.refresh()
+        XCTAssertEqual(vm.posts.map(\.id), ["a", "b"])
+        await vm.acceptNewPosts()
+        XCTAssertEqual(vm.posts.map(\.id), ["z", "a", "b"])
+        await vm.fillGap(after: "z")
+        XCTAssertTrue(vm.hasGap(after: "z"))
+        await vm.fillGap(after: "z")
+        XCTAssertFalse(vm.hasGap(after: "z"))
+        XCTAssertTrue(vm.hasGap(after: "y"))
+        await vm.fillGap(after: "y")
+        XCTAssertFalse(vm.hasGap(after: "y"))
+        XCTAssertEqual(vm.posts.map(\.id), ["z", "y", "x", "a", "b"])
+    }
+
+    func testHoldingCopiesOnlyInteractionFieldsAndSkipsMovedReturnRow() async {
+        let original = sample(id: "a")
+        let repost = PostDisplay(id: "a", authorDisplayName: "Changed", authorHandle: "other",
+            body: "a much longer body", createdAt: original.createdAt, contextLabel: "Reposted by Bob",
+            replyCount: 3, repostCount: 4, likeCount: 5, viewerLikeURI: "like", viewerRepostURI: "repost")
+        let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a", "b"]),
+            .success(TimelinePage(posts: [sample(id: "x"), repost], cursor: "gap"))]))
+        await vm.load()
+        vm.holdNewPosts()
+        vm.reading.position = ReadingPosition(rowIDs: ["a", "b"], index: 0, offset: -9)
+        await vm.refresh()
+        XCTAssertTrue(vm.hasGap(after: "a"))
+        XCTAssertNil(vm.posts[0].contextLabel)
+        XCTAssertEqual(vm.posts[0].body, original.body)
+        XCTAssertEqual(vm.posts[0].replyCount, 3)
+        XCTAssertEqual(vm.posts[0].repostCount, 4)
+        XCTAssertEqual(vm.posts[0].likeCount, 5)
+        XCTAssertEqual(vm.posts[0].viewerLikeURI, "like")
+        XCTAssertEqual(vm.posts[0].viewerRepostURI, "repost")
+        await vm.acceptNewPosts()
+        XCTAssertEqual(vm.posts.map(\.id), ["x", "a", "b"])
+        XCTAssertEqual(vm.posts[1].contextLabel, "Reposted by Bob")
+        XCTAssertEqual(vm.reading.returnPosition, ReadingPosition(rowIDs: ["b"], index: 0, offset: -9))
+    }
+
+    func testMutingRemovesHeldRowsAndReducesNewCount() async {
+        let bob = "at://did:plc:bob/app.bsky.feed.post/1"
+        let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a"]), page([bob, "x", "a"])]))
+        await vm.load()
+        vm.holdNewPosts()
+        await vm.refresh()
+        vm.removePosts(byAuthor: "did:plc:bob")
+        XCTAssertEqual(vm.reading.newCount, 1)
+        XCTAssertEqual(vm.unreadCount, 1)
+        await vm.acceptNewPosts()
+        XCTAssertEqual(vm.posts.map(\.id), ["x", "a"])
+    }
+
+    func testLikeOnHeldPostSurvivesAcceptance() async {
+        let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a"]), page(["x", "a"])]),
+                                   interactor: FakeInteractor())
+        await vm.load()
+        vm.holdNewPosts()
+        await vm.refresh()
+        await vm.toggleLike(sample(id: "x"))
+        await vm.acceptNewPosts()
+        XCTAssertTrue(vm.posts[0].isLiked)
+        XCTAssertEqual(vm.posts[0].likeCount, 1)
+    }
+
+    func testHoldingMatchesImmediateRefreshOrderAndUnreadCount() async {
+        let pages = [page(["a", "b"]), page(["x", "a"]), page(["y", "x"])]
+        let held = TimelineViewModel(loader: StubLoader(pages: pages))
+        let immediate = TimelineViewModel(loader: StubLoader(pages: pages))
+        await held.load()
+        await immediate.load()
+        held.holdNewPosts()
+        await held.refresh()
+        await immediate.refresh()
+        XCTAssertEqual(held.unreadCount, immediate.unreadCount)
+        await held.refresh()
+        await immediate.refresh()
+        XCTAssertEqual(held.unreadCount, immediate.unreadCount)
+        await held.acceptNewPosts()
+        XCTAssertEqual(held.posts, immediate.posts)
+    }
+
+    func testLoadMoreUpdatesBothListsWithoutCountingOlderRowsAsNew() async {
+        let vm = TimelineViewModel(loader: StubLoader(pages: [
+            .success(TimelinePage(posts: [sample(id: "a")], cursor: "older")),
+            page(["x", "a"]), page(["b", "c"])]))
+        await vm.load()
+        vm.holdNewPosts()
+        await vm.refresh()
+        await vm.loadMore()
+        XCTAssertEqual(vm.posts.map(\.id), ["a", "b", "c"])
+        XCTAssertEqual(vm.reading.newCount, 1)
+        await vm.acceptNewPosts()
+        XCTAssertEqual(vm.posts.map(\.id), ["x", "a", "b", "c"])
+    }
+
+    func testFailedDeleteRestoresBothOriginalPositions() async {
+        let interactor = FakeInteractor()
+        interactor.deleteShouldFail = true
+        let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a", "b"]), page(["x", "a", "b"])]),
+                                   interactor: interactor)
+        await vm.load()
+        vm.holdNewPosts()
+        await vm.refresh()
+        await vm.deletePost(sample(id: "a"))
+        XCTAssertEqual(vm.posts.map(\.id), ["a", "b"])
+        await vm.deletePost(sample(id: "x"))
+        XCTAssertEqual(vm.reading.newCount, 1)
+        await vm.acceptNewPosts()
+        XCTAssertEqual(vm.posts.map(\.id), ["x", "a", "b"])
+    }
+
+    func testGapSkipsHiddenPageAndRelocatesWhenAnchorIsMuted() async {
+        let bob = "at://did:plc:bob/app.bsky.feed.post/1"
+        let hidden = "at://did:plc:hidden/app.bsky.feed.post/1"
+        let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a"]),
+            .success(TimelinePage(posts: [sample(id: "z"), sample(id: bob)], cursor: "gap1")),
+            .success(TimelinePage(posts: [sample(id: hidden)], cursor: "gap2")), page(["y", "a"])]))
+        await vm.load()
+        vm.holdNewPosts()
+        vm.removePosts(byAuthor: "did:plc:hidden")
+        await vm.refresh()
+        vm.removePosts(byAuthor: "did:plc:bob")
+        XCTAssertTrue(vm.hasGap(after: "z"))
+        XCTAssertFalse(vm.hasGap(after: bob))
+        await vm.acceptNewPosts()
+        await vm.fillGap(after: "z")
+        XCTAssertFalse(vm.hasGap(after: "z"))
+        XCTAssertEqual(vm.posts.map(\.id), ["z", "y", "a"])
+    }
+
+    func testSuccessfulReloadDiscardsHeldRowsAndGaps() async {
+        let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a"]),
+            .success(TimelinePage(posts: [sample(id: "z")], cursor: "gap")), page(["b"])]))
+        await vm.load()
+        vm.holdNewPosts()
+        await vm.refresh()
+        await vm.load()
+        XCTAssertEqual(vm.reading.newCount, 0)
+        XCTAssertFalse(vm.hasGap(after: "z"))
+        XCTAssertEqual(vm.posts.map(\.id), ["b"])
+    }
+
+    func testGapCoalescesRequestsAndDiscardsResponseAfterReload() async throws {
+        let loader = GatedLoader()
+        let vm = TimelineViewModel(loader: loader)
+        let initial = Task { await vm.load() }
+        try await waitUntil { loader.pendingCount == 1 }
+        loader.release(cursor: nil, with: page(["a"]))
+        await initial.value
+        vm.holdNewPosts()
+        let refresh = Task { await vm.refresh() }
+        try await waitUntil { loader.pendingCount == 1 }
+        loader.release(cursor: nil, with: .success(TimelinePage(posts: [sample(id: "z")], cursor: "gap")))
+        await refresh.value
+        await vm.acceptNewPosts()
+        let filling = Task { await vm.fillGap(after: "z") }
+        try await waitUntil { loader.pendingCount == 1 }
+        await vm.fillGap(after: "z")
+        XCTAssertEqual(loader.requestedCursors.filter { $0 == "gap" }.count, 1)
+        let reload = Task { await vm.load() }
+        try await waitUntil { loader.pendingCount == 2 }
+        loader.release(cursor: nil, with: page(["fresh"]))
+        await reload.value
+        loader.release(cursor: "gap", with: page(["stale", "a"]))
+        await filling.value
+        XCTAssertEqual(vm.posts.map(\.id), ["fresh"])
+        XCTAssertFalse(vm.hasGap(after: "z"))
+    }
+
+    func testHoldingDoesNotPublishUnchangedVisibleRows() async {
         let vm = TimelineViewModel(loader: StubLoader(pages: [page(["a"]), page(["x", "a"])]))
         await vm.load()
-        _ = await vm.refresh()
-
-        vm.markHeadSeen()
-
-        XCTAssertEqual(vm.newArrivals, 0)
+        vm.holdNewPosts()
+        var updates = 0
+        let subscription = vm.$state.dropFirst().sink { _ in updates += 1 }
+        await vm.refresh()
+        XCTAssertEqual(updates, 0)
+        XCTAssertEqual(vm.reading.newCount, 1)
+        withExtendedLifetime(subscription) {}
     }
 
-    /// Removing the post that was at the top when last seen must not turn every
-    /// older post into a new arrival.
-    func testDeletingTheSeenHeadDoesNotCountOlderPostsAsNew() async {
-        let interactor = FakeInteractor()
-        let vm = TimelineViewModel(
-            loader: StubLoader(pages: [page(["a", "b"]), page(["x", "a", "b"])]),
-            interactor: interactor
-        )
+    func testEmptyHeldTimelineUsesFreshCursorAfterAcceptance() async {
+        let loader = StubLoader(pages: [page([]),
+            .success(TimelinePage(posts: [sample(id: "x")], cursor: "older")), page(["a"])])
+        let vm = TimelineViewModel(loader: loader)
         await vm.load()
-        _ = await vm.refresh()
-
-        await vm.deletePost(sample(id: "a"))
-
-        XCTAssertEqual(vm.newArrivals, 1)
-    }
-
-    /// Older pages loaded by scrolling are behind what was seen, never new.
-    func testOlderPagesLoadedLaterAreNotNewArrivals() async {
-        let interactor = FakeInteractor()
-        let vm = TimelineViewModel(
-            loader: StubLoader(pages: [
-                .success(TimelinePage(posts: [sample(id: "a")], cursor: "c1")),
-                page(["b", "c"])
-            ]),
-            interactor: interactor
-        )
-        await vm.load()
+        vm.holdNewPosts()
+        await vm.refresh()
+        XCTAssertTrue(vm.posts.isEmpty)
+        XCTAssertFalse(vm.hasGap(after: "x"))
+        await vm.acceptNewPosts()
         await vm.loadMore()
-
-        await vm.deletePost(sample(id: "a"))
-
-        XCTAssertEqual(vm.newArrivals, 0)
-    }
-
-    /// An empty first load is still the seen state: the first post to arrive
-    /// afterwards is new.
-    func testAPostArrivingAfterAnEmptyFirstLoadIsNew() async {
-        let vm = TimelineViewModel(loader: StubLoader(pages: [page([]), page(["x"])]))
-        await vm.load()
-
-        _ = await vm.refresh()
-
-        XCTAssertEqual(vm.newArrivals, 1)
+        XCTAssertEqual(loader.requestedCursors.last!, "older")
+        XCTAssertEqual(vm.posts.map(\.id), ["x", "a"])
     }
 
     // MARK: - Muting

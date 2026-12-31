@@ -30,10 +30,20 @@ public final class NotificationsViewModel: ObservableObject {
     /// sidebar badge. Always 0 while the tab is active.
     @Published public private(set) var unreadCount = 0
 
+    public let reading = ReadingState()
+    private var isHolding = false
+    /// The latest merged rows, held separately so arrivals cannot move the reader.
+    private var arrived: [NotificationGroup]?
+    private var known: [NotificationGroup] { arrived ?? items }
+
     private var lastSeenTopID: String?
     private var isActive = false
     private var pollingTask: Task<Void, Never>?
     private let loader: NotificationsLoading
+
+    /// Every fetch is numbered so a slower response cannot replace a newer one.
+    private var fetchesStarted = 0
+    private var appliedFetch = 0
 
     public init(loader: NotificationsLoading) {
         self.loader = loader
@@ -45,13 +55,6 @@ public final class NotificationsViewModel: ObservableObject {
         return []
     }
 
-    /// Every fetch (load or refresh) is numbered when it starts. An answer is
-    /// applied only if no later-started fetch has applied one yet, so a poll and
-    /// ⌘R overlapping, or ⌘R during the first load, never let an older answer
-    /// overwrite a newer one, and a later failure never discards an earlier success.
-    private var fetchesStarted = 0
-    private var appliedFetch = 0
-
     private func startFetch() -> Int {
         fetchesStarted += 1
         return fetchesStarted
@@ -61,7 +64,29 @@ public final class NotificationsViewModel: ObservableObject {
     private func apply(_ items: [NotificationGroup], from number: Int) {
         guard number > appliedFetch else { return }
         appliedFetch = number
-        state = .loaded(items)
+        if isHolding, case let .loaded(shown) = state {
+            let fresh = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            // Only viewer state can change without changing the held rows' height.
+            var updated = shown
+            for index in updated.indices {
+                if let copy = fresh[updated[index].id], copy.latestCreatedAt == updated[index].latestCreatedAt {
+                    updated[index].isRead = copy.isRead
+                }
+            }
+            if updated != shown { state = .loaded(updated) }
+            let oldest = items.map(\.latestCreatedAt).min()
+            arrived = items + shown.filter { item in
+                fresh[item.id] == nil && (oldest.map { item.latestCreatedAt < $0 } ?? true)
+            }
+            let displayed = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            reading.newCount = items.filter { item in
+                displayed[item.id].map { item.latestCreatedAt > $0.latestCreatedAt } ?? true
+            }.count
+        } else {
+            arrived = nil
+            reading.newCount = 0
+            state = .loaded(items)
+        }
         onItemsChanged()
     }
 
@@ -81,6 +106,25 @@ public final class NotificationsViewModel: ObservableObject {
             }
             return false
         }
+    }
+
+    /// Begin holding arrivals after this screen first appears, preserving the reader's rows.
+    /// Unvisited tabs still show the latest page; iPad does not opt in.
+    public func holdNewItems() { isHolding = true }
+
+    /// Apply held arrivals and remember where the reader can return.
+    public func acceptNewItems() async {
+        guard case .loaded = state else { await load(); return }
+        if reading.newCount == 0 { await refresh() }
+        guard reading.newCount > 0, let arrived else { return }
+        let byID = Dictionary(arrived.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let moved = Set(items.compactMap { item in
+            byID[item.id].flatMap { $0.latestCreatedAt > item.latestCreatedAt ? item.id : nil }
+        })
+        let position = reading.position?.excluding(moved)
+        state = .loaded(arrived)
+        self.arrived = nil
+        reading.showHead(returningTo: position)
     }
 
     /// Reload the notifications without flashing the loading state, so a periodic
@@ -110,7 +154,12 @@ public final class NotificationsViewModel: ObservableObject {
         guard pollingTask == nil else { return }
         pollingTask = Task { [weak self] in
             var backoff = PollingBackoff(base: interval)
-            let firstOK = await self?.load() ?? false
+            let firstOK: Bool
+            if self?.isHolding == true {
+                firstOK = await self?.refresh() ?? false
+            } else {
+                firstOK = await self?.load() ?? false
+            }
             if firstOK { backoff.recordSuccess() } else { backoff.recordFailure() }
             while !Task.isCancelled {
                 try? await Task.sleep(for: backoff.currentInterval)
@@ -128,7 +177,7 @@ public final class NotificationsViewModel: ObservableObject {
 
     /// Mark every loaded notification as seen and reset the badge to zero.
     public func markSeen() {
-        lastSeenTopID = items.first?.id
+        lastSeenTopID = known.first?.id
         unreadCount = 0
     }
 
@@ -140,11 +189,11 @@ public final class NotificationsViewModel: ObservableObject {
 
     /// Recompute the unread count; the first load's notifications are treated as seen.
     private func onItemsChanged() {
-        if lastSeenTopID == nil { lastSeenTopID = items.first?.id }
+        if lastSeenTopID == nil { lastSeenTopID = known.first?.id }
         if isActive {
             markSeen()
         } else {
-            unreadCount = UnreadCounter.unread(ids: items.map(\.id), since: lastSeenTopID)
+            unreadCount = UnreadCounter.unread(ids: known.map(\.id), since: lastSeenTopID)
         }
     }
 }

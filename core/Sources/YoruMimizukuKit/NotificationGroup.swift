@@ -31,7 +31,7 @@ public struct NotificationGroup: Identifiable, Equatable, Sendable {
     /// The reply/mention/quote body, carried straight from the single notification.
     public let text: String?
     public let latestCreatedAt: Date
-    public let isRead: Bool
+    public var isRead: Bool
 
     public init(
         id: String,

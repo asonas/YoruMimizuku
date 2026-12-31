@@ -180,7 +180,7 @@ public struct PostDisplay: Identifiable, Equatable, Sendable {
     /// Whether this post is a reply, even when its parent could not be read
     /// (deleted, blocked, not hydrated) and `replyParent` is nil.
     public let isReply: Bool
-    public let replyCount: Int
+    public var replyCount: Int
     /// Whether the counts came with the post. A post view may omit them; the
     /// counts then read 0 but are unknown, and the UI leaves the numbers out
     /// rather than claim 0.

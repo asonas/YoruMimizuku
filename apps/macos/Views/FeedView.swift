@@ -4,9 +4,8 @@ import BlueskyCore
 import YoruMimizukuKit
 
 /// A scrollable post feed backed by a `TimelineViewModel`. Reused by the home tab
-/// and every filter tab: it loads on appear, refreshes on an interval while
-/// visible, appends older posts on scroll, and supports j/k focus movement.
-/// Owning its own `focusedPostID` keeps each tab's focus independent.
+/// and every filter tab. New arrivals wait for acceptance while the reader
+/// keeps their position; each model retains its scroll and keyboard focus.
 struct FeedView: View {
     @ObservedObject var model: TimelineViewModel
     @EnvironmentObject private var theme: ThemeStore
@@ -74,21 +73,7 @@ struct FeedView: View {
     /// The post whose repost the viewer asked to undo from the keyboard or the
     /// 投稿 menu, pending confirmation.
     @State private var pendingUnrepost: PostDisplay?
-    /// Row ids currently laid out on screen, gathered from each row's
-    /// appear/disappear. Their top-most (in display order) is the scroll anchor.
-    /// A reference type mutated in place so recording the anchor on every scroll
-    /// crossing never invalidates the body — the same per-scroll churn the
-    /// `.equatable()` rows and the non-`@Published` `scrollAnchorID` avoid. Held in
-    /// `@State` so it is recreated empty each time the tab (and thus this view) is.
-    @State private var visibleRows = VisibleRows()
-    /// Guards the one-shot scroll restore. The `FeedView` is torn down and rebuilt
-    /// on every tab switch, so this starts false again each time the tab is shown;
-    /// restore runs once, then live scroll tracking takes over.
-    @State private var hasRestored = false
-
-    /// Mutable set of on-screen row ids. A class (not a `@State Set`) so inserting
-    /// or removing an id does not trigger a view update.
-    private final class VisibleRows { var ids: Set<String> = [] }
+    @State private var scroller = ReadingScroller()
 
     @ViewBuilder private var backgroundFill: some View {
         if let background { background } else { theme.canvas }
@@ -108,11 +93,11 @@ struct FeedView: View {
             focusedPostID = FeedThreading.items(model.posts, order: order).first?.id
         }
         .focusedSceneValue(\.postActions, registersKeyboardShortcuts ? focusedPost.map(actions(for:)) : nil)
-        // A post arriving while the top is still on screen fires no new onAppear,
-        // so check the head again whenever the count grows.
-        .onChange(of: model.newArrivals) { _, count in
-            if count > 0 { recordScrollAnchor() }
+        .onAppear {
+            model.holdNewPosts()
+            focusedPostID = model.reading.focusedID
         }
+        .onChange(of: focusedPostID) { _, id in model.reading.focusedID = id }
         // Prefetch the focused author's list membership for the right-click
         // "リストに追加" checks, once focus has rested on the post for a moment.
         .task(id: focusedPostID) {
@@ -184,7 +169,9 @@ struct FeedView: View {
     private var timeline: some View {
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
-                if hasHead { head(proxy) } else { newPostsBar(proxy) }
+                if hasHead { head } else {
+                    NewPostsButton(reading: model.reading, style: .bar) { Task { await model.acceptNewPosts() } }
+                }
                 Group {
                     switch model.state {
                     case .idle, .loading:
@@ -207,106 +194,17 @@ struct FeedView: View {
         }
     }
 
-    /// Restore the saved scroll position once, when the recreated list first lays
-    /// out. Driven from `onGeometryChange` rather than `onAppear` because a
-    /// `scrollTo` issued before the list has laid out silently no-ops; a geometry
-    /// callback fires after layout. Runs at most once per `FeedView` lifetime, and
-    /// only unlocks live anchor tracking afterward so the initial top-down layout
-    /// (rows a, b, c appearing first) cannot overwrite the saved anchor before we
-    /// scroll to it.
-    private func restoreScrollIfNeeded(_ proxy: ScrollViewProxy) {
-        guard !hasRestored else { return }
-        hasRestored = true
-        guard let id = model.scrollAnchorID else { return }
-        proxy.scrollTo(id, anchor: .top)
-        // The pre-restore top-down layout registered the first rows (a, b, c…) as
-        // visible; drop them so the onAppears fired by the jump rebuild the set from
-        // the actual restored viewport instead of leaving stale top rows to win the
-        // next `topVisibleID`.
-        visibleRows.ids.removeAll()
-    }
-
     private var hasHead: Bool { title != nil || searchField != nil }
 
     /// The design's head: the name, then the 新着 pill, the page's own
     /// controls and the pen.
-    private func head(_ proxy: ScrollViewProxy) -> some View {
+    private var head: some View {
         PaneHead {
             if let searchField { searchField } else { PaneTitle(title ?? "") }
         } trailing: {
-            newPostsPill(proxy)
+            NewPostsButton(reading: model.reading) { Task { await model.acceptNewPosts() } }
             if let headerAccessory { headerAccessory }
             if let onCompose { ComposePenButton(action: onCompose) }
-        }
-    }
-
-    /// The design's "新着 n 件" pill in the head; clicking scrolls up to them.
-    @ViewBuilder
-    private func newPostsPill(_ proxy: ScrollViewProxy) -> some View {
-        let count = model.newArrivals
-        if count > 0 {
-            Button { showNewPosts(proxy) } label: {
-                HStack(spacing: 5) {
-                    Icon(.arrowUp, size: 15)
-                    Text("新着 \(count) 件").font(.appSize(13, weight: .bold))
-                }
-                .foregroundStyle(theme.link)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(theme.navSelection, in: Capsule())
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .help("新着の投稿へ移動")
-        }
-    }
-
-    private func showNewPosts(_ proxy: ScrollViewProxy) {
-        if let first = FeedThreading.items(model.posts, order: order).first?.id {
-            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(first, anchor: .top) }
-        }
-        model.markHeadSeen()
-    }
-
-    /// The prototype's "新着 n 件" bar: shown while posts arrived above what the
-    /// viewer last saw at the top (`TimelineViewModel.newArrivals`); clicking
-    /// scrolls up to them.
-    @ViewBuilder
-    private func newPostsBar(_ proxy: ScrollViewProxy) -> some View {
-        let count = model.newArrivals
-        if count > 0 {
-            Button { showNewPosts(proxy) } label: {
-                HStack(spacing: 6) {
-                    Icon(.arrowUp, size: 13.75)
-                    Text("新着 \(count) 件").font(.appSize(12, weight: .semibold))
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(theme.accent)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.accentTint)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .overlay(alignment: .bottom) { Rectangle().fill(theme.divider).frame(height: 1) }
-        }
-    }
-
-    /// Record the top-most visible row as the scroll anchor. Called only from row
-    /// `onAppear` (never `onDisappear`): a tab switch tears the list down with a
-    /// burst of `onDisappear`s, and recomputing there would rewrite the anchor from
-    /// a draining set — down to `nil` once empty — corrupting the value the very
-    /// moment it is needed. No-op until the one-shot restore has run, so the saved
-    /// anchor survives the rebuild; and never overwrites a good anchor with `nil`.
-    private func recordScrollAnchor() {
-        guard hasRestored else { return }
-        let order = FeedThreading.items(model.posts, order: order).map(\.id)
-        if let top = FeedScrollAnchor.topVisibleID(order: order, visible: visibleRows.ids) {
-            model.scrollAnchorID = top
-        }
-        if model.newArrivals > 0, let head = order.first, visibleRows.ids.contains(head) {
-            model.markHeadSeen()
         }
     }
 
@@ -379,15 +277,14 @@ struct FeedView: View {
                 .listRowBackground(Color.clear)
                 .id(post.id)
                 .onAppear {
-                    visibleRows.ids.insert(post.id)
-                    recordScrollAnchor()
+                    if model.hasGap(after: post.id) {
+                        Task { await model.fillGap(after: post.id) }
+                    }
                     if post.id == items.last?.id {
                         Task { await model.loadMore() }
                     }
                 }
-                .onDisappear {
-                    visibleRows.ids.remove(post.id)
-                }
+                .readingRow(post.id, in: scroller)
             }
             if model.isLoadingMore {
                 loadMoreFooter
@@ -398,11 +295,8 @@ struct FeedView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .onGeometryChange(for: CGFloat.self) { geometry in
-            geometry.size.width
-        } action: { _ in
-            restoreScrollIfNeeded(proxy)
-        }
+        .keepsReadingPosition(scroller, reading: model.reading, rowIDs: items.map(\.id),
+                              currentRowIDs: { FeedThreading.items(model.posts, order: order).map(\.id) }, proxy: proxy)
     }
 
     private var loadMoreFooter: some View {

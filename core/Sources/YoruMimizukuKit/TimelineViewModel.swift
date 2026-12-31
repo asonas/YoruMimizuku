@@ -48,25 +48,14 @@ public final class TimelineViewModel: ObservableObject {
     /// Count of posts newer than the last item the viewer saw on this tab. Drives
     /// the sidebar badge. Always 0 while the tab is active.
     @Published public private(set) var unreadCount = 0
-    /// Posts at the head that arrived after the viewer last saw the top of the
-    /// list (the "新着 n 件" bar). Unlike `unreadCount` it does not reset when the
-    /// tab is selected, only when the top is actually on screen.
-    @Published public private(set) var newArrivals = 0
-    /// The posts loaded when the top was last seen. The head posts not in it are
-    /// new arrivals; a set rather than one marker, so deleting the post that was
-    /// on top does not turn every older post into a new arrival.
-    private var seenIDs: Set<String> = []
-    /// Whether the first load has set `seenIDs` (which may legitimately be empty).
-    private var hasSeenFirstLoad = false
-
-    /// The id of the row that was at the top of the feed the last time it was
-    /// scrolled. Survives the tab switch that tears the `FeedView` down (the view
-    /// model outlives it), so returning to this tab restores the scroll position
-    /// instead of snapping to the top. Deliberately not `@Published`: the feed
-    /// updates it on every scroll, and republishing that churn would re-render the
-    /// whole list. An id (not an offset) stays correct when a poll merges fresh
-    /// posts above the current rows.
-    public var scrollAnchorID: String?
+    public let reading = ReadingState()
+    private var isHolding = false
+    /// The latest merged rows, held separately so arrivals cannot move the reader.
+    private var arrived: [PostDisplay]?
+    private var known: [PostDisplay] { arrived ?? posts }
+    /// Cursors bridging disconnected head pages to the older rows still being read.
+    private var gaps: [String: String] = [:]
+    private var fillingGaps: Set<String> = []
 
     /// Cursor for the next older page; nil before the first load and once the
     /// feed has been exhausted.
@@ -137,19 +126,29 @@ public final class TimelineViewModel: ObservableObject {
     /// without an injected interactor or when the post is not in the loaded list.
     public func deletePost(_ post: PostDisplay) async {
         guard let interactor else { return }
-        guard case let .loaded(current) = state,
-              let index = current.firstIndex(where: { $0.id == post.id }) else { return }
-        var pruned = current
-        let removed = pruned.remove(at: index)
-        state = .loaded(pruned)
-        recountNewArrivals()
+        guard known.contains(where: { $0.id == post.id }) else { return }
+        let original = known
+        let shownIndex = posts.firstIndex { $0.id == post.id }
+        let shown = posts.first { $0.id == post.id }
+        let arrivedIndex = arrived?.firstIndex { $0.id == post.id }
+        let held = arrived?.first { $0.id == post.id }
+        changeLists { $0.removeAll { $0.id == post.id } }
+        relocateGaps(from: original)
+        recountNewItems()
         do {
             try await interactor.deletePost(uri: post.id)
         } catch {
-            guard case var .loaded(latest) = state else { return }
-            latest.insert(removed, at: min(index, latest.count))
-            state = .loaded(latest)
-            recountNewArrivals()
+            if let shownIndex, let shown, case var .loaded(latest) = state,
+               !latest.contains(where: { $0.id == post.id }) {
+                latest.insert(shown, at: min(shownIndex, latest.count))
+                state = .loaded(latest)
+            }
+            if let arrivedIndex, let held, var latest = arrived,
+               !latest.contains(where: { $0.id == post.id }) {
+                latest.insert(held, at: min(arrivedIndex, latest.count))
+                arrived = latest
+            }
+            recountNewItems()
         }
     }
 
@@ -173,7 +172,8 @@ public final class TimelineViewModel: ObservableObject {
     /// to the next remaining post, so the rest do not all turn unread.
     public func removePosts(byAuthor did: String) {
         hiddenAuthors.insert(did)
-        guard case let .loaded(current) = state else { return }
+        guard case .loaded = state else { return }
+        let current = known
         let kept = visible(current)
         // With no later post kept, the removed id stays the boundary: every
         // kept post is above it, which is what is unread.
@@ -182,8 +182,9 @@ public final class TimelineViewModel: ObservableObject {
            let next = current[index...].first(where: { kept.contains($0) }) {
             lastSeenTopID = next.id
         }
-        state = .loaded(kept)
-        recountNewArrivals()
+        changeLists { $0 = visible($0) }
+        relocateGaps(from: current)
+        recountNewItems()
         if !isActive {
             unreadCount = UnreadCounter.unread(ids: kept.map(\.id), since: lastSeenTopID)
         }
@@ -201,21 +202,15 @@ public final class TimelineViewModel: ObservableObject {
     }
 
     private func post(id: String) -> PostDisplay? {
-        posts.first { $0.id == id }
+        known.first { $0.id == id }
     }
 
     /// Apply a like or repost change to every row of the post, if shown, and
     /// return whether a row changed.
     private func update(_ id: String, _ transform: (inout PostDisplay) -> Void) -> Bool {
-        guard case var .loaded(posts) = state else { return false }
-        var changed = false
-        for index in posts.indices where posts[index].id == id {
-            let before = posts[index]
-            transform(&posts[index])
-            changed = changed || posts[index] != before
+        changeLists { rows in
+            for index in rows.indices where rows[index].id == id { transform(&rows[index]) }
         }
-        if changed { state = .loaded(posts) }
-        return changed
     }
 
     /// Convenience accessor for the currently loaded posts (empty otherwise).
@@ -247,6 +242,8 @@ public final class TimelineViewModel: ObservableObject {
             appliedHeadRequest = request
             startNewPages()
             cursor = page.cursor
+            arrived = nil
+            reading.newCount = 0
             state = .loaded(visible(page.posts, fetch: fetch))
             onItemsChanged()
             endInterval("loaded \(page.posts.count) posts")
@@ -279,16 +276,115 @@ public final class TimelineViewModel: ObservableObject {
             let fetch = pending.fetchStarted()
             defer { pending.fetchFinished(fetch) }
             let page = try await loader.loadPage(cursor: cursor)
-            guard generation == pageGeneration, case let .loaded(latest) = state else { return }
+            guard generation == pageGeneration, case .loaded = state else { return }
             self.cursor = page.cursor
             // Appending older posts to the tail never moves the head, so the unread
-            // boundary is unaffected; no onItemsChanged() needed here. Older posts
-            // are behind what was seen, so they never count as new arrivals.
-            state = .loaded(Self.merging(latest, appending: visible(page.posts, fetch: fetch)))
-            seenIDs.formUnion(page.posts.map(\.id))
+            // boundary is unaffected; no onItemsChanged() needed here.
+            let additions = visible(page.posts, fetch: fetch)
+            changeLists { $0 = Self.merging($0, appending: additions) }
+            recountNewItems()
         } catch {
             SessionExpiry.reportIfExpired(error)
             // Keep the existing rows; a later scroll or refresh can retry.
+        }
+    }
+
+    /// Begin holding arrivals after this screen first appears, preserving the reader's rows.
+    /// Unvisited tabs still show the latest page; iPad does not opt in.
+    public func holdNewPosts() { isHolding = true }
+
+    /// Apply held arrivals and remember where the reader can return.
+    public func acceptNewPosts() async {
+        guard case .loaded = state else { await load(); return }
+        if reading.newCount == 0 { await refresh() }
+        guard reading.newCount > 0, let arrived else { return }
+        let byID = Dictionary(arrived.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let moved = Set(posts.compactMap { post in
+            byID[post.id].flatMap { $0.contextLabel != post.contextLabel ? post.id : nil }
+        })
+        let position = reading.position?.excluding(moved)
+        state = .loaded(arrived)
+        self.arrived = nil
+        reading.showHead(returningTo: position)
+    }
+
+    private func recountNewItems() {
+        let shown = Set(posts.map(\.id))
+        reading.newCount = arrived?.filter { !shown.contains($0.id) }.count ?? 0
+    }
+
+    @discardableResult
+    private func changeLists(_ transform: (inout [PostDisplay]) -> Void) -> Bool {
+        // Apply changes to both lists so accepting held items cannot restore stale posts or state.
+        var shown = posts
+        transform(&shown)
+        let changed = shown != posts
+        if changed { state = .loaded(shown) }
+        var pendingChanged = false
+        if var pending = arrived {
+            let before = pending
+            transform(&pending)
+            pendingChanged = pending != before
+            arrived = pending
+        }
+        return changed || pendingChanged
+    }
+
+    private func relocateGaps(from original: [PostDisplay]) {
+        // If the row above a gap disappears, attach the gap to the preceding surviving row.
+        let remaining = Set(known.map(\.id))
+        for post in original where !remaining.contains(post.id) {
+            guard let cursor = gaps.removeValue(forKey: post.id),
+                  let index = original.firstIndex(where: { $0.id == post.id }),
+                  let previous = original[..<index].last(where: { remaining.contains($0.id) }) else { continue }
+            if gaps[previous.id] == nil { gaps[previous.id] = cursor }
+        }
+    }
+
+    public func hasGap(after id: String) -> Bool { gaps[id] != nil }
+
+    /// A repost can move an old post into the head without bridging the missing pages.
+    private func connects(_ page: [PostDisplay], to rows: [PostDisplay]) -> Bool {
+        let existing = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return page.contains { post in
+            existing[post.id].map { $0.contextLabel == post.contextLabel } ?? false
+        }
+    }
+
+    /// Called when the row above a gap becomes visible. Continue through pages containing only hidden posts.
+    public func fillGap(after id: String) async {
+        guard let initialCursor = gaps[id], !fillingGaps.contains(id) else { return }
+        let generation = pageGeneration
+        fillingGaps.insert(id)
+        defer { if generation == pageGeneration { fillingGaps.remove(id) } }
+        var nextCursor = initialCursor
+        do {
+            while true {
+                let fetch = pending.fetchStarted()
+                defer { pending.fetchFinished(fetch) }
+                let page = try await loader.loadPage(cursor: nextCursor)
+                guard generation == pageGeneration, gaps[id] == nextCursor else { return }
+                let current = known
+                let ids = Set(current.map(\.id))
+                let additions = Self.merging(visible(page.posts, fetch: fetch), appending: []).filter { !ids.contains($0.id) }
+                changeLists { rows in
+                    guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+                    rows.insert(contentsOf: additions, at: index + 1)
+                }
+                let finished = connects(page.posts, to: current) || page.cursor == nil || page.cursor == nextCursor
+                gaps[id] = nil
+                recountNewItems()
+                if finished { return }
+                guard let cursor = page.cursor else { return }
+                if let last = additions.last {
+                    if gaps[last.id] == nil { gaps[last.id] = cursor }
+                    return
+                }
+                gaps[id] = cursor
+                nextCursor = cursor
+            }
+        } catch {
+            SessionExpiry.reportIfExpired(error)
         }
     }
 
@@ -317,6 +413,34 @@ public final class TimelineViewModel: ObservableObject {
             guard generation == loadGeneration, request > appliedHeadRequest,
                   case let .loaded(latest) = state else { return true }
             appliedHeadRequest = request
+            if isHolding {
+                let previous = known
+                let fresh = visible(page.posts, fetch: fetch)
+                if previous.isEmpty {
+                    startNewPages()
+                    cursor = page.cursor
+                } else if !connects(page.posts, to: previous), let cursor = page.cursor, let last = fresh.last {
+                    gaps[last.id] = cursor
+                }
+                let merged = Self.merging(fresh, appending: previous)
+                arrived = merged
+                let copies = Dictionary(merged.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                // Copy only counts and viewer state so held rows keep their measured height.
+                var shown = latest
+                for index in shown.indices {
+                    guard let copy = copies[shown[index].id] else { continue }
+                    shown[index].replyCount = copy.replyCount
+                    shown[index].repostCount = copy.repostCount
+                    shown[index].likeCount = copy.likeCount
+                    shown[index].viewerLikeURI = copy.viewerLikeURI
+                    shown[index].viewerRepostURI = copy.viewerRepostURI
+                }
+                if shown != latest { state = .loaded(shown) }
+                if merged == shown { arrived = nil }
+                recountNewItems()
+                onItemsChanged()
+                return true
+            }
             let held = Set(latest.map(\.id))
             if !page.posts.contains(where: { held.contains($0.id) }) {
                 // The rows held (if any) no longer continue from this page, for
@@ -340,6 +464,8 @@ public final class TimelineViewModel: ObservableObject {
 
     /// The rows are being replaced: forget any older-page fetch for the old ones.
     private func startNewPages() {
+        gaps.removeAll()
+        fillingGaps.removeAll()
         pageGeneration += 1
         isLoadingMore = false
     }
@@ -376,23 +502,8 @@ public final class TimelineViewModel: ObservableObject {
     /// Mark every loaded post as seen: the head becomes the unread boundary and the
     /// count drops to zero. Called when the tab is shown.
     public func markSeen() {
-        lastSeenTopID = posts.first?.id
+        lastSeenTopID = known.first?.id
         unreadCount = 0
-    }
-
-    /// The viewer has the top of the list on screen: everything loaded is seen.
-    public func markHeadSeen() {
-        seenIDs = Set(posts.map(\.id))
-        newArrivals = 0
-    }
-
-    /// Count the head posts not seen at the top. The first load counts as seen.
-    private func recountNewArrivals() {
-        if !hasSeenFirstLoad {
-            seenIDs = Set(posts.map(\.id))
-            hasSeenFirstLoad = true
-        }
-        newArrivals = posts.prefix { !seenIDs.contains($0.id) }.count
     }
 
     /// Set whether this tab is the selected one. Activating marks it seen so the
@@ -405,12 +516,11 @@ public final class TimelineViewModel: ObservableObject {
     /// Recompute the unread count after the post list changed. On the very first
     /// load (no boundary yet) the existing posts are treated as seen.
     private func onItemsChanged() {
-        recountNewArrivals()
-        if lastSeenTopID == nil { lastSeenTopID = posts.first?.id }
+        if lastSeenTopID == nil { lastSeenTopID = known.first?.id }
         if isActive {
             markSeen()
         } else {
-            unreadCount = UnreadCounter.unread(ids: posts.map(\.id), since: lastSeenTopID)
+            unreadCount = UnreadCounter.unread(ids: known.map(\.id), since: lastSeenTopID)
         }
     }
 
