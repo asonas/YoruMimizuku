@@ -8,17 +8,20 @@ import YoruMimizukuKit
 struct LiveAuthorProfileLoader: AuthorProfileLoading {
     let accountManager: AccountManager
     let config: OAuthClientConfig
+    let http: any HTTPClient
     /// The window's account, which this reads and writes as.
     let accountDID: String
 
-    init(accountManager: AccountManager, config: OAuthClientConfig = .yoruMimizuku, accountDID: String) {
+    init(accountManager: AccountManager, config: OAuthClientConfig = .yoruMimizuku, accountDID: String,
+         http: any HTTPClient = URLSessionHTTPClient()) {
         self.accountManager = accountManager
         self.config = config
         self.accountDID = accountDID
+        self.http = http
     }
 
     func loadProfile(actor: String) async throws -> AuthorProfile {
-        let context = try LiveServiceContext(accountManager: accountManager, config: config, accountDID: accountDID)
+        let context = try LiveServiceContext(accountManager: accountManager, config: config, accountDID: accountDID, http: http)
         let service = ProfileService(
             sender: context.sender, metadataResolver: context.metadataResolver,
             config: context.config, refreshGate: context.refreshGate

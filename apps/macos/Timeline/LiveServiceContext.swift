@@ -19,7 +19,8 @@ struct LiveServiceContext {
 
     enum ContextError: Error { case noCurrentAccount, invalidIssuer }
 
-    init(accountManager: AccountManager, config: OAuthClientConfig, accountDID: String? = nil) throws {
+    init(accountManager: AccountManager, config: OAuthClientConfig, accountDID: String? = nil,
+         http: any HTTPClient = URLSessionHTTPClient()) throws {
         let selected: PersistedAccount?
         if let accountDID {
             selected = try accountManager.account(did: accountDID)
@@ -33,7 +34,6 @@ struct LiveServiceContext {
             throw ContextError.invalidIssuer
         }
         let key = try P256.Signing.PrivateKey(rawRepresentation: account.dpopPrivateKeyRaw)
-        let http = URLSessionHTTPClient()
         self.account = account
         self.issuer = issuer
         self.sender = DPoPRequestSender(
