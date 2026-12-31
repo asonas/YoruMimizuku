@@ -292,7 +292,9 @@ private struct AuthenticatedRootView: View {
             ProfileHeaderViewModel(
                 loader: LiveAuthorProfileLoader(accountManager: accountManager, accountDID: did),
                 actor: authorDID,
-                initial: initial
+                initial: initial,
+                follower: LiveAccountFollower(accountManager: accountManager, accountDID: did),
+                viewerDID: did
             )
         }
         // Conversations and authors open in the detail pane on macOS, so the

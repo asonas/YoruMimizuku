@@ -1,7 +1,7 @@
 ---
 title: Author (User) Tab
 type: behavior
-updated: 2026-12-21
+updated: 2026-12-31
 sources:
   - docs/adr/0026-macos-three-pane.md
   - docs/adr/0002-overall-design.md
@@ -11,6 +11,10 @@ sources:
   - apps/macos/Views/AuthorView.swift
   - apps/macos/Views/AuthorMediaGrid.swift
   - core/Sources/YoruMimizukuKit/AuthorMedia.swift
+  - core/Sources/YoruMimizukuKit/ProfileHeaderViewModel.swift
+  - apps/macos/Views/FollowButton.swift
+  - apps/macos/Timeline/LiveAccountFollower.swift
+  - design/elyx/screens/desktop.md
   - apps/windows/Core/FeedService.cs
   - apps/windows/Core/AuthorMedia.cs
   - apps/windows/Interop/Dtos.cs
@@ -36,11 +40,17 @@ features:
     windows: full
     ios: planned
     android: planned
+  - name: Follow and unfollow from a profile
+    macos: full
+    windows: none
+    ios: none
+    android: planned
+    note: "Deliberate: the button was designed for and added to macOS first, so Windows and iPadOS profiles stay view-only (design/elyx/screens/desktop.md, [[author-tab]])."
 ---
 
 # Author (User) Tab
 
-The author tab is a view-only window onto a single user: a profile header above that user's posts. It is opened by tapping a user's avatar anywhere the avatar appears, and it reuses the existing feed machinery rather than introducing a new list view. It is one of the tab kinds hosted by the [[app-shell]], and the posts it shows come from the same rendering path as [[timeline-streaming]] (plan `2026-06-08-phase-c-author-tab` (git history)).
+The author tab shows a single user: a profile header above that user's posts. On macOS the header can also follow and unfollow them; on Windows and iPadOS it is view-only. It is opened by tapping a user's avatar anywhere the avatar appears, and it reuses the existing feed machinery rather than introducing a new list view. It is one of the tab kinds hosted by the [[app-shell]], and the posts it shows come from the same rendering path as [[timeline-streaming]] (plan `2026-06-08-phase-c-author-tab` (git history)).
 
 ## Opening an author tab
 
@@ -50,9 +60,21 @@ Because `PostDisplay` carries no DID field, the author's DID is derived from the
 
 ## What the tab shows
 
-The tab is a profile header (avatar, display name, `@handle`, and bio when available) above the user's `app.bsky.feed.getAuthorFeed` posts, fetched with `filter=posts_and_author_threads`. The header captures the tapped avatar's basics so it renders instantly, then loads the full profile in the background; a failed profile load keeps the initial snapshot rather than surfacing an error, because the header is cosmetic. The feed reuses `FeedView`, so infinite scroll and the post action affordances come along unchanged; on macOS its j/k keys stay with the timeline column. The tab is strictly view-only — there is no follow or edit control (plan `2026-06-08-phase-c-author-tab` (git history) Tasks 1, 2, 7).
+The tab is a profile header (avatar, display name, `@handle`, and bio when available) above the user's `app.bsky.feed.getAuthorFeed` posts, fetched with `filter=posts_and_author_threads`. The header captures the tapped avatar's basics so it renders instantly, then loads the full profile in the background; a failed profile load keeps the initial snapshot rather than surfacing an error, because the header is cosmetic. The feed reuses `FeedView`, so infinite scroll and the post action affordances come along unchanged; on macOS its j/k keys stay with the timeline column. No platform can edit a profile, and only macOS can follow from it (see "Following") (plan `2026-06-08-phase-c-author-tab` (git history) Tasks 1, 2, 7).
 
 On both desktops the page opens with プロフィール, a … menu for リストに追加 and, for another user, この人をミュート, and a close button. The sidebar account avatar opens your own page. The adjacent name opens the account menu. The copy menu beside the profile handle contains exactly two values, the handle without @ and the DID. An unavailable value is disabled, including `handle.invalid` and a DID still awaiting resolution from a notification handle (`apps/macos/Views/AuthorView.swift`, `apps/windows/Interop/Dtos.cs`, `apps/windows/App/Views/AuthorView.xaml.cs`).
+
+### Following
+
+Since 2026-12-31 a macOS profile has a button at the right end of the name's row. 「フォロー」 is filled with the accent color; 「フォロー中」 is outlined with a check. It keeps one size in every state, and a long name truncates instead of the button (`apps/macos/Views/FollowButton.swift`, `design/elyx/screens/desktop.md`).
+
+- **State.** `viewer.following` in the `getProfile` response is the AT-URI of the viewer's own `app.bsky.graph.follow` record. The button is absent while the state is unknown (until the profile has loaded once, or without a `viewer`) and on the viewer's own page, which is recognized by the loaded profile's DID because a page can be opened by handle.
+- **Following** creates the record at once. **Unfollowing** deletes it after 「フォローを解除しますか？」, the same confirmation as undoing a repost.
+- **While sending** the button already shows the new state, with a spinner, and ignores presses, so a second press never creates a second record. A failure puts the previous state back. A profile fetched before the change finished does not undo it (`ProfileHeaderViewModel.swift`).
+- The record is written as the window's account, not the app's current one (`apps/macos/Timeline/LiveAccountFollower.swift`, [[accounts]]).
+- The follower count in the header stays as fetched until the profile loads again.
+
+Windows and iPadOS have no follow control. This is deliberate for now: the button was designed for and added to macOS first (`design/elyx/screens/desktop.md`).
 
 ### 投稿 and メディア
 

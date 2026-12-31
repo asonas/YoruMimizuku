@@ -46,7 +46,10 @@ struct LiveAuthorProfileLoader: AuthorProfileLoading {
             bio: profile.description,
             followersCount: profile.followersCount,
             followsCount: profile.followsCount,
-            postsCount: profile.postsCount
+            postsCount: profile.postsCount,
+            viewerFollow: profile.viewer.map { viewer in
+                viewer.following.map { .following(recordURI: $0) } ?? .notFollowing
+            }
         )
     }
 }

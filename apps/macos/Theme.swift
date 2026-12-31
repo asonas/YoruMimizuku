@@ -124,6 +124,8 @@ final class ThemeStore: ObservableObject {
     var primaryText: Color { token(\.fg) }
     /// Post body text.
     var bodyText: Color { token(\.body) }
+    /// The outline of a button drawn without a fill.
+    var controlBorder: Color { token(\.controlBorder) }
     var secondaryText: Color { token(\.fg2) }
     /// Handles, timestamps and counts; at least 4.5:1 on the background.
     var tertiaryText: Color { token(\.fg3) }

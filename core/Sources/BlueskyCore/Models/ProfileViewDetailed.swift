@@ -12,10 +12,12 @@ public struct ProfileViewDetailed: Decodable, Equatable, Sendable {
     public let followersCount: Int?
     public let followsCount: Int?
     public let postsCount: Int?
+    public let viewer: ProfileViewerState?
 
     public init(
         did: String, handle: String, displayName: String? = nil, avatar: String? = nil,
-        description: String? = nil, followersCount: Int? = nil, followsCount: Int? = nil, postsCount: Int? = nil
+        description: String? = nil, followersCount: Int? = nil, followsCount: Int? = nil, postsCount: Int? = nil,
+        viewer: ProfileViewerState? = nil
     ) {
         self.did = did
         self.handle = handle
@@ -25,5 +27,16 @@ public struct ProfileViewDetailed: Decodable, Equatable, Sendable {
         self.followersCount = followersCount
         self.followsCount = followsCount
         self.postsCount = postsCount
+        self.viewer = viewer
+    }
+}
+
+/// The authenticated viewer's relationship to a profile.
+public struct ProfileViewerState: Decodable, Equatable, Sendable {
+    /// The viewer's follow record AT-URI, or nil when not following.
+    public let following: String?
+
+    public init(following: String? = nil) {
+        self.following = following
     }
 }

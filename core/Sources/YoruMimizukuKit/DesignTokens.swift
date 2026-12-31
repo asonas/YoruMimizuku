@@ -16,6 +16,8 @@ public struct DesignTokens: Equatable, Sendable {
     public var fg2: PaletteColor
     /// Handles, times and counts.
     public var fg3: PaletteColor
+    /// The outline of a button drawn without a fill.
+    public var controlBorder: PaletteColor
     public var separator: PaletteColor
     public var hover: PaletteColor
     /// The selected post: a dim fill under normal text.
@@ -56,6 +58,7 @@ public struct DesignTokens: Equatable, Sendable {
         tokens.body = text
         tokens.fg2 = text.blended(toward: bg, fraction: 0.28)
         tokens.fg3 = text.blended(toward: bg, fraction: 0.38)
+        tokens.controlBorder = text.withOpacity(0.25)
         tokens.separator = text.withOpacity(0.1)
         tokens.hover = text.withOpacity(0.045)
         tokens.selection = text.withOpacity(0.08)
@@ -79,7 +82,7 @@ public struct DesignTokens: Equatable, Sendable {
     public static let light = DesignTokens(
         content: hex(0xFFFFFF), chrome: hex(0xF5F7FC), side: hex(0xF5F7FC),
         fg: hex(0x121E36), body: hex(0x243149), fg2: hex(0x53647D), fg3: hex(0x53647D),
-        separator: hex(0xDDE3EE), hover: hex(0x121E36, 0.045),
+        controlBorder: hex(0xC3CFE3), separator: hex(0xDDE3EE), hover: hex(0x121E36, 0.045),
         selection: hex(0xECF3FF), navSelection: hex(0xDEE8FF),
         accent: hex(0x345DCE), accentForeground: hex(0xFFFFFF), accentTint: hex(0x345DCE, 0.1),
         link: hex(0x274FB3), like: hex(0xC02756), repost: hex(0x08735D),
@@ -90,7 +93,7 @@ public struct DesignTokens: Equatable, Sendable {
     public static let dark = DesignTokens(
         content: hex(0x111521), chrome: hex(0x181D2C), side: hex(0x181D2C),
         fg: hex(0xF2F4FF), body: hex(0xDCE1F0), fg2: hex(0x9DAAC2), fg3: hex(0x9DAAC2),
-        separator: hex(0x30374A), hover: hex(0xFFFFFF, 0.05),
+        controlBorder: hex(0x495B84), separator: hex(0x30374A), hover: hex(0xFFFFFF, 0.05),
         selection: hex(0x1A2339), navSelection: hex(0x2B3856),
         accent: hex(0x98B5FF), accentForeground: hex(0x111521), accentTint: hex(0x98B5FF, 0.18),
         link: hex(0xA1B9FF), like: hex(0xFF819E), repost: hex(0x6DDABF),

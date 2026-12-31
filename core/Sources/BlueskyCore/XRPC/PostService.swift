@@ -148,6 +148,18 @@ public struct PostService: Sendable {
         )
     }
 
+    /// Follows a DID and returns the created record and any refreshed tokens.
+    public func follow(
+        pds: URL, issuer: URL, accessToken: String, refreshToken: String?,
+        repo: String, subject: String, createdAt: String = Self.timestamp()
+    ) async throws -> (response: CreateRecordResponse, refreshed: TokenResponse?) {
+        try await createRecord(
+            pds: pds, issuer: issuer, accessToken: accessToken, refreshToken: refreshToken,
+            repo: repo, collection: "app.bsky.graph.follow",
+            record: FollowRecordWrite(subject: subject, createdAt: createdAt)
+        )
+    }
+
     /// Create an `app.bsky.feed.post`. Uploads any images first, detects link/tag
     /// facets, resolves `@handle` mentions to DIDs (dropping any that fail), builds
     /// the record, and sends `createRecord`. Threads refreshed tokens across all the

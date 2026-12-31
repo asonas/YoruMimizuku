@@ -92,6 +92,25 @@ extension PostServiceTests {
 }
 
 extension PostServiceTests {
+    func testFollowWritesDIDAsPlainStringInFollowCollection() async throws {
+        let http = FakeHTTPClient(response: HTTPResponse(statusCode: 200, body: Data(
+            #"{"uri":"at://did:plc:viewer/app.bsky.graph.follow/new","cid":"fakecid"}"#.utf8
+        )))
+        _ = try await makeService(http: http).follow(
+            pds: pds, issuer: issuer, accessToken: "fake-token", refreshToken: nil,
+            repo: "did:plc:viewer", subject: "did:plc:person", createdAt: "2026-12-31T00:00:00Z"
+        )
+        let request = try XCTUnwrap(http.sentRequests.last)
+        let body = try XCTUnwrap(request.body)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        let record = try XCTUnwrap(json["record"] as? [String: Any])
+        XCTAssertEqual(json["repo"] as? String, "did:plc:viewer")
+        XCTAssertEqual(json["collection"] as? String, "app.bsky.graph.follow")
+        XCTAssertEqual(record["$type"] as? String, "app.bsky.graph.follow")
+        XCTAssertEqual(record["subject"] as? String, "did:plc:person")
+        XCTAssertEqual(record["createdAt"] as? String, "2026-12-31T00:00:00Z")
+    }
+
     func testLikeSendsCreateRecordWithStrongRefSubject() async throws {
         let created = HTTPResponse(statusCode: 200, body: Data(##"""
         {"uri":"at://did:plc:me/app.bsky.feed.like/like1","cid":"bafylike"}

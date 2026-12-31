@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2026-12-31 update (macOS follow and unfollow from a profile)
+
+- sources: `core/Sources/YoruMimizukuKit/ProfileHeaderViewModel.swift`, `apps/macos/Views/FollowButton.swift`, `apps/macos/Timeline/LiveAccountFollower.swift`, `design/elyx/screens/desktop.md`
+- updated: [[author-tab]], [[design-system]]
+- note: The macOS profile gained a follow button. Windows and iPadOS stay view-only, recorded as a deliberate difference.
+
 ## 2026-12-25 update (iPadOS footer avatar after a re-login)
 
 - sources: `core/Sources/PlatformApple/SignedInSession.swift`, `apps/ipados/Views/RootView.swift`

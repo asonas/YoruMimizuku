@@ -91,3 +91,17 @@ final class ProfileServiceTests: XCTestCase {
         XCTAssertNil(result.response.description)
     }
 }
+
+extension ProfileServiceTests {
+    func testProfileDistinguishesUnknownViewerFromNotFollowing() throws {
+        func decode(_ extra: String) throws -> ProfileViewDetailed {
+            try JSONDecoder().decode(ProfileViewDetailed.self, from: Data(
+                "{\"did\":\"did:plc:person\",\"handle\":\"person.example\"\(extra)}".utf8
+            ))
+        }
+        XCTAssertNil(try decode("").viewer)
+        XCTAssertEqual(try decode(",\"viewer\":{}").viewer, ProfileViewerState())
+        XCTAssertEqual(try decode(",\"viewer\":{\"following\":\"at://did:plc:viewer/app.bsky.graph.follow/old\"}")
+            .viewer?.following, "at://did:plc:viewer/app.bsky.graph.follow/old")
+    }
+}

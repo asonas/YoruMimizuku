@@ -348,3 +348,23 @@ public struct ListItemRecordWrite: Encodable, Equatable, Sendable {
         try c.encode(createdAt, forKey: .createdAt)
     }
 }
+
+/// A follow record whose subject is the DID itself, unlike likes and reposts.
+public struct FollowRecordWrite: Encodable, Equatable, Sendable {
+    public let subject: String
+    public let createdAt: String
+
+    public init(subject: String, createdAt: String) {
+        self.subject = subject
+        self.createdAt = createdAt
+    }
+
+    enum CodingKeys: String, CodingKey { case type = "$type", subject, createdAt }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode("app.bsky.graph.follow", forKey: .type)
+        try c.encode(subject, forKey: .subject)
+        try c.encode(createdAt, forKey: .createdAt)
+    }
+}

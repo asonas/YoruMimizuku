@@ -1,7 +1,7 @@
 ---
 title: Platform Support Matrix
 type: matrix
-updated: 2026-12-25
+updated: 2026-12-31
 sources: []
 ---
 
@@ -41,6 +41,7 @@ Legend: ○ supported (same behavior) · △ limited or OS-specific difference (
 | Author (user) tab | ○ | ○ | ○ | − |
 | Profile media grid | ○ | ○ | − | − |
 | Copy a profile's handle or DID | ○ | ○ | − | − |
+| Follow and unfollow from a profile | ○ | × | × | − |
 
 ## [[auto-updates]] — Auto Updates (Sparkle / WinSparkle)
 
@@ -137,6 +138,7 @@ Why a cell is limited (△), differs, unsupported (×), or unverified (?):
 - **Multiple windows** ([[app-shell]]): macOS opens additional windows of the same `WindowGroup(id: \"main\")` via ⇧⌘N (`apps/macos/Views/NewPostCommand.swift`), matching Windows' Ctrl+Shift+N (only the primary owns the updater / notification polling); each macOS window shows the selected tab as its title (`WorkspaceModel.selectionTitle`) in Mission Control, the Window menu and the Dock, and the title bar shows the window's `@handle` in its middle (2026-12-21; from 2026-12-08 the toolbar showed the tab as its title and the handle only while the sidebar was hidden). Settings (theme/display-density/font/notification) now live-sync across every open window and the `Settings` scene: the four stores are app-level `@StateObject`s owned by `YoruMimizukuApp` and shared by reference rather than independent per-window instances reading `UserDefaults` at their own init, resolving the cross-window settings staleness previously noted here (plan `2026-07-24-apple-hig-remediation` (git history) S7, `apps/macos/YoruMimizukuApp.swift`). iPadOS now permits real OS-level multi-scening (Split View / Slide Over / Stage Manager / App Exposé) since `UIRequiresFullScreen` was dropped, mapping the per-window model to a per-scene `WorkspaceModel` — but two scenes signed into the same account still race on the per-account conversation-tab state (`UserDefaults`) and saved-filter file (last-writer-wins, no merge) ([[ipados]], [[windows]]).
 - **Window size persistence** ([[app-shell]]): macOS restores the window frame automatically via SwiftUI WindowGroup scene restoration; Windows persists the Win32 WINDOWPLACEMENT (position, size, maximized state) to AppSettings and reapplies it after Activate ([[windows]]). iPad scene sizing is OS-managed, so nothing is persisted.
 - **Display density A / B** ([[app-shell]]): Windows adjusts conversation spacing and keeps media and actions available at both densities (ConversationView.xaml). iPadOS has no density setting ([[ipados]]).
+- **Follow and unfollow from a profile** ([[author-tab]]): Deliberate: the button was designed for and added to macOS first, so Windows and iPadOS profiles stay view-only (design/elyx/screens/desktop.md, [[author-tab]]).
 - **Sparkle / WinSparkle update checks and install** ([[auto-updates]]): Windows has WinSparkle wiring, update settings, and installer/appcast generation hooks, but it stays disabled until a Windows EdDSA public key and installer appcast are published ([[windows]]).
 - **Post / reply / quote (facets, mention resolution)** ([[compose-post]]): Windows pins the sender and target in a right-pane editor so readers can keep browsing. macOS and iPadOS use a sheet (MainWindow.Composer.cs, [[app-shell]]).
 - **Image attachment (up to 4, alt text)** ([[compose-post]]): Windows now exposes a per-image alt-text editor with a remove button and WIC downsampling/JPEG re-encode before upload; iPadOS uses PhotosPicker with alt-text fields and JPEG re-encoding ([[ipados]], [[windows]]).

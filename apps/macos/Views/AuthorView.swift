@@ -4,7 +4,7 @@ import YoruMimizukuKit
 /// An author page in the detail pane: a profile header (avatar / display name /
 /// @handle with a copy menu / bio / counts) above the user's posts. The feed reuses `FeedView`, so infinite
 /// scroll and the post action affordances come along unchanged; its j/k keys stay
-/// with the timeline column. View-only: there is no follow or edit control. The
+/// with the timeline column. The follow button sits in the name row; unfollowing asks first. The
 /// header loads on appear; the feed is polled only while this page is shown.
 struct AuthorView: View {
     let tab: AuthorTab
@@ -24,6 +24,7 @@ struct AuthorView: View {
     var currentDID: String? = nil
     /// 投稿 first; each tab keeps its own scroll while the other is shown.
     @State private var showsMedia = false
+    @State private var confirmsUnfollow = false
 
     init(
         tab: AuthorTab,
@@ -82,6 +83,12 @@ struct AuthorView: View {
             }
         }
         .task { await header.load() }
+        .confirmationDialog("フォローを解除しますか？", isPresented: $confirmsUnfollow) {
+            Button("解除する", role: .destructive) {
+                Task { await header.setFollowing(false) }
+            }
+            Button("キャンセル", role: .cancel) {}
+        }
     }
 
     private var postsFeed: some View {
@@ -151,10 +158,23 @@ struct AuthorView: View {
                 .overlay(Circle().strokeBorder(theme.hairline, lineWidth: 1))
 
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(name ?? "@\(handle)")
-                        .font(.appSize(20, weight: .bold))
-                        .foregroundStyle(theme.primaryText)
-                        .lineLimit(1)
+                    HStack(spacing: 0) {
+                        Text(name ?? "@\(handle)")
+                            .font(.appSize(20, weight: .bold))
+                            .foregroundStyle(theme.primaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 10)
+                        if let following = header.isFollowing {
+                            FollowButton(isFollowing: following, isSending: header.isSendingFollow) {
+                                if following {
+                                    confirmsUnfollow = true
+                                } else {
+                                    Task { await header.setFollowing(true) }
+                                }
+                            }
+                        }
+                    }
                     HStack(spacing: 3) {
                         if let name, let caption = handleCaption(name: name, handle: handle) {
                             Text(caption)
@@ -166,7 +186,7 @@ struct AuthorView: View {
                         ProfileCopyMenu(profile: profile ?? snapshot)
                     }
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let bio = profile?.bio, !bio.isEmpty {
                 Text(bio)
