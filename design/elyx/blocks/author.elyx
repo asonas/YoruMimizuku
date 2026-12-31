@@ -10,6 +10,7 @@ import "resources/assets/liked.svg" as liked
 import "resources/assets/mist.jpg" as mist
 import "resources/assets/copy.svg" as copyIcon
 import "blocks/gallery.elyx" as g
+import "controls/follow-button.elyx" as f
 
 @variants(authorDark)
 export authorPane = frame {
@@ -73,7 +74,7 @@ export authorPane = frame {
       names = frame {
         width: 100%,
         layout: {stack: {direction: .column}},
-        children: [name, idLine],
+        children: [nameLine, idLine],
 
         name = text {
           fill: c.night.ink,
@@ -321,6 +322,20 @@ export authorPane = frame {
     }
   }
 
+  nameLine = frame {
+    width: 100%,
+    layout: {
+      stack: {
+        justify-content: .space-between,
+        align-items: .center,
+        item-gap: 10px
+      }
+    },
+    children: [profile.identity.names.name, follow],
+
+    follow = frame : f.followButton {}
+  }
+
   idLine = frame {
     layout: {stack: {align-items: .center, item-gap: 3px}},
     children: [profile.identity.names.handle, copyButton]
@@ -530,8 +545,13 @@ export authorDark = frame : authorPane {
           }
         }
 
-        name {
-          fill[0].color: d.dark.ink
+        nameLine {
+          @with-variant(f.followButtonDark)
+          follow {}
+
+          name {
+            fill[0].color: d.dark.ink
+          }
         }
       }
     }

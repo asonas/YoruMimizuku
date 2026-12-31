@@ -1,0 +1,109 @@
+import "tokens/colors.elyx" as c
+import "tokens/dark.elyx" as d
+import "resources/assets/check.svg" as checkIcon
+import "resources/assets/spinner.svg" as spinnerIcon
+
+@variants(following, followButtonDark)
+export followButton = frame {
+  doc: "macOS のプロフィール。どの状態でも同じ大きさ。自分のページと、状態が分からない間は出さない。",
+  left: 0px,
+  top: 0px,
+  width: 100px,
+  height: 28px,
+  layout: {
+    stack: {justify-content: .center, align-items: .center, item-gap: 5px}
+  },
+  fill: c.night.action,
+  corner-radius: 14px,
+  children: [glyph, label],
+
+  glyph = asset {
+    width: 14px,
+    height: 14px,
+    display: .none,
+    fill: c.night.body,
+    contents: checkIcon
+  }
+
+  label = text {
+    fill: c.night.base,
+    contents: "フォロー",
+    font-size: 13,
+    font-style: "Bold"
+  }
+}
+
+@variants(sending, followingDark)
+export following = frame : followButton {
+  doc: "押すと、解除してよいかを確かめる。",
+  left: 0px,
+  top: 90px,
+  border[0].color: c.night.stem,
+  fill[0].color: .transparent,
+
+  label {
+    fill[0].color: c.night.body,
+    contents: "フォロー中"
+  }
+
+  glyph {
+    display: .visible
+  }
+}
+
+@variants(sendingDark)
+export sending = frame : following {
+  doc: "変わった後の表示を先に出し、終わるまで押せない。失敗したら元の表示に戻す。回る印は OS 標準の物を使う。",
+  left: 0px,
+  top: 180px,
+
+  glyph {
+    fill[0].color: c.night.muted,
+    contents: spinnerIcon
+  }
+
+  label {
+    fill[0].color: c.night.muted
+  }
+}
+
+@context(appearance="dark")
+export followButtonDark = frame : followButton {
+  left: 460px,
+  top: 0px,
+  fill[0].color: d.dark.action,
+
+  label {
+    fill[0].color: d.dark.base
+  }
+}
+
+@context(appearance="dark")
+export followingDark = frame : following {
+  left: 460px,
+  top: 90px,
+  border[0].color: d.dark.outline,
+
+  glyph {
+    fill[0].color: d.dark.body
+  }
+
+  label {
+    fill[0].color: d.dark.body
+  }
+}
+
+@context(appearance="dark")
+export sendingDark = frame : sending {
+  left: 460px,
+  top: 180px,
+  border[0].color: d.dark.outline,
+
+  glyph {
+    fill[0].color: d.dark.muted
+  }
+
+  label {
+    fill[0].color: d.dark.muted
+  }
+}
