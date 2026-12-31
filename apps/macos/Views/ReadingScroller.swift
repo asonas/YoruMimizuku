@@ -48,6 +48,14 @@ final class ReadingScroller: NSObject {
     private var liveScrolling = false
     private var lastScroll = Date.distantPast
     private var previousBounds = NSRect.zero
+    private var visibleTops: [(id: String, top: CGFloat)] = []
+    // Ignore scroll callbacks caused by our own corrections rather than user input.
+    private var adjusting = false
+    private var navigating = false
+    // Navigation can reach the head while wheel momentum is still producing events.
+    private var reachedDestination = false
+
+    private var scrolling: Bool { liveScrolling || Date().timeIntervalSince(lastScroll) <= 0.25 }
 
     func start(reading: ReadingState, rowIDs: [String], scrollTo: @escaping (String) -> Void) {
         self.reading = reading
@@ -60,6 +68,7 @@ final class ReadingScroller: NSObject {
     func stop() {
         operation += 1
         moving = false
+        navigating = false
         liveScrolling = false
         scrollTo = nil
         NotificationCenter.default.removeObserver(self)
@@ -82,6 +91,7 @@ final class ReadingScroller: NSObject {
         center.addObserver(self, selector: #selector(documentChanged), name: NSView.frameDidChangeNotification, object: scroll.documentView)
         center.addObserver(self, selector: #selector(liveStarted), name: NSScrollView.willStartLiveScrollNotification, object: scroll)
         center.addObserver(self, selector: #selector(liveEnded), name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+        center.addObserver(self, selector: #selector(liveScrolled), name: NSScrollView.didLiveScrollNotification, object: scroll)
     }
 
     private func setOrder(_ ids: [String]) {
@@ -93,7 +103,23 @@ final class ReadingScroller: NSObject {
         guard ids != rowIDs else { return }
         let appended = ids.starts(with: rowIDs)
         setOrder(ids)
-        if !appended { realign() }
+        guard !appended else { return }
+        if moving && navigating { realign(); return }
+        guard let scroll = scrollView, scroll.documentView is NSTableView else { realign(); return }
+        if let retained = visibleTops.first(where: { indices[$0.id] != nil }),
+           let index = indices[retained.id], let frame = frame(at: index, in: scroll) {
+            // Add only the row's displacement, preserving any scrolling the user
+            // has done since capture instead of restoring the captured position.
+            shift(by: frame.minY - retained.top, in: scroll)
+            cancelAlignment()
+            capture()
+            if !scrolling { realign() }
+        } else if let position = reading?.position {
+            cancelAlignment()
+            destination = position
+            moving = true
+            align(number: operation, attempt: 0, stable: 0, once: scrolling)
+        }
     }
 
     func navigate(to position: ReadingPosition?, rowIDs: [String]) {
@@ -107,15 +133,54 @@ final class ReadingScroller: NSObject {
         return marker.convert(marker.bounds, to: document)
     }
 
+    private func frame(at index: Int, in scroll: NSScrollView) -> NSRect? {
+        if let table = scroll.documentView as? NSTableView {
+            let extra = table.numberOfRows - rowIDs.count
+            // One extra row is the footer; other differences mean the table is
+            // still replacing its rows and its indices cannot be trusted yet.
+            guard extra == 0 || extra == 1, index < table.numberOfRows else { return nil }
+            return table.rect(ofRow: index)
+        }
+        guard let marker = markers.allObjects.first(where: { $0.rowID == rowIDs[index] && rect($0, in: scroll) != nil }) else { return nil }
+        return rect(marker, in: scroll)
+    }
+
+    private func shift(by delta: CGFloat, in scroll: NSScrollView) {
+        adjusting = true
+        defer { adjusting = false }
+        let clip = scroll.contentView
+        var proposed = clip.bounds
+        proposed.origin.y += delta
+        clip.scroll(to: clip.constrainBoundsRect(proposed).origin)
+        scroll.reflectScrolledClipView(clip)
+        previousBounds = clip.bounds
+    }
+
+    private func cancelAlignment() {
+        operation += 1
+        moving = false
+        navigating = false
+    }
+
     func capture() {
         guard !moving, let reading, let scroll = scrollView, scroll.window != nil else { return }
         let top = scroll.contentView.bounds.minY + scroll.contentInsets.top
-        let visible = markers.allObjects.compactMap { marker -> (Int, NSRect)? in
-            guard let index = indices[marker.rowID], let frame = rect(marker, in: scroll),
-                  frame.maxY > top + 0.5 else { return nil }
+        let candidates: [Int]
+        if let table = scroll.documentView as? NSTableView {
+            let extra = table.numberOfRows - rowIDs.count
+            guard extra == 0 || extra == 1 else { return }
+            let range = table.rows(in: scroll.contentView.bounds)
+            candidates = range.location == NSNotFound ? [] : Array(range.location..<min(NSMaxRange(range), rowIDs.count))
+        } else {
+            candidates = markers.allObjects.compactMap { indices[$0.rowID] }
+        }
+        let visible = candidates.compactMap { index -> (Int, NSRect)? in
+            guard let frame = frame(at: index, in: scroll),
+                  frame.maxY > top + 0.5, frame.minY < scroll.contentView.bounds.maxY else { return nil }
             return (index, frame)
-        }.min { $0.1.minY < $1.1.minY }
-        if let (index, frame) = visible {
+        }.sorted { $0.1.minY < $1.1.minY }
+        visibleTops = visible.map { (rowIDs[$0.0], $0.1.minY) }
+        if let (index, frame) = visible.first {
             reading.position = ReadingPosition(rowIDs: rowIDs, index: index, offset: frame.minY - top)
         }
     }
@@ -125,8 +190,9 @@ final class ReadingScroller: NSObject {
         let bounds = scroll.contentView.bounds
         let old = previousBounds
         previousBounds = bounds
+        guard !adjusting else { return }
         if old.size != bounds.size { realign(); return }
-        guard old.origin != bounds.origin, !moving else { return }
+        guard old.origin != bounds.origin else { return }
         lastScroll = Date()
         guard !captureQueued else { return }
         captureQueued = true
@@ -138,10 +204,17 @@ final class ReadingScroller: NSObject {
     }
 
     @objc private func liveStarted() {
-        operation += 1
-        moving = false
+        cancelAlignment()
         liveScrolling = true
         lastScroll = Date()
+    }
+
+    @objc private func liveScrolled() {
+        // Momentum and older mouse wheels may scroll without paired willStart/didEnd events.
+        guard !adjusting else { return }
+        lastScroll = Date()
+        if !navigating || reachedDestination { cancelAlignment() }
+        capture()
     }
 
     @objc private func liveEnded() {
@@ -152,11 +225,9 @@ final class ReadingScroller: NSObject {
 
     @objc private func documentChanged() {
         // Let scroll-driven height measurements settle for 0.25 seconds before correcting layout drift.
-        guard !liveScrolling, Date().timeIntervalSince(lastScroll) > 0.25,
+        guard !adjusting, !scrolling,
               let position = reading?.position, let index = position.resolve(in: rowIDs),
-              let scroll = scrollView,
-              let marker = markers.allObjects.first(where: { $0.rowID == rowIDs[index] }),
-              let frame = rect(marker, in: scroll) else { return }
+              let scroll = scrollView, let frame = frame(at: index, in: scroll) else { return }
         let offset = frame.minY - scroll.contentView.bounds.minY - scroll.contentInsets.top
         if abs(offset - position.offset) >= 0.75 { realign() }
     }
@@ -177,10 +248,12 @@ final class ReadingScroller: NSObject {
         let number = operation
         destination = position
         moving = true
+        navigating = true
+        reachedDestination = false
         align(number: number, attempt: 0, stable: 0)
     }
 
-    private func align(number: Int, attempt: Int, stable: Int) {
+    private func align(number: Int, attempt: Int, stable: Int, once: Bool = false) {
         guard number == operation else { return }
         var nextStable = 0
         if let scroll = scrollView, scroll.window != nil, !rowIDs.isEmpty {
@@ -189,27 +262,27 @@ final class ReadingScroller: NSObject {
             guard number == operation else { return }
             let index = destination?.resolve(in: rowIDs) ?? 0
             let id = rowIDs[index]
-            if let marker = markers.allObjects.first(where: { $0.rowID == id && rect($0, in: scroll) != nil }),
-               let frame = rect(marker, in: scroll) {
+            if let frame = frame(at: index, in: scroll) {
                 let offset = destination?.resolve(in: rowIDs) == nil ? 0 : destination?.offset ?? 0
                 // Keep at least one point of the row visible if its height has shrunk.
                 let wanted = max(offset, 1 - frame.height)
                 let clip = scroll.contentView
                 let delta = frame.minY - clip.bounds.minY - scroll.contentInsets.top - wanted
                 let old = clip.bounds.origin
-                var proposed = clip.bounds
-                proposed.origin.y += delta
-                clip.scroll(to: clip.constrainBoundsRect(proposed).origin)
-                scroll.reflectScrolledClipView(clip)
+                shift(by: delta, in: scroll)
                 if abs(delta) < 0.5 || abs(clip.bounds.minY - old.y) < 0.5 { nextStable = stable + 1 }
-            } else {
+                reachedDestination = true
+            } else if !(scroll.documentView is NSTableView) {
                 // Offscreen rows have no marker; scrollTo materializes the row before precise alignment.
+                adjusting = true
                 scrollTo?(id)
+                adjusting = false
             }
         }
         // Row insertion and height refinement can arrive on later run loops.
-        if nextStable >= 3 || attempt >= 39 {
+        if once || nextStable >= 3 || attempt >= 39 {
             moving = false
+            navigating = false
             capture()
             return
         }

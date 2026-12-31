@@ -37,6 +37,143 @@ final class ReadingPositionTests: XCTestCase {
         let offset: CGFloat
     }
 
+    private actor DelayedPages: TimelineLoading {
+        var posts: [PostDisplay]
+        var armed = false
+        var waiting: [CheckedContinuation<Void, Never>] = []
+        init(_ posts: [PostDisplay]) { self.posts = posts }
+        func set(_ posts: [PostDisplay]) { self.posts = posts }
+        func arm() {
+            armed = true
+            for continuation in waiting { continuation.resume() }
+            waiting.removeAll()
+        }
+        func loadPage(cursor: String?) async throws -> TimelinePage {
+            if cursor != nil {
+                if !armed { await withCheckedContinuation { waiting.append($0) } }
+                try await Task.sleep(for: .milliseconds(80))
+            }
+            let start = cursor.flatMap(Int.init) ?? 0
+            let page = Array(posts.dropFirst(start).prefix(50))
+            return TimelinePage(posts: page, cursor: start + page.count < posts.count ? String(start + page.count) : nil)
+        }
+    }
+
+    private func regroupingPosts() -> [PostDisplay] {
+        (1...150).reversed().map { index in
+            let parentIndex = (101...150).contains(index) && index % 3 == 0 ? index - 50 : nil
+            let author = parentIndex ?? index
+            let parent = parentIndex.map {
+                PostDisplay(id: "at://did:plc:author\(author)/app.bsky.feed.post/\($0)",
+                            authorDisplayName: "空", authorHandle: "example.test", body: "親の本文",
+                            createdAt: CatalogFixtures.now.addingTimeInterval(Double($0)))
+            }
+            return PostDisplay(id: "at://did:plc:author\(author)/app.bsky.feed.post/\(index)",
+                               authorDisplayName: "空", authorHandle: "example.test",
+                               body: String(repeating: "本文", count: 20 + index % 7 * 8),
+                               createdAt: CatalogFixtures.now.addingTimeInterval(Double(index)),
+                               replyParent: parent.map(ReplyParent.init))
+        }
+    }
+
+    @MainActor private func visibleOffsets(_ table: NSTableView, model: TimelineViewModel,
+                                           order: FeedThreading.Order) -> [String: CGFloat] {
+        let ids = FeedThreading.items(model.posts, order: order).map(\.id)
+        let visible = table.visibleRect
+        return Dictionary(uniqueKeysWithValues: ids.indices.compactMap { index in
+            let rect = table.rect(ofRow: index)
+            return rect.intersects(visible) ? (ids[index], rect.minY - visible.minY) : nil
+        })
+    }
+
+    @MainActor private func wheelDuringChange(order: FeedThreading.Order) async throws {
+        let pages = DelayedPages(order == .fetched ? posts(101...150) : regroupingPosts())
+        let model = TimelineViewModel(loader: pages)
+        await model.load()
+        let (window, host) = makeWindow(feed(model, order: order))
+        defer { window.close() }
+        await wait(host, for: "50 initial rows") { self.descendants(host, of: NSTableView.self).first?.numberOfRows == 50 }
+        let table = try XCTUnwrap(descendants(host, of: NSTableView.self).first)
+        if order == .fetched {
+            await pages.set(posts(101...250))
+            await model.refresh()
+            await model.acceptNewPosts()
+            // Accepting clears the position until the move to the head ends; scrolling earlier would be undone.
+            await wait(host, for: "100 rows and the end of the move to the head") {
+                table.numberOfRows == 100 && model.reading.position != nil
+            }
+        }
+        _ = try await scroll(host, table: table, model: model, order: order, row: 44)
+        let scrollView = try XCTUnwrap(table.enclosingScrollView)
+        let beforeIDs = FeedThreading.items(model.posts, order: order).map(\.id)
+        await pages.arm()
+        let fetch = Task {
+            if order == .fetched {
+                await model.fillGap(after: self.posts(201...201)[0].id)
+            } else { await model.loadMore() }
+        }
+        for frame in 0..<24 {
+            let before = visibleOffsets(table, model: model, order: order)
+            let cg = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                           wheel1: -40, wheel2: 0, wheel3: 0))
+            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: 0)
+            scrollView.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: cg)))
+            try await Task.sleep(for: .milliseconds(16))
+            host.layoutSubtreeIfNeeded()
+            let after = visibleOffsets(table, model: model, order: order)
+            let movement = before.compactMap { id, offset in after[id].map { offset - $0 } }.sorted()
+            XCTAssertFalse(movement.isEmpty, "frame \(frame): no shared visible row")
+            if !movement.isEmpty {
+                let middle = movement.count / 2
+                let median = movement.count % 2 == 0 ? (movement[middle - 1] + movement[middle]) / 2 : movement[middle]
+                XCTAssertGreaterThanOrEqual(median, 20, "frame \(frame): wheel motion was cancelled")
+            }
+            XCTAssertLessThan(table.visibleRect.maxY, table.bounds.maxY - 1, "frame \(frame): reached the tail")
+        }
+        await fetch.value
+        let afterIDs = FeedThreading.items(model.posts, order: order).map(\.id)
+        XCTAssertEqual(afterIDs.count, beforeIDs.count + 50)
+        XCTAssertEqual(table.numberOfRows - afterIDs.count, model.isLoadingMore ? 1 : 0)
+        if order == .threaded {
+            XCTAssertNotEqual(Array(afterIDs.prefix(beforeIDs.count)), beforeIDs)
+        }
+    }
+
+    @MainActor func testWheelContinuesDuringGapInsertion() async throws {
+        try await wheelDuringChange(order: .fetched)
+    }
+
+    @MainActor func testWheelContinuesDuringThreadRegrouping() async throws {
+        try await wheelDuringChange(order: .threaded)
+    }
+
+    @MainActor func testThreadedGapInsertionPreservesStationaryPosition() async throws {
+        let pages = DelayedPages(posts(101...150, threaded: true))
+        let model = TimelineViewModel(loader: pages)
+        await model.load()
+        let (window, host) = makeWindow(feed(model, order: .threaded))
+        defer { window.close() }
+        await wait(host, for: "50 initial rows") { self.descendants(host, of: NSTableView.self).first?.numberOfRows == 50 }
+        let table = try XCTUnwrap(descendants(host, of: NSTableView.self).first)
+        let before = try await scroll(host, table: table, model: model, order: .threaded, row: 1)
+        await pages.set(posts(101...250, threaded: true))
+        await model.refresh()
+        await model.acceptNewPosts()
+        await wait(host, for: "new head") {
+            self.matches(self.top(table, model: model, order: .threaded),
+                         Position(id: FeedThreading.items(model.posts, order: .threaded)[0].id, offset: 0))
+        }
+        model.reading.returnToPosition()
+        await wait(host, for: "return before insertion") { self.matches(self.top(table, model: model, order: .threaded), before) }
+        await unchanged(host)
+        await pages.arm()
+        await model.fillGap(after: posts(201...201, threaded: true)[0].id)
+        await wait(host, for: "150 rows and stationary position") {
+            table.numberOfRows == 150 && self.matches(self.top(table, model: model, order: .threaded), before)
+        }
+    }
+
     private func posts(_ range: ClosedRange<Int>, threaded: Bool = false) -> [PostDisplay] {
         var rows: [PostDisplay] = []
         for index in range {
