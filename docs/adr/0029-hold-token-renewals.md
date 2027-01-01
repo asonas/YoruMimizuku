@@ -40,7 +40,9 @@ the pollers used to start renewals then.
   has not been sent, and its draft stays.
 - **The server's metadata is fetched again after a hold.** The token is sent
   only right after that fetch succeeded, so a wake without a network fails
-  before the token leaves.
+  before the token leaves. The fetch before a renewal ignores the URL cache:
+  bsky.social lets the document be cached for 5 minutes, and a cached copy says
+  nothing about the network.
 - **A used refresh token is never sent**, even after its result has left the
   cache. The request fails, and the next one reads the stored token.
 - **The log names the reason.** The server tells a session that reached its
@@ -51,6 +53,9 @@ the pollers used to start renewals then.
   unknown.
 - **`signedInAt` is an optional field of the stored account.** 2.6.0 ignores it
   and drops it when it saves, and a record without it reads as an unknown date.
+- **The apps make their accounts through `GuardedAccounts`**, which also makes
+  the guard and the log. An app that forgot to connect them would lose all of
+  the above without an error, and no test builds an app's entry point.
 
 ## Not covered
 
@@ -61,6 +66,12 @@ sessions, OAuth sessions have no grace period for a used token. The same holds
 when a limit above passes, the app crashes or is force-quit, or the Keychain
 refuses to save and the app is then restarted. Two copies of the app running at
 once do not know about each other's renewals.
+
+If macOS says that it will sleep and then sends neither the wake notice nor the
+one that the screens woke, loads and posts that need a renewal wait until the
+next wake that it does announce, or until the app is restarted. There is no
+error and no log entry. Quitting still works. A time limit on the hold would
+let a renewal start in a dark wake.
 
 Windows neither waits for a renewal when it quits nor holds renewals around
 sleep, and does not log the reason.

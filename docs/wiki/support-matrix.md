@@ -1,7 +1,7 @@
 ---
 title: Platform Support Matrix
 type: matrix
-updated: 2027-01-01
+updated: 2027-01-02
 sources: []
 ---
 

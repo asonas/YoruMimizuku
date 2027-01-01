@@ -1,7 +1,7 @@
 ---
 title: Authentication (OAuth + DPoP)
 type: behavior
-updated: 2027-01-01
+updated: 2027-01-02
 sources:
   - apps/windows/App/MainWindow.Composer.cs
   - apps/windows/App/ViewModels/ComposerViewModel.cs
@@ -14,6 +14,7 @@ sources:
   - core/Sources/BlueskyCore/OAuth/RefreshGate.swift
   - core/Sources/BlueskyCore/OAuth/SessionExpiry.swift
   - core/Sources/BlueskyCore/OAuth/SessionRefresher.swift
+  - core/Sources/PlatformApple/GuardedAccounts.swift
   - core/Sources/PlatformApple/SessionGuard.swift
   - core/Sources/PlatformApple/SessionLog.swift
   - apps/windows/Core/Accounts/AccountState.cs
@@ -92,8 +93,11 @@ The authorization server deletes the whole session when a used refresh token com
 
 - Requests that need a renewal meanwhile wait instead of failing, and share one renewal afterwards. This also covers a Mac's dark wakes, when the pollers run for a few seconds.
 - "Answered" means that the new tokens are in the Keychain.
-- After a hold, the authorization server's metadata is fetched again right before the token is sent. A wake without a network therefore fails before the token leaves, and the next request tries again.
+- After a hold, the authorization server's metadata is fetched again right before the token is sent. A wake without a network therefore fails before the token leaves, and the next request tries again. The fetch before a renewal ignores the URL cache, because bsky.social lets the document be cached for 5 minutes.
+- Both apps make their account manager through `GuardedAccounts`, which also makes the guard and the log below, so neither can be left out.
 - On macOS every window renews the session of the account it shows as soon as the Mac wakes, because the access token has likely expired. Windows showing the same account share one renewal. iPadOS waits for the first refused request.
+
+If a sleep notice is followed by neither wake notice, whatever needs a renewal waits until the next announced wake or a restart of the app, without an error or a log entry.
 
 What remains: if the server answers and the connection fails before the answer arrives, the app cannot tell that from a request that never arrived. It sends the same token again, and the session ends with the reason `refreshTokenReplayed`. The same happens when a limit above passes, when the app crashes or is force-quit, and when the Keychain refuses to save before a restart.
 

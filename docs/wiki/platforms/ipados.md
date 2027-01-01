@@ -1,12 +1,13 @@
 ---
 title: Platform — iPadOS
 type: platform
-updated: 2026-12-20
+updated: 2027-01-02
 sources:
   - docs/adr/0003-app-icon.md
   - design/app-icon/generate-appicon.py
   - apps/ipados/Views/LoginView.swift
   - docs/adr/0008-ipados.md
+  - core/Sources/PlatformApple/GuardedAccounts.swift
   - core/Sources/BlueskyCore/Models/Timeline.swift
   - apps/ipados/Workspace/UserDefaultsConversationStore.swift
   - docs/adr/0012-ipados-parity.md
@@ -58,7 +59,7 @@ xcodebuild build -scheme YoruMimizukuPad -project YoruMimizuku.xcodeproj -destin
 
 ## Architecture
 
-The iPadOS app attaches directly to the Swift packages, matching the macOS shape. `RootView` builds the shared `AccountManager`
+The iPadOS app attaches directly to the Swift packages, matching the macOS shape. `RootView` builds the shared `AccountManager` through `GuardedAccounts`
 over `KeychainStorage`, wires `LoginViewModel` to an iPadOS
 `ASWebAuthenticationSession`, and creates scene-local `TimelineViewModel`,
 `NotificationsViewModel`, and `WorkspaceModel` instances. Each iPad scene owns its

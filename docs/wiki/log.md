@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2027-01-02 update (metadata before a renewal, accounts of the apps)
+
+- sources: `docs/adr/0029-hold-token-renewals.md`, `core/Sources/BlueskyCore/OAuth/SessionRefresher.swift`, `core/Sources/PlatformApple/GuardedAccounts.swift`
+- updated: [[oauth-flow]], [[ipados]]
+- note: The metadata fetch before a renewal ignores the URL cache, so a wake without a network no longer sends the token. Both apps make their accounts through `GuardedAccounts`. Recorded what happens when no wake notice comes.
+
 ## 2027-01-01 update (renewals held around sleep and quitting)
 
 - sources: `docs/adr/0029-hold-token-renewals.md`, `core/Sources/BlueskyCore/OAuth/RefreshGate.swift`, `core/Sources/PlatformApple/SessionGuard.swift`, `core/Sources/PlatformApple/SessionLog.swift`
