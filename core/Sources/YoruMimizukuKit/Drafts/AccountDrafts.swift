@@ -19,7 +19,7 @@ public final class AccountDrafts: ObservableObject {
     private var opened: [UUID: ComposerDraft] = [:]
     private var retiring: [UUID: ComposerDraft] = [:]
     private var strandedQueue: [ComposerDraft] = []
-    private var deleting: [UUID: Task<Void, Error>] = [:]
+    private var deleting: [UUID: Task<Bool, Error>] = [:]
     private var opening: [UUID: Task<ComposerDraft, Error>] = [:]
     private var reloadGeneration = 0
 
@@ -81,7 +81,7 @@ public final class AccountDrafts: ObservableObject {
     public func open(_ id: UUID) async throws -> ComposerDraft? {
         guard !openIDs.contains(id), retiring[id] == nil,
               !strandedQueue.contains(where: { $0.id == id }) else { return nil }
-        if let deletion = deleting[id] { try await deletion.value }
+        if let deletion = deleting[id] { _ = try await deletion.value }
         guard !openIDs.contains(id), retiring[id] == nil,
               !strandedQueue.contains(where: { $0.id == id }) else { return nil }
         openIDs.insert(id)
@@ -100,17 +100,20 @@ public final class AccountDrafts: ObservableObject {
         return try await task.value
     }
 
-    public func discard(_ id: UUID) async throws {
-        guard !openIDs.contains(id), retiring[id] == nil,
-              !strandedQueue.contains(where: { $0.id == id }) else { return }
-        if let deletion = deleting[id] { try await deletion.value; return }
-        let task = Task {
+    public func discard(_ summary: DraftSummary) async throws -> Bool {
+        let id = summary.id
+        guard !openIDs.contains(id), retiring[id] == nil, deleting[id] == nil,
+              !strandedQueue.contains(where: { $0.id == id }) else { return false }
+        let task = Task { () throws -> Bool in
             defer { deleting[id] = nil }
+            let current = try await store.list(account: account)
+            guard current.drafts.first(where: { $0.id == id })?.savedAt == summary.savedAt else { return false }
             try await store.delete(id, account: account)
             await reload()
+            return true
         }
         deleting[id] = task
-        try await task.value
+        return try await task.value
     }
 
     public func takeStranded() -> ComposerDraft? {
@@ -122,16 +125,24 @@ public final class AccountDrafts: ObservableObject {
         return model
     }
 
-    func settle() async -> [ComposerDraft] {
+    func settle(excluding excluded: Set<UUID> = []) async -> [ComposerDraft] {
+        var failures: [ComposerDraft] = []
         repeat {
-            var failures: [ComposerDraft] = []
             for task in Array(opening.values) { _ = try? await task.value }
             let models = Array(opened.values) + Array(retiring.values) + strandedQueue
-            for model in models { if !(await model.settle()) { failures.append(model) } }
+            let skipped = excluded.union(failures.map(\.id))
+            for model in models where !skipped.contains(model.id) {
+                if !(await model.settle()) { failures.append(model) }
+            }
             for task in Array(deleting.values) { _ = try? await task.value }
-            if !failures.isEmpty { return failures }
-        } while needsSettling
-        return []
+        } while needsSettling(excluding: excluded.union(failures.map(\.id)))
+        return failures
+    }
+
+    func needsSettling(excluding excluded: Set<UUID>) -> Bool {
+        !opening.isEmpty || !deleting.isEmpty ||
+            (Array(opened.values) + Array(retiring.values) + strandedQueue)
+                .contains { !excluded.contains($0.id) && $0.needsSettling }
     }
 
     var needsSettling: Bool {
@@ -172,11 +183,12 @@ public final class DraftCenter {
     public var needsSettling: Bool { accounts.values.contains { $0.needsSettling } }
 
     public func settle() async -> [ComposerDraft] {
+        var failures: [ComposerDraft] = []
         repeat {
-            var failures: [ComposerDraft] = []
-            for drafts in Array(accounts.values) { failures += await drafts.settle() }
-            if !failures.isEmpty { return failures }
-        } while needsSettling
-        return []
+            for drafts in Array(accounts.values) {
+                failures += await drafts.settle(excluding: Set(failures.map(\.id)))
+            }
+        } while accounts.values.contains { $0.needsSettling(excluding: Set(failures.map(\.id))) }
+        return failures
     }
 }

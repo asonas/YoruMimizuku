@@ -8,7 +8,7 @@ struct DraftsPopover: View {
     var onOpen: (UUID) -> Void
     var onFailure: (String) -> Void
     @EnvironmentObject private var theme: ThemeStore
-    @State private var discarding: UUID?
+    @State private var discarding: DraftSummary?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,13 +30,17 @@ struct DraftsPopover: View {
         .background(theme.surfaceElevated)
         .alert("下書きを破棄しますか？", isPresented: Binding(
             get: { discarding != nil }, set: { if !$0 { discarding = nil } }
-        ), presenting: discarding) { id in
+        ), presenting: discarding) { summary in
             Button("編集を続ける", role: .cancel) { discarding = nil }
                 .keyboardShortcut(.defaultAction)
             Button("破棄する", role: .destructive) {
                 discarding = nil
                 Task {
-                    do { try await drafts.discard(id) }
+                    do {
+                        if try await !drafts.discard(summary) {
+                            onFailure("別のウィンドウで変わったため、破棄しませんでした")
+                        }
+                    }
                     catch { onFailure("下書きを破棄できませんでした") }
                 }
             }
@@ -61,7 +65,7 @@ struct DraftsPopover: View {
             } else {
                 ForEach(Array(drafts.listing.drafts.enumerated()), id: \.element.id) { index, summary in
                     DraftPopoverRow(summary: summary, now: now, isOpen: drafts.openIDs.contains(summary.id),
-                                    onOpen: { onOpen(summary.id) }, onDiscard: { discarding = summary.id })
+                                    onOpen: { onOpen(summary.id) }, onDiscard: { discarding = summary })
                     if index < drafts.listing.drafts.count - 1 {
                         Rectangle().fill(theme.hairline).frame(height: 1)
                     }

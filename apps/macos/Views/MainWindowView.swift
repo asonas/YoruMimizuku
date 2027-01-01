@@ -56,6 +56,7 @@ struct MainWindowView: View {
     @State private var lightbox: ImageGallery?
     /// The composer sheet's draft session; non-nil while the sheet is open.
     @State private var composer: ComposerDraft?
+    @State private var openingDraft: Task<Void, Never>?
 
     /// The reference "now" for every relative timestamp ("32m") in the window.
     /// Driven by `clock` below so the displayed ages advance; a captured constant
@@ -117,6 +118,7 @@ struct MainWindowView: View {
             unread.open(accountDID, window: windowID)
         }
         .onDisappear {
+            openingDraft?.cancel()
             unread.close(accountDID, window: windowID)
             notifications.stopPolling()
             if case let .author(tab) = detailPane.current { tab.model.stopPolling() }
@@ -125,7 +127,10 @@ struct MainWindowView: View {
             workspace.search?.model.stopPolling()
         }
         .onReceive(clock) { now = $0 }
-        .task { await drafts.reload(); reopenStranded() }
+        .task {
+            await drafts.reload()
+            if !Task.isCancelled { reopenStranded() }
+        }
         .onReceive(drafts.$stranded.receive(on: RunLoop.main)) { stranded in
             if stranded != nil { reopenStranded() }
         }
@@ -529,7 +534,11 @@ struct MainWindowView: View {
     }
 
     private func present(_ draft: ComposerDraft, refreshing refresh: @escaping @MainActor () async -> Void) {
-        draft.onPosted = { composer = nil; Task { await refresh() } }
+        draft.onPosted = { [weak draft] in
+            if let draft, composer === draft { composer = nil }
+            Task { await refresh() }
+        }
+        draft.onPostedEarlierVersion = { Task { await refresh() } }
         draft.onDraftLeftBehind = { toastCenter.show("投稿済みですが、下書きを削除できませんでした") }
         composer = draft
     }
@@ -545,15 +554,18 @@ struct MainWindowView: View {
 
     private func openDraft(_ id: UUID) {
         guard composer == nil else { return }
-        Task {
+        openingDraft?.cancel()
+        openingDraft = Task {
             do {
                 guard let draft = try await drafts.open(id) else {
                     toastCenter.show("この下書きは別のウィンドウで編集中です")
                     return
                 }
-                guard composer == nil else { await draft.leave(); return }
+                guard !Task.isCancelled, composer == nil else { await draft.leave(); return }
                 presentSaved(draft)
-            } catch { toastCenter.show("下書きを開けませんでした") }
+            } catch {
+                if !Task.isCancelled { toastCenter.show("下書きを開けませんでした") }
+            }
         }
     }
 

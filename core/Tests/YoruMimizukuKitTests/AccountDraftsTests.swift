@@ -3,6 +3,43 @@ import XCTest
 
 @MainActor
 final class AccountDraftsTests: XCTestCase {
+    func testDiscardKeepsNewerSavedVersion() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
+        let saved = SavedDraft(account: "a", savedAt: .distantPast, text: "old")
+        try await store.save(saved)
+        let summary = try await store.list(account: "a").drafts[0]
+        var newer = saved
+        newer.savedAt = .distantFuture
+        newer.text = "new"
+        try await store.save(newer)
+        try await center.drafts(for: "a").discard(summary)
+        let records = await store.snapshot()
+        XCTAssertEqual(records[saved.id]?.text, "new")
+    }
+    func testFailureStillSettlesOtherLateEdits() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let account = center.drafts(for: "a")
+        let deleted = account.compose(text: "delete")
+        _ = await deleted.close()
+        let good = account.compose(text: "first")
+        let bad = account.compose(text: "fails")
+        await store.breakSave(bad.id)
+        await store.holdDelete()
+        let deletion = Task { try await account.discard(try await store.list(account: "a").drafts.first { $0.id == deleted.id }!) }
+        try await draftEventually { await store.isDeleting() }
+        let settling = Task { await center.settle() }
+        try await draftEventually { good.status == .saved && !good.needsSettling }
+        good.composer.text = "late"
+        await store.releaseDelete()
+        try await deletion.value
+        let failures = await settling.value
+        let saved = await store.snapshot()
+        XCTAssertEqual(saved[good.id]?.text, "late")
+        XCTAssertEqual(failures.map(\.id), [bad.id])
+        good.abandon(); bad.abandon()
+    }
     func testFailedListingDeletionDoesNotBecomeFailedSave() async throws {
         let store = DraftTestStore()
         let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
@@ -10,9 +47,9 @@ final class AccountDraftsTests: XCTestCase {
         let draft = account.compose(text: "text")
         _ = await draft.close()
         await store.holdDelete()
-        await store.setBroken(true)
-        let deleting = Task { try? await account.discard(draft.id) }
+        let deleting = Task { try? await account.discard(try await store.list(account: "a").drafts.first { $0.id == draft.id }!) }
         try await draftEventually { await store.isDeleting() }
+        await store.setBroken(true)
         let settling = Task { await center.settle() }
         await store.releaseDelete()
         await deleting.value
@@ -177,12 +214,12 @@ final class AccountDraftsTests: XCTestCase {
         let account = center.drafts(for: "a")
         let draft = account.compose(text: "a")
         _ = await draft.save()
-        try await account.discard(draft.id)
+        try await account.discard(try await store.list(account: "a").drafts.first { $0.id == draft.id }!)
         var snapshot = await store.snapshot()
         XCTAssertNotNil(snapshot[draft.id])
         _ = await draft.close()
         await store.holdDelete()
-        let deleting = Task { try await account.discard(draft.id) }
+        let deleting = Task { try await account.discard(try await store.list(account: "a").drafts.first { $0.id == draft.id }!) }
         try await draftEventually { await store.isDeleting() }
         var done = false
         let settling = Task { let result = await center.settle(); done = true; return result }

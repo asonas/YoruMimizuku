@@ -19,7 +19,6 @@ struct ComposerView: View {
     @State private var confirmingDiscard = false
     @State private var closeFailed = false
     @State private var discardError: String?
-    @State private var isClosing = false
 
     init(draft: ComposerDraft, authorAvatarURL: URL? = nil, onClose: @escaping () -> Void) {
         self.draft = draft
@@ -54,7 +53,7 @@ struct ComposerView: View {
                     }
                     .buttonStyle(.plain)
                     .help("下書きを破棄").accessibilityLabel("下書きを破棄")
-                    .disabled(model.isSubmitting || isClosing)
+                    .disabled(model.isSubmitting || draft.isClosing)
                 }
                 Button(action: close) {
                     Icon(.x, size: 16)
@@ -64,7 +63,7 @@ struct ComposerView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("閉じる")
                 .help("閉じる")
-                .disabled(model.isSubmitting || isClosing)
+                .disabled(model.isSubmitting || draft.isClosing)
             }
             .foregroundStyle(theme.link)
             HStack(alignment: .top, spacing: 10) {
@@ -96,6 +95,10 @@ struct ComposerView: View {
                 videoStrip
             }
             composerFooter
+            if draft.hasSentEarlierVersion {
+                Text("投稿しました。送信中に変えた内容は、ここに残っています。")
+                    .font(.appSize(12)).foregroundStyle(theme.secondaryText)
+            }
             if draft.missingAttachments > 0 {
                 Text("読めない添付 \(draft.missingAttachments) 件を除いて開きました。")
                     .font(.appSize(12)).foregroundStyle(theme.secondaryText)
@@ -194,7 +197,7 @@ struct ComposerView: View {
             }
             .buttonStyle(ComposerSendStyle())
             .fixedSize()
-            .disabled(!model.canSubmit)
+            .disabled(!model.canSubmit || draft.isClosing)
         }
     }
 
@@ -261,17 +264,15 @@ struct ComposerView: View {
     }
 
     private func submitIfPossible() {
-        guard model.canSubmit else { return }
+        guard model.canSubmit, !draft.isClosing else { return }
         Task { await draft.submit() }
     }
 
     private func close() {
-        guard !model.isSubmitting, !isClosing else { return }
-        isClosing = true
+        guard !model.isSubmitting, !draft.isClosing else { return }
         Task {
             if await draft.close() { onClose() }
             else { closeFailed = true }
-            isClosing = false
         }
     }
 
@@ -368,6 +369,7 @@ struct ComposerView: View {
         guard case let .success(urls) = result, let url = urls.first, model.canAddVideo else { return }
         Task {
             guard let loaded = await VideoAttachment.load(url: url) else { return }
+            guard model.images.isEmpty, model.video == nil else { return }
             model.video = loaded.video
             videoPoster = loaded.poster
         }

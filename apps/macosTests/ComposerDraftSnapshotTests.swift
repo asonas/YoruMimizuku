@@ -6,6 +6,29 @@ import YoruMimizukuKit
 
 @MainActor
 final class ComposerDraftSnapshotTests: XCTestCase {
+    func testPostedEarlierVersion() async throws {
+        let store = DraftFixtureStore()
+        let submitter = EarlierVersionSnapshotSubmitter()
+        let center = DraftCenter(store: store, now: { Date(timeIntervalSince1970: 1_798_800_000) },
+                                 wait: { _ in throw CancellationError() }, makeSubmitter: { _ in submitter })
+        let draft = center.drafts(for: DraftFixtures.account).compose(text: "投稿した文章")
+        let posting = Task { await draft.submit() }
+        while !(await submitter.isWaiting) { await Task.yield() }
+        draft.composer.text += "。送信中に書き足した文章です。"
+        await submitter.release()
+        await posting.value
+        XCTAssertTrue(draft.hasSentEarlierVersion)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            let (window, host) = DraftFixtures.window(ComposerView(draft: draft) {}, width: 460, appearance: appearance)
+            defer { window.close() }
+            var rendered: NSImage?
+            window.appearance!.performAsCurrentDrawingAppearance {
+                rendered = SnapshotRendering.pinnedScaleImage(of: host)
+            }
+            assertSnapshot(of: try XCTUnwrap(rendered), as: .image(perceptualPrecision: 0.98),
+                           named: "earlier" + (appearance == .darkAqua ? "-dark" : ""))
+        }
+    }
     func testSavedAndFailed() async throws {
         let url = CatalogFixtures.imageURL("sample-wide")
         let data = try Data(contentsOf: url)
@@ -37,5 +60,15 @@ final class ComposerDraftSnapshotTests: XCTestCase {
                                named: (failed ? "failed" : "saved") + (appearance == .darkAqua ? "-dark" : ""))
             }
         }
+    }
+}
+
+private actor EarlierVersionSnapshotSubmitter: PostSubmitting {
+    private var continuation: CheckedContinuation<Void, Never>?
+    var isWaiting: Bool { continuation != nil }
+    func release() { continuation?.resume(); continuation = nil }
+    func submit(_ draft: PostDraft) async throws -> PostResult {
+        await withCheckedContinuation { continuation = $0 }
+        return PostResult(uri: "at://snapshot/post", cid: "snapshot")
     }
 }

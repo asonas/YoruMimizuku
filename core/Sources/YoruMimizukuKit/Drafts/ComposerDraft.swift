@@ -11,6 +11,9 @@ public final class ComposerDraft: ObservableObject, Identifiable {
     public let videoURL: URL?
     public let missingAttachments: Int
     public var onPosted: (() -> Void)?
+    public var onPostedEarlierVersion: (() -> Void)?
+    @Published public private(set) var hasSentEarlierVersion = false
+    private var submittedContents: Contents?
     public var onDraftLeftBehind: (() -> Void)?
 
     private struct Contents: Equatable {
@@ -45,6 +48,8 @@ public final class ComposerDraft: ObservableObject, Identifiable {
     private var writing: Task<Bool, Never>?
     private var posting: Task<Void, Never>?
     private var discarding: Task<Bool, Never>?
+    private var closing: Task<Bool, Never>?
+    public var isClosing: Bool { closing != nil }
     private var ended = false
     private var posted = false
     private var deletionInProgress = false
@@ -84,6 +89,11 @@ public final class ComposerDraft: ObservableObject, Identifiable {
         composer.onPosted = { [weak self] in
             guard let self else { return }
             self.posted = true
+            if self.contents != self.submittedContents && self.composer.hasUnsavedContent {
+                self.hasSentEarlierVersion = true
+                self.onPostedEarlierVersion?()
+                return
+            }
             self.end()
             self.onPosted?()
         }
@@ -153,6 +163,17 @@ public final class ComposerDraft: ObservableObject, Identifiable {
     }
 
     public func close() async -> Bool {
+        if let closing { return await closing.value }
+        objectWillChange.send()
+        let task = Task {
+            defer { self.objectWillChange.send(); self.closing = nil }
+            return await self.closeSession()
+        }
+        closing = task
+        return await task.value
+    }
+
+    private func closeSession() async -> Bool {
         if let discarding { return await discarding.value }
         if let posting { await posting.value }
         while !ended {
@@ -214,11 +235,15 @@ public final class ComposerDraft: ObservableObject, Identifiable {
     }
 
     public func submit() async {
+        guard closing == nil else { return }
         if let posting { await posting.value; return }
         guard !ended, !deletionInProgress else { return }
+        hasSentEarlierVersion = false
+        posted = false
+        submittedContents = contents
         let task = Task {
             await composer.submit()
-            if posted {
+            if posted && !hasSentEarlierVersion {
                 if let writing { _ = await writing.value }
                 do {
                     try await store.delete(id, account: account)
