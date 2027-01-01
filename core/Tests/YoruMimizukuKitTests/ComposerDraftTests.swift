@@ -2,6 +2,46 @@ import XCTest
 import Combine
 @testable import YoruMimizukuKit
 
+/// Unlike DraftTestStore, this stays on the main actor so tests decide the order of every step.
+@MainActor
+final class DraftTestDisk: DraftStoring {
+    enum Operation: String { case list, read, save, delete }
+    var drafts: [UUID: SavedDraft] = [:]
+    private let step: @MainActor (Operation) async throws -> Void
+
+    init(step: @escaping @MainActor (Operation) async throws -> Void) {
+        self.step = step
+    }
+
+    func list(account: String) async throws -> DraftListing {
+        try await step(.list)
+        let records = drafts.values.filter { $0.account == account }.sorted {
+            if $0.savedAt != $1.savedAt { return $0.savedAt > $1.savedAt }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+        return DraftListing(drafts: records.map {
+            DraftSummary(id: $0.id, savedAt: $0.savedAt, kind: .post, text: $0.text,
+                         imageCount: $0.images.count, hasVideo: $0.video != nil, thumbnailURL: nil)
+        })
+    }
+
+    func read(_ id: UUID, account: String) async throws -> OpenedDraft {
+        try await step(.read)
+        guard let draft = drafts[id], draft.account == account else { throw CocoaError(.fileReadNoSuchFile) }
+        return OpenedDraft(draft: draft)
+    }
+
+    func save(_ draft: SavedDraft) async throws {
+        try await step(.save)
+        drafts[draft.id] = draft
+    }
+
+    func delete(_ id: UUID, account: String) async throws {
+        try await step(.delete)
+        if drafts[id]?.account == account { drafts[id] = nil }
+    }
+}
+
 actor DraftTestStore: DraftStoring {
     var drafts: [UUID: SavedDraft] = [:]
     var broken = false
@@ -122,6 +162,70 @@ actor DraftTestSubmitter: PostSubmitting {
 
 @MainActor
 final class ComposerDraftTests: XCTestCase {
+    func testTextTypedAtAnyMomentOfACloseIsKept() async {
+        // Turns usually visit successive close gaps, but shared-thread scheduling can delay each await.
+        // A second letter after every pause catches a close that looks again only once.
+        for state in ["empty", "unsaved", "saved"] {
+            var typedAfterSave = false
+            var pauseReachedEnd = false
+            for pause in 0..<100 {
+                var secondArrivedAfterEnd = false
+                var reachedEnd = false
+                for moment in 0..<100 {
+                    let context = "state=\(state) pause=\(pause) moment=\(moment)"
+                    let store = DraftTestDisk { _ in
+                        for _ in 0..<3 { await Task.yield() }
+                    }
+                    let center = DraftCenter(store: store, wait: { _ in throw CancellationError() },
+                                             makeSubmitter: { _ in DraftTestSubmitter() })
+                    let account = center.drafts(for: "a")
+                    let draft = account.compose(text: state == "empty" ? "" : "a")
+                    if state == "saved" {
+                        let saved = await draft.save()
+                        XCTAssertTrue(saved, context)
+                    }
+                    var lastText = draft.composer.text
+                    var firstArrivedWhileOpen = false
+                    var secondArrivedWhileOpen = false
+                    let typing = Task { @MainActor in
+                        for _ in 0..<moment { await Task.yield() }
+                        if account.openIDs.contains(draft.id) {
+                            firstArrivedWhileOpen = true
+                            if draft.isClosing && draft.status == .saved { typedAfterSave = true }
+                            draft.composer.text.append("x")
+                            lastText = draft.composer.text
+                        }
+                        for _ in 0..<pause { await Task.yield() }
+                        if account.openIDs.contains(draft.id) {
+                            secondArrivedWhileOpen = true
+                            if draft.isClosing && draft.status == .saved { typedAfterSave = true }
+                            draft.composer.text.append("y")
+                            lastText = draft.composer.text
+                        }
+                    }
+                    let closed = await draft.close()
+                    await typing.value
+                    XCTAssertTrue(closed, context)
+                    XCTAssertEqual(store.drafts[draft.id]?.text, lastText.isEmpty ? nil : lastText, context)
+                    if moment == 0 { secondArrivedAfterEnd = !secondArrivedWhileOpen }
+                    if !firstArrivedWhileOpen {
+                        reachedEnd = true
+                        break
+                    }
+                }
+                XCTAssertTrue(reachedEnd, "Sweep reached its cap: state=\(state) pause=\(pause)")
+                if pause >= 19 && secondArrivedAfterEnd {
+                    pauseReachedEnd = true
+                    break
+                }
+            }
+            XCTAssertTrue(pauseReachedEnd, "Pause sweep reached its cap: state=\(state)")
+            if state == "unsaved" {
+                XCTAssertTrue(typedAfterSave, "No input reached the saved close gap: state=\(state)")
+            }
+        }
+    }
+
     func testFailedPostRestoresClearedSubmissionAndKeepsSavedVersion() async throws {
         for previouslySaved in [false, true] {
             for video in [false, true] {
