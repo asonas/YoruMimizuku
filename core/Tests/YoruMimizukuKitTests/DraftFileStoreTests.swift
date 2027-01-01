@@ -2,6 +2,89 @@ import XCTest
 @testable import YoruMimizukuKit
 
 final class DraftFileStoreTests: XCTestCase {
+    func testRandomFailuresKeepTheLastSavedVersion() async throws {
+        // Widen this range when the drafts code changes.
+        let seeds: ClosedRange<UInt64> = 1...30
+        for seed in seeds {
+            var random = DraftTestRandom(seed: seed)
+            let folder = root()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var committed: [UUID: SavedDraft] = [:]
+            var editing = (0..<3).map {
+                SavedDraft(account: $0 == 2 ? "b" : "a", savedAt: Date(timeIntervalSince1970: 0))
+            }
+            var log: [String] = []
+            for step in 1...25 {
+                let index = Int.random(in: editing.indices, using: &random)
+                let failAt = Bool.random(using: &random) ? Int.random(in: 1...9, using: &random) : nil
+                let permanent = Bool.random(using: &random)
+                let fault = DraftFileFault(failAt: failAt, permanent: permanent)
+                let store = DraftFileStore(root: folder, files: fault.files)
+                let deleting = Int.random(in: 0..<6, using: &random) == 0
+                var succeeded = false
+                if deleting {
+                    do {
+                        try await store.delete(editing[index].id, account: editing[index].account)
+                        committed[editing[index].id] = nil
+                        succeeded = true
+                    } catch {}
+                } else {
+                    randomlyEdit(&editing[index], step: step, random: &random)
+                    do {
+                        try await store.save(editing[index])
+                        committed[editing[index].id] = editing[index]
+                        succeeded = true
+                    } catch {}
+                }
+                log.append("\(deleting ? "delete" : "save") draft=\(index) images=\(editing[index].images.count) failAt=\(failAt.map(String.init) ?? "none") permanent=\(permanent) succeeded=\(succeeded)")
+                let context = "seed=\(seed) step=\(step)\n\(log.suffix(6).joined(separator: "\n"))"
+                var problems: [String] = []
+                let fresh = DraftFileStore(root: folder)
+                for account in ["a", "b"] {
+                    do {
+                        let listing = try await fresh.list(account: account)
+                        let expected = Set(committed.values.filter { $0.account == account }.map(\.id))
+                        if Set(listing.drafts.map(\.id)) != expected { problems.append("Wrong listing for account=\(account)") }
+                        if !listing.unreadable.isEmpty { problems.append("Unreadable drafts for account=\(account)") }
+                    } catch {
+                        problems.append("Could not list account=\(account): \(error)")
+                    }
+                }
+                for draft in editing {
+                    let opened = try? await fresh.read(draft.id, account: draft.account)
+                    if opened?.draft != committed[draft.id] { problems.append("Wrong version for draft=\(draft.id)") }
+                    if committed[draft.id] != nil {
+                        if opened?.missingAttachments != 0 { problems.append("Missing attachments for draft=\(draft.id)") }
+                    }
+                }
+                if !problems.isEmpty {
+                    XCTFail("\(context)\n\(problems.joined(separator: " | "))")
+                    return
+                }
+            }
+        }
+    }
+
+    private func randomlyEdit(_ draft: inout SavedDraft, step: Int, random: inout DraftTestRandom) {
+        draft.text = "t\(step)"
+        draft.savedAt = Date(timeIntervalSince1970: Double(step))
+        switch Int.random(in: 0..<5, using: &random) {
+        case 0 where draft.images.count < 4:
+            let count = Int.random(in: 1...40, using: &random)
+            let data = Data((0..<count).map { _ in UInt8.random(in: 0...255, using: &random) })
+            let mimeType = ["image/png", "image/jpeg", "image/heic"].randomElement(using: &random)!
+            draft.images.append(ComposeImage(data: data, mimeType: mimeType, alt: "a\(step)"))
+        case 1 where !draft.images.isEmpty:
+            draft.images.removeFirst()
+        case 2 where !draft.images.isEmpty:
+            draft.images[0].alt = "alt\(step)"
+        case 3:
+            draft.images.shuffle(using: &random)
+        default:
+            break
+        }
+    }
+
     func testUnreadableAttachmentFailsOpenWithoutChangingFiles() async throws {
         for hasVideo in [false, true] {
             let root = root()
