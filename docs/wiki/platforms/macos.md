@@ -118,7 +118,7 @@ Real-window verification of ⇧⌘N, window titles in Mission Control/Window men
 
 ## Quitting with a sheet open
 
-AppKit ignores a quit request while a window has a sheet. `AppDelegate` handles the quit event itself (the Dock, log-out and Sparkle send it): it lets every window be terminated while modal and then terminates, and `applicationShouldTerminate` waits for unsaved drafts. Ending the sheet first does not work, because SwiftUI attaches it again before the next run-loop turn. ⌘Q does not go through this handler and still does nothing while a sheet is open (`apps/macos/AppDelegate.swift`, `0028-macos-drafts.md`).
+AppKit ignores a quit request while a window has a sheet. `AppDelegate` handles the quit event itself (the Dock, log-out and Sparkle send it): it lets every window be terminated while modal and then terminates, and `applicationShouldTerminate` waits for unsaved drafts. Another quit event during that wait is ignored, because a second `terminate` ends the app without the answer. Ending the sheet first does not work, because SwiftUI attaches it again before the next run-loop turn. ⌘Q does not go through this handler and still does nothing while a sheet is open (`apps/macos/AppDelegate.swift`, `0028-macos-drafts.md`).
 
 ## App icon
 

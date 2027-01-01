@@ -12,6 +12,10 @@ import YoruMimizukuKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var quitGuard: QuitGuard?
+    var terminate: @MainActor () -> Void = { NSApp.terminate(nil) }
+    var replyToTermination: @MainActor (NSApplication, Bool) -> Void = {
+        $0.reply(toApplicationShouldTerminate: $1)
+    }
     private var terminationPending = false
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -21,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             let allowed = await quitGuard.mayQuit()
             terminationPending = false
-            sender.reply(toApplicationShouldTerminate: allowed)
+            replyToTermination(sender, allowed)
         }
         return .terminateLater
     }
@@ -56,7 +60,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ event: NSAppleEventDescriptor,
         withReply reply: NSAppleEventDescriptor
     ) {
+        requestQuit()
+    }
+
+    func requestQuit() {
+        // A second terminate while the first waits for its answer ends the app at
+        // once, and the unsaved text with it.
+        guard !terminationPending else { return }
         allowTerminationWithSheets(NSApp.windows)
-        NSApp.terminate(nil)
+        terminate()
     }
 }
