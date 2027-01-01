@@ -1,7 +1,7 @@
 ---
 title: Composing Posts
 type: behavior
-updated: 2026-12-21
+updated: 2027-01-01
 sources:
   - https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/lexicons/app/bsky/feed/post.json
   - https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/lexicons/app/bsky/embed/images.json
@@ -24,10 +24,17 @@ sources:
   - docs/adr/0008-ipados.md
   - docs/adr/0013-compose-image-paste-drop.md
   - docs/adr/0014-compose-video-upload.md
+  - docs/adr/0028-macos-drafts.md
   - core/Sources/YoruMimizukuKit/ComposerViewModel.swift
+  - core/Sources/YoruMimizukuKit/Drafts/DraftFileStore.swift
+  - core/Sources/YoruMimizukuKit/Drafts/ComposerDraft.swift
+  - core/Sources/YoruMimizukuKit/Drafts/AccountDrafts.swift
   - core/Sources/BlueskyCore/XRPC/VideoUploadService.swift
   - core/Sources/BlueskyCore/XRPC/PostService.swift
   - apps/macos/Views/ComposerView.swift
+  - apps/macos/Views/DraftsPopover.swift
+  - apps/macos/QuitGuard.swift
+  - apps/macos/AppDelegate.swift
   - apps/macos/Views/ComposerTextView.swift
   - apps/macos/Media/ImageEncoder.swift
   - apps/macos/Media/ComposerMediaIntake.swift
@@ -60,16 +67,22 @@ features:
     note: "macOS (fileImporter), iPadOS (PhotosPicker) and Windows (FileOpenPicker) attach one video with a poster thumbnail and alt text; upload runs getServiceAuth → video service uploadVideo → getJobStatus poll → app.bsky.embed.video. Windows shows one combined upload/processing status instead of per-phase text, because the C# PostService runs the whole upload as one awaited call with no progress callback ([[windows]])."
   - name: Draft discard confirmation
     macos: full
-    windows: differs
-    ios: full
+    windows: full
+    ios: differs
     android: planned
-    note: "Windows confirms explicit discard and saves on close to protect interrupted work. The Apple sheets confirm cancellation of unsaved work (ComposerPane.xaml.cs, [[windows]])."
-  - name: Per-account drafts and interrupted post recovery
+    note: "macOS and Windows save on close and confirm only an explicit discard. iPadOS keeps no drafts, so its sheet confirms cancellation of unsaved work (`0028-macos-drafts.md`, [[ipados]])."
+  - name: Per-account drafts on the device
+    macos: differs
+    windows: full
+    ios: none
+    android: planned
+    note: "macOS lists drafts in a popover beside the sidebar row, the user's choice, and does not encrypt them; Windows lists them in the timeline column and encrypts them with DPAPI (`0028-macos-drafts.md`). iPadOS is out of that change's scope and keeps the composer in memory ([[ipados]])."
+  - name: Interrupted post recovery
     macos: none
     windows: full
     ios: none
     android: planned
-    note: "The Windows desktop editor deliberately adds device-local drafts and record-key checks to avoid losing work or posting twice. Apple still uses in-memory drafts (DraftStore.cs, ComposerViewModel.swift, [[windows]])."
+    note: "Only Windows keeps an interrupted post's record key and checks the server before sending again. ADR 0028 leaves this out on macOS (`0028-macos-drafts.md`, DraftStore.cs, [[windows]])."
 ---
 
 # Composing Posts
@@ -193,11 +206,24 @@ A `Divider` separates the text-input area (and any reply / quote / image preview
 from the footer controls — the attach button, remaining-character counter, and
 Post button (`apps/macos/Views/ComposerView.swift`, `apps/macos/Views/ComposerTextView.swift`).
 
-## Draft discard protection
+## Drafts on macOS
 
-On Apple platforms a draft has unsaved content when it holds non-blank text, images, or a video; reply or quote targets alone do not count as unsaved content since reopening the composer recreates them. `ComposerViewModel.hasUnsavedContent` exposes this distinction. The Cancel button on [[macos]] or iPad checks this before closing: with unsaved content, it shows a confirmation dialog asking "下書きを破棄しますか？" with "破棄する" (discard) and "編集を続ける" (keep editing) buttons; with nothing unsaved, it closes immediately. Interactive dismissal (Esc on [[macos]], sheet swipe-down on [[ipados]]) is disabled outright whenever there's unsaved content or a submission in flight — that path is simply blocked with no dialog, not routed through the confirmation. While a post submission is in flight, the Cancel button is also disabled, forcing the user to wait for the post to complete or fail. In-flight post cancellation is not implemented; this is a known limitation for future enhancement.
+Since 2027-01-01 [[macos]] keeps an unsent post on the Mac, per account (`0028-macos-drafts.md`). A draft has content when it holds non-blank text, images, or a video. A reply or quote target alone is not kept, since reopening the composer recreates it (`ComposerViewModel.hasUnsavedContent`).
 
-Interactive verification of the Apple dialogs and dismissal gestures is still pending (see [[manual-verification]] P0-4).
+- **Saving.** The composer saves 450 ms after the last change, and before closing or quitting. Its footer shows 「下書きを保存しました」 only while the saved version equals what is on screen, and 「下書きを保存できませんでした」 after a failure (`ComposerDraft.swift`).
+- **Closing.** × and Esc keep the draft and close without asking. Esc during Japanese conversion goes to the input method. If the save fails, the composer stays and asks: 編集を続ける or 保存せずに閉じる. Neither closes while a post is being sent; cancelling a post in flight is not implemented.
+- **Quitting** waits for the saves in every window and account. When all succeed it does not ask. When one fails, it asks once: 編集を続ける or 保存せずに終了 (`QuitGuard.swift`). Quitting from the Dock, by log-out or by an update works with the composer open. ⌘Q does not, as before (`AppDelegate.swift`).
+- **The list.** 下書き in the sidebar opens a popover with the newest draft first ([[app-shell]]). A draft opens with its text, attachments, alt text, and reply or quote target. One being edited in another window is shown dimmed as 「別のウィンドウで編集中」 and cannot be opened twice.
+- **Discarding.** The trash in the list and in the composer asks first: 「下書きを破棄しますか？」.
+- **Posting** always goes to the account the draft belongs to, whichever account its window shows by then. The draft is deleted only after the post succeeds; a failed post keeps it. If the post succeeds but the deletion fails, the app says 「投稿済みですが、下書きを削除できませんでした」. A failed save does not block posting, unlike on Windows, because posting ends the need for the draft.
+- **Accounts.** Drafts are stored apart from the sign-in, so they survive logging out and an expired session. A window lists only its own account's drafts. After a re-login the open composer's draft is in the list. If it could not be saved, the composer opens again instead (`AccountDrafts.swift`).
+- **Files.** `~/Library/Application Support/as.ason.YoruMimizuku/drafts/<DID>/<UUID>/` holds `draft.json` and a copy of each attachment, unencrypted and with no size limit. A draft that cannot be read is counted at the foot of the list with 「Finder で表示」 and never altered. A missing attachment is left out, and the composer says how many were (`DraftFileStore.swift`).
+
+Two limits remain. If the app quits while a post is being sent, the draft stays although the post may exist. The one-line reply field in the detail pane is not saved until it is opened in the composer.
+
+## Draft discard protection on iPadOS
+
+[[ipados]] keeps the composer in memory. Cancel closes at once when there is no content, and otherwise asks 「下書きを破棄しますか？」 with 破棄する and 編集を続ける. Swiping the sheet down is blocked while there is content or a post is being sent, and so is Cancel during a post. Interactive verification is still pending (see [[manual-verification]] P0-4).
 
 ## Windows editor and recovery
 

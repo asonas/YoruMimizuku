@@ -48,13 +48,11 @@ Full verification matrix:
 
 ## P0-4 — Composer draft protection (macOS + iPad)
 
-See [[compose-post]] "Draft discard protection".
+See [[compose-post]] "Drafts on macOS" and "Draft discard protection on iPadOS".
 
 macOS:
-- [ ] An empty composer closes immediately with no dialog
-- [ ] With text or images present, Cancel shows the confirmation dialog ("破棄する" / "編集を続ける")
-- [ ] While a post is submitting, Cancel is disabled, Esc does not dismiss, and control returns after the submission completes or fails
-- [ ] A quote-only or reply-only composer (no other content) closes without a confirmation dialog
+- [ ] With a real input method, Esc during Japanese conversion cancels the conversion and keeps the composer open; the next Esc closes it and keeps the draft
+- [ ] Logging out of the Mac with the composer open keeps the draft and does not stop the log-out
 
 iPad:
 - [ ] With content present, swipe-down-to-dismiss is blocked

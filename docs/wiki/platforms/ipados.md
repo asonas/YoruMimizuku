@@ -243,8 +243,8 @@ together (`Add video upload to composer`); the remaining compose gap is macOS-on
 file import / drag-and-drop attach. Swiping the sheet down to dismiss is blocked
 whenever the draft has unsaved content or a post is submitting — the composer's
 sheet dismiss gesture is the platform-specific HIG fix this protection targets,
-since iPad (unlike macOS) has no title-bar close button to gate; see
-[[compose-post]] for the full discard-confirmation behavior shared with macOS.
+since iPad has no title-bar close button to gate. iPadOS does not save drafts,
+unlike macOS since 2027-01-01; see [[compose-post]].
 
 ## Inline video playback
 

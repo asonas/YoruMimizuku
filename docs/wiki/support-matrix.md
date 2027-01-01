@@ -1,7 +1,7 @@
 ---
 title: Platform Support Matrix
 type: matrix
-updated: 2026-12-31
+updated: 2027-01-01
 sources: []
 ---
 
@@ -56,8 +56,9 @@ Legend: ○ supported (same behavior) · △ limited or OS-specific difference (
 | Post / reply / quote (facets, mention resolution) | ○ | △ | ○ | − |
 | Image attachment (up to 4, alt text) | ○ | ○ | ○ | − |
 | Video attachment (one, alt text, exclusive with images) | ○ | △ | ○ | − |
-| Draft discard confirmation | ○ | △ | ○ | − |
-| Per-account drafts and interrupted post recovery | × | ○ | × | − |
+| Draft discard confirmation | ○ | ○ | △ | − |
+| Per-account drafts on the device | △ | ○ | × | − |
+| Interrupted post recovery | × | ○ | × | − |
 
 ## [[filters]] — Saved-Search Filters
 
@@ -143,8 +144,9 @@ Why a cell is limited (△), differs, unsupported (×), or unverified (?):
 - **Post / reply / quote (facets, mention resolution)** ([[compose-post]]): Windows pins the sender and target in a right-pane editor so readers can keep browsing. macOS and iPadOS use a sheet (MainWindow.Composer.cs, [[app-shell]]).
 - **Image attachment (up to 4, alt text)** ([[compose-post]]): Windows now exposes a per-image alt-text editor with a remove button and WIC downsampling/JPEG re-encode before upload; iPadOS uses PhotosPicker with alt-text fields and JPEG re-encoding ([[ipados]], [[windows]]).
 - **Video attachment (one, alt text, exclusive with images)** ([[compose-post]]): macOS (fileImporter), iPadOS (PhotosPicker) and Windows (FileOpenPicker) attach one video with a poster thumbnail and alt text; upload runs getServiceAuth → video service uploadVideo → getJobStatus poll → app.bsky.embed.video. Windows shows one combined upload/processing status instead of per-phase text, because the C# PostService runs the whole upload as one awaited call with no progress callback ([[windows]]).
-- **Draft discard confirmation** ([[compose-post]]): Windows confirms explicit discard and saves on close to protect interrupted work. The Apple sheets confirm cancellation of unsaved work (ComposerPane.xaml.cs, [[windows]]).
-- **Per-account drafts and interrupted post recovery** ([[compose-post]]): The Windows desktop editor deliberately adds device-local drafts and record-key checks to avoid losing work or posting twice. Apple still uses in-memory drafts (DraftStore.cs, ComposerViewModel.swift, [[windows]]).
+- **Draft discard confirmation** ([[compose-post]]): macOS and Windows save on close and confirm only an explicit discard. iPadOS keeps no drafts, so its sheet confirms cancellation of unsaved work (`0028-macos-drafts.md`, [[ipados]]).
+- **Per-account drafts on the device** ([[compose-post]]): macOS lists drafts in a popover beside the sidebar row, the user's choice, and does not encrypt them; Windows lists them in the timeline column and encrypts them with DPAPI (`0028-macos-drafts.md`). iPadOS is out of that change's scope and keeps the composer in memory ([[ipados]]).
+- **Interrupted post recovery** ([[compose-post]]): Only Windows keeps an interrupted post's record key and checks the server before sending again. ADR 0028 leaves this out on macOS (`0028-macos-drafts.md`, DraftStore.cs, [[windows]]).
 - **Saved-search filters (structured terms, AND/OR)** ([[filters]]): iPadOS can create and browse saved keyword search tabs, but the full structured multi-row editor is not present yet ([[ipados]]).
 - **OS banner + unread badge** ([[notifications]]): macOS supports the numeric Dock badge. Banners are pending. iPadOS has an in-app badge. Windows displays a toast and flashes the taskbar ([[macos]], [[ipados]], [[windows]]).
 - **In-app notification settings (interval / badges)** ([[notifications]]): macOS and Windows expose a 通知 settings section to choose the poll interval (15/30/60/300s) and toggle the unread badge, persisted under the same keys (Windows in AppSettings, applied live to the notifications timer and tab badge); iPadOS has no such settings UI yet ([[windows]], [[ipados]]).

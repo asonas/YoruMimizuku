@@ -1,7 +1,7 @@
 ---
 title: Platform — macOS
 type: platform
-updated: 2026-12-21
+updated: 2027-01-01
 sources:
   - docs/adr/0002-overall-design.md
   - apps/macos/Persistence/FilterFileStore.swift
@@ -16,6 +16,7 @@ sources:
   - docs/adr/0027-windows-csharp-core.md
   - docs/adr/0008-ipados.md
   - docs/adr/0009-sparkle-auto-update.md
+  - docs/adr/0028-macos-drafts.md
   - docs/adr/0003-app-icon.md
   - design/app-icon/generate-appicon.py
   - apps/macos/Views/SidebarView.swift
@@ -24,6 +25,7 @@ sources:
   - apps/macos/Views/NewPostCommand.swift
   - apps/macos/Views/MainWindowView.swift
   - apps/macos/YoruMimizukuApp.swift
+  - apps/macos/AppDelegate.swift
   - mise.toml
   - core/Sources/YoruMimizukuKit/WindowTitle.swift
   - core/Sources/YoruMimizukuKit/WorkspaceModel.swift
@@ -61,7 +63,7 @@ OS touchpoints from the core's ports are implemented in `core/Sources/PlatformAp
 
 ## Persistence
 
-Tokens, the DPoP key and the account index (`accounts.index`) go to the Keychain ([[accounts]]). Settings (theme, display density, font, notifications, update channel) are in `UserDefaults`. Application Support holds the saved filters, one `filters-<DID>.json` per account (`apps/macos/Persistence/FilterFileStore.swift`), and the image disk cache is under Caches ([[architecture]]). The window frame comes back through SwiftUI scene restoration. Nothing else is stored: no tab layout or selection (see "What a window restores" in [[app-shell]]), and no timeline cursor or snapshot. The design put the account index, window/tab layout, display settings, a Jetstream cursor and optional timeline snapshots in Application Support files (`0002-overall-design.md` §10); the account index and the settings live elsewhere as above, and the rest does not ship. SwiftData is not used, to keep persistence reusable across all Swift platforms (`0002-overall-design.md` §10).
+Tokens, the DPoP key and the account index (`accounts.index`) go to the Keychain ([[accounts]]). Settings (theme, display density, font, notifications, update channel) are in `UserDefaults`. Application Support holds the saved filters, one `filters-<DID>.json` per account (`apps/macos/Persistence/FilterFileStore.swift`), and the unsent posts, one folder per draft under `drafts/<DID>` (`0028-macos-drafts.md`, [[compose-post]]). The image disk cache is under Caches ([[architecture]]). The window frame comes back through SwiftUI scene restoration. Nothing else is stored: no tab layout or selection (see "What a window restores" in [[app-shell]]), and no timeline cursor or snapshot. The design put the account index, window/tab layout, display settings, a Jetstream cursor and optional timeline snapshots in Application Support files (`0002-overall-design.md` §10); the account index and the settings live elsewhere as above, and the rest does not ship. SwiftData is not used, to keep persistence reusable across all Swift platforms (`0002-overall-design.md` §10).
 
 ## Timeline rendering: `List`, not `LazyVStack`
 
@@ -113,6 +115,10 @@ The window's title is the selected source (e.g. "フォロー中"), via `.naviga
 Multiple open windows on the same account now live-sync per-window UI settings (theme / display density / font / notification polling): the four settings stores were lifted from `RootView`'s per-window `@StateObject`s to app-level `@StateObject`s owned by `YoruMimizukuApp`, injected via `.environmentObject` into every `WindowGroup(id: "main")` window and the `Settings` scene alike. A change made in one window — or in the Settings window itself — is visible everywhere immediately, since every consumer reads the same `@Published` state rather than independently re-reading `UserDefaults` at its own init; this resolves the cross-window staleness this page previously documented here (plan `2026-07-24-apple-hig-remediation` (git history) S7, `apps/macos/YoruMimizukuApp.swift`, `apps/macos/Views/RootView.swift`). See [[app-shell]] for the cross-platform multi-window matrix entry and for how ⌘, and the sidebar gear now open the settings screen.
 
 Real-window verification of ⇧⌘N, window titles in Mission Control/Window menu/Dock, and per-window account viewing is still pending — see [[manual-verification]] "S4".
+
+## Quitting with a sheet open
+
+AppKit ignores a quit request while a window has a sheet. `AppDelegate` handles the quit event itself (the Dock, log-out and Sparkle send it): it lets every window be terminated while modal and then terminates, and `applicationShouldTerminate` waits for unsaved drafts. Ending the sheet first does not work, because SwiftUI attaches it again before the next run-loop turn. ⌘Q does not go through this handler and still does nothing while a sheet is open (`apps/macos/AppDelegate.swift`, `0028-macos-drafts.md`).
 
 ## App icon
 

@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2027-01-01 update (macOS drafts)
+
+- sources: `docs/adr/0028-macos-drafts.md`, `core/Sources/YoruMimizukuKit/Drafts/`, `apps/macos/Views/DraftsPopover.swift`, `apps/macos/QuitGuard.swift`, `apps/macos/AppDelegate.swift`
+- updated: [[compose-post]], [[app-shell]], [[macos]], [[ipados]], [[manual-verification]], [[design-system]]
+- note: macOS keeps unsent posts per account and lists them from the sidebar. Quitting from the Dock now works while the composer is open. The popover list and the unencrypted files are recorded as deliberate differences from Windows.
+
 ## 2026-12-31 update (macOS gaps and scrolling)
 
 - sources: `core/Sources/YoruMimizukuKit/FeedRows.swift`, `apps/macos/Views/ReadingScroller.swift`
