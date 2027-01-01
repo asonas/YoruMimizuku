@@ -306,15 +306,9 @@ public struct PostService: Sendable {
     }
 
     private func refresh(issuer: URL, refreshToken: String) async throws -> TokenResponse {
-        let metadataResolver = self.metadataResolver
-        let sender = self.sender
-        let config = self.config
-        return try await refreshGate.refresh(using: refreshToken) {
-            let metadata = try await metadataResolver.authorizationServer(issuer: issuer)
-            return try await TokenService(sender: sender).requestToken(
-                metadata: metadata, config: config, grant: .refresh(refreshToken: refreshToken)
-            )
-        }
+        try await SessionRefresher(
+            sender: sender, metadataResolver: metadataResolver, config: config, refreshGate: refreshGate
+        ).refresh(issuer: issuer, refreshToken: refreshToken)
     }
 
     static func decode<T: Decodable>(_ response: HTTPResponse) throws -> T {
