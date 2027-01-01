@@ -8,6 +8,11 @@ actor DraftFixtureStore: DraftStoring {
     var records: [UUID: SavedDraft]
     var fails = false
     var saves = 0
+    private var saveWaiter: CheckedContinuation<Void, Never>?
+    private var holdsSave = false
+    func holdSave() { holdsSave = true }
+    var isSaving: Bool { saveWaiter != nil }
+    func releaseSave() { holdsSave = false; saveWaiter?.resume(); saveWaiter = nil }
 
     init(records: [SavedDraft] = [], listing: DraftListing = DraftListing()) {
         self.records = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
@@ -20,7 +25,8 @@ actor DraftFixtureStore: DraftStoring {
         guard let record = records[id] else { throw CocoaError(.fileReadNoSuchFile) }
         return OpenedDraft(draft: record)
     }
-    func save(_ draft: SavedDraft) throws {
+    func save(_ draft: SavedDraft) async throws {
+        if holdsSave { await withCheckedContinuation { saveWaiter = $0 } }
         if fails { throw CocoaError(.fileWriteUnknown) }
         records[draft.id] = draft
         saves += 1

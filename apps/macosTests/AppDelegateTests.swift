@@ -4,6 +4,30 @@ import YoruMimizukuKit
 
 @MainActor
 final class AppDelegateTests: XCTestCase {
+    func testRequestQuitAllowsParentAndSheetBeforeTerminate() {
+        let parent = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        let sheet = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        parent.isReleasedWhenClosed = false
+        sheet.isReleasedWhenClosed = false
+        parent.beginSheet(sheet)
+        defer { parent.endSheet(sheet); sheet.close(); parent.close() }
+        XCTAssertTrue(NSApplication.shared.windows.contains { $0 === parent })
+        XCTAssertTrue(NSApplication.shared.windows.contains { $0 === sheet })
+        parent.preventsApplicationTerminationWhenModal = true
+        sheet.preventsApplicationTerminationWhenModal = true
+        let delegate = AppDelegate()
+        var calls = 0
+        delegate.terminate = {
+            calls += 1
+            XCTAssertFalse(parent.preventsApplicationTerminationWhenModal)
+            XCTAssertFalse(sheet.preventsApplicationTerminationWhenModal)
+        }
+        delegate.requestQuit()
+        XCTAssertEqual(calls, 1)
+        XCTAssertFalse(parent.preventsApplicationTerminationWhenModal)
+        XCTAssertFalse(sheet.preventsApplicationTerminationWhenModal)
+    }
+
     func testRequestQuitCallsTerminateOnceWithoutPendingSave() {
         let app = NSApplication.shared
         let delegate = AppDelegate()

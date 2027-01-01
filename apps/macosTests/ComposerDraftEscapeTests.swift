@@ -5,6 +5,40 @@ import YoruMimizukuKit
 
 @MainActor
 final class ComposerDraftEscapeTests: XCTestCase {
+    func testHostedEditorUsesUpdatedCancelCallback() async throws {
+        var first = 0
+        var second = 0
+        func view(_ cancel: @escaping () -> Void) -> AnyView {
+            AnyView(ComposerTextView(text: .constant("本文"), isDropTargeted: .constant(false),
+                                     font: .systemFont(ofSize: 15), onAttachImages: { _ in }, onCancel: cancel)
+                .frame(width: 300, height: 120))
+        }
+        let host = NSHostingView(rootView: view { first += 1 })
+        host.frame = NSRect(x: 0, y: 0, width: 300, height: 120)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        let editor = try XCTUnwrap(DraftFixtures.descendants(host, of: AttachingTextView.self).first)
+        editor.cancelOperation(nil)
+        XCTAssertEqual(first, 1)
+        XCTAssertEqual(second, 0)
+        host.rootView = view { second += 1 }
+        host.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        CATransaction.flush()
+        // Let the representable receive SwiftUI's update without replacing its native view.
+        for _ in 0..<10 { await Task.yield(); host.layoutSubtreeIfNeeded() }
+        let updated = try XCTUnwrap(DraftFixtures.descendants(host, of: AttachingTextView.self).first)
+        XCTAssertTrue(updated === editor)
+        updated.cancelOperation(nil)
+        XCTAssertEqual(first, 1)
+        XCTAssertEqual(second, 1)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(window.isKeyWindow)
+    }
+
     func testEscapeSavesAndCloses() async throws {
         try await escape(fails: false)
     }

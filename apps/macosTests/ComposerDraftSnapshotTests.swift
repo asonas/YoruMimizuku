@@ -6,6 +6,51 @@ import YoruMimizukuKit
 
 @MainActor
 final class ComposerDraftSnapshotTests: XCTestCase {
+    func testPostingAndClosing() async throws {
+        for scenario in ["posting", "closing"] {
+            let store = DraftFixtureStore()
+            let submitter = EarlierVersionSnapshotSubmitter()
+            let center = DraftCenter(store: store, now: { Date(timeIntervalSince1970: 1_798_800_000) },
+                                     wait: { _ in throw CancellationError() }, makeSubmitter: { _ in submitter })
+            let draft = center.drafts(for: DraftFixtures.account).compose(text: "書きかけの文章")
+            if scenario == "closing" { await store.holdSave() }
+            let operation = Task {
+                if scenario == "posting" { await draft.submit() }
+                else { _ = await draft.close() }
+            }
+            // Cleanup also runs if rendering or an assertion throws.
+            do {
+                for _ in 0..<10_000 {
+                    let ready: Bool
+                    if scenario == "posting" { ready = await submitter.isWaiting }
+                    else { ready = await store.isSaving }
+                    if ready { break }
+                    await Task.yield()
+                }
+                if scenario == "posting" { XCTAssertTrue(draft.composer.isSubmitting) }
+                else { XCTAssertTrue(draft.isClosing) }
+                for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+                    let (window, host) = DraftFixtures.window(ComposerView(draft: draft) {}, width: 460, appearance: appearance)
+                    defer { window.close() }
+                    var rendered: NSImage?
+                    window.appearance!.performAsCurrentDrawingAppearance {
+                        rendered = SnapshotRendering.pinnedScaleImage(of: host)
+                    }
+                    assertSnapshot(of: try XCTUnwrap(rendered), as: .image(perceptualPrecision: 0.98),
+                                   named: scenario + (appearance == .darkAqua ? "-dark" : ""))
+                }
+            } catch {
+                await store.releaseSave()
+                await submitter.release()
+                await operation.value
+                throw error
+            }
+            await store.releaseSave()
+            await submitter.release()
+            await operation.value
+        }
+    }
+
     func testPostedEarlierVersion() async throws {
         let store = DraftFixtureStore()
         let submitter = EarlierVersionSnapshotSubmitter()
@@ -66,10 +111,11 @@ final class ComposerDraftSnapshotTests: XCTestCase {
 
 private actor EarlierVersionSnapshotSubmitter: PostSubmitting {
     private var continuation: CheckedContinuation<Void, Never>?
+    private var released = false
     var isWaiting: Bool { continuation != nil }
-    func release() { continuation?.resume(); continuation = nil }
+    func release() { released = true; continuation?.resume(); continuation = nil }
     func submit(_ draft: PostDraft) async throws -> PostResult {
-        await withCheckedContinuation { continuation = $0 }
+        if !released { await withCheckedContinuation { continuation = $0 } }
         return PostResult(uri: "at://snapshot/post", cid: "snapshot")
     }
 }

@@ -24,6 +24,10 @@ final class QuitGuard {
     }
 
     private static func confirm(_ remaining: [ComposerDraft]) async -> Bool {
+        quits(alert(for: remaining).runModal())
+    }
+
+    static func alert(for remaining: [ComposerDraft]) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = "下書きを保存できませんでした"
         alert.informativeText = remaining.allSatisfy(\.hasSavedVersion)
@@ -31,7 +35,11 @@ final class QuitGuard {
             : "終了すると、書きかけの投稿は残りません。"
         alert.addButton(withTitle: "編集を続ける").keyEquivalent = "\r"
         alert.addButton(withTitle: "保存せずに終了").hasDestructiveAction = true
-        return alert.runModal() == .alertSecondButtonReturn
+        return alert
+    }
+
+    static func quits(_ response: NSApplication.ModalResponse) -> Bool {
+        response == .alertSecondButtonReturn
     }
 }
 

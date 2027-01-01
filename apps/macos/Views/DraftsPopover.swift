@@ -31,10 +31,9 @@ struct DraftsPopover: View {
         .alert("下書きを破棄しますか？", isPresented: Binding(
             get: { discarding != nil }, set: { if !$0 { discarding = nil } }
         ), presenting: discarding) { summary in
-            Button("編集を続ける", role: .cancel) { discarding = nil }
+            Button("編集を続ける", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
             Button("破棄する", role: .destructive) {
-                discarding = nil
                 Task {
                     do {
                         if try await !drafts.discard(summary) {

@@ -18,8 +18,9 @@ final class DraftsPopoverSnapshotTests: XCTestCase {
             DraftSummary(id: ids[2], savedAt: DraftFixtures.now.addingTimeInterval(-172800), kind: .post,
                          text: "週末の写真を整理中。霧の朝がいちばん良かった。", imageCount: 2, hasVideo: false, thumbnailURL: imageURL)
         ]
-        for scenario in ["three", "empty", "unreadable-open"] {
-            let listing = DraftListing(drafts: scenario == "empty" ? [] : scenario == "three" ? summaries : [summaries[0]],
+        for scenario in ["three", "empty", "unreadable-open", "video"] {
+            let video = DraftSummary(id: ids[0], savedAt: DraftFixtures.now, kind: .post, text: "", imageCount: 0, hasVideo: true, thumbnailURL: nil)
+            let listing = DraftListing(drafts: scenario == "video" ? [video] : scenario == "empty" ? [] : scenario == "three" ? summaries : [summaries[0]],
                                        unreadable: scenario == "unreadable-open" ? [URL(fileURLWithPath: "/fake/a"), URL(fileURLWithPath: "/fake/b")] : [])
             let record = SavedDraft(id: ids[0], account: DraftFixtures.account, savedAt: DraftFixtures.now, text: "本文")
             let store = DraftFixtureStore(records: [record], listing: listing)

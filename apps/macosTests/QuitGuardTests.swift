@@ -4,6 +4,36 @@ import YoruMimizukuKit
 
 @MainActor
 final class QuitGuardTests: XCTestCase {
+    func testConfirmationButtonsAndResponsesMatchTheirTitles() {
+        let alert = QuitGuard.alert(for: [])
+        XCTAssertEqual(alert.messageText, "下書きを保存できませんでした")
+        XCTAssertEqual(alert.buttons.map(\.title), ["編集を続ける", "保存せずに終了"])
+        XCTAssertEqual(alert.buttons.first?.keyEquivalent, "\r")
+        XCTAssertFalse(alert.buttons[0].hasDestructiveAction)
+        XCTAssertTrue(alert.buttons[1].hasDestructiveAction)
+        for (index, button) in alert.buttons.enumerated() {
+            let response = NSApplication.ModalResponse(rawValue: NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + index)
+            XCTAssertEqual(QuitGuard.quits(response), button.title == "保存せずに終了", button.title)
+        }
+        XCTAssertFalse(QuitGuard.quits(.abort))
+        XCTAssertFalse(QuitGuard.quits(.cancel))
+        XCTAssertFalse(QuitGuard.quits(NSApplication.ModalResponse(rawValue: 1002)))
+    }
+
+    func testConfirmationExplainsWhetherAllDraftsHaveSavedVersions() async {
+        let center = DraftFixtures.center(DraftFixtureStore())
+        let account = center.drafts(for: DraftFixtures.account)
+        let saved = account.compose(text: "保存済み")
+        _ = await saved.save()
+        let unsaved = account.compose(text: "未保存")
+        defer { saved.abandon(); unsaved.abandon() }
+        XCTAssertEqual(QuitGuard.alert(for: [saved, unsaved]).informativeText,
+                       "終了すると、書きかけの投稿は残りません。")
+        _ = await unsaved.save()
+        XCTAssertEqual(QuitGuard.alert(for: [saved, unsaved]).informativeText,
+                       "終了すると、最後に保存した後の変更は残りません。")
+    }
+
     func testModalWindowsAllowTerminationWithoutEndingSheet() {
         let parent = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
         let sheet = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
