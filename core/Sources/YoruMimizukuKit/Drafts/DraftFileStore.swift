@@ -70,35 +70,52 @@ public actor DraftFileStore: DraftStoring {
         return document
     }
 
-    private func attachmentURL(_ attachment: DraftAttachment, in directory: URL) -> URL? {
+    private func attachmentPath(_ attachment: DraftAttachment, in directory: URL) -> URL? {
         guard let file = attachment.file, let id = attachment.id,
               !file.contains("/"),
               UUID(uuidString: (file as NSString).deletingPathExtension) == id,
               (file as NSString).pathExtension == Self.extensionFor(attachment.mimeType ?? "") else { return nil }
-        let url = directory.appendingPathComponent(file)
+        return directory.appendingPathComponent(file)
+    }
+
+    private func attachmentURL(_ attachment: DraftAttachment, in directory: URL) -> URL? {
+        guard let url = attachmentPath(attachment, in: directory) else { return nil }
         guard let attributes = try? manager.attributesOfItem(atPath: url.path),
               attributes[.type] as? FileAttributeType == .typeRegular,
               let bytes = attributes[.size] as? NSNumber, bytes.intValue == attachment.bytes else { return nil }
         return url
     }
 
+    private func readAttachment(_ attachment: DraftAttachment, in directory: URL) throws -> (url: URL, data: Data)? {
+        guard let url = attachmentPath(attachment, in: directory) else { return nil }
+        do {
+            let attributes = try manager.attributesOfItem(atPath: url.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular,
+                  let size = attributes[.size] as? NSNumber, size.intValue == attachment.bytes else { return nil }
+            let data = try Data(contentsOf: url)
+            guard data.count == attachment.bytes else { return nil }
+            return (url, data)
+        } catch {
+            if isMissing(error) { return nil }
+            throw error
+        }
+    }
+
     public func read(_ id: UUID, account: String) throws -> OpenedDraft {
         let doc = try document(id, account)
         let directory = directory(id, account)
         var missing = 0
-        let images: [ComposeImage] = (doc.images ?? []).compactMap { attachment in
-            guard let url = attachmentURL(attachment, in: directory), let data = try? Data(contentsOf: url),
-                  data.count == attachment.bytes, let id = attachment.id else { missing += 1; return nil }
-            return ComposeImage(id: id, data: data, mimeType: attachment.mimeType ?? "", alt: attachment.alt ?? "")
+        let images: [ComposeImage] = try (doc.images ?? []).compactMap { attachment in
+            guard let loaded = try readAttachment(attachment, in: directory), let id = attachment.id else { missing += 1; return nil }
+            return ComposeImage(id: id, data: loaded.data, mimeType: attachment.mimeType ?? "", alt: attachment.alt ?? "")
         }
         var video: ComposeVideo?
         var videoURL: URL?
         if let attachment = doc.video {
-            if let url = attachmentURL(attachment, in: directory), let data = try? Data(contentsOf: url),
-               data.count == attachment.bytes, let id = attachment.id {
-                video = ComposeVideo(id: id, data: data, mimeType: attachment.mimeType ?? "", alt: attachment.alt ?? "",
+            if let loaded = try readAttachment(attachment, in: directory), let id = attachment.id {
+                video = ComposeVideo(id: id, data: loaded.data, mimeType: attachment.mimeType ?? "", alt: attachment.alt ?? "",
                                      filename: attachment.filename ?? "video.mp4", width: attachment.width, height: attachment.height)
-                videoURL = url
+                videoURL = loaded.url
             } else { missing += 1 }
         }
         return OpenedDraft(draft: SavedDraft(id: id, account: account,

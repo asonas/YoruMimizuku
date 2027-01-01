@@ -2,6 +2,31 @@ import XCTest
 @testable import YoruMimizukuKit
 
 final class DraftFileStoreTests: XCTestCase {
+    func testUnreadableAttachmentFailsOpenWithoutChangingFiles() async throws {
+        for hasVideo in [false, true] {
+            let root = root()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let image = ComposeImage(data: Data([1, 2]), mimeType: "image/png", alt: "image")
+            let video = ComposeVideo(data: Data([3, 4]), mimeType: "video/mp4", alt: "video", filename: "clip.mp4")
+            let draft = SavedDraft(account: account, savedAt: .distantPast, text: "A", images: hasVideo ? [] : [image], video: hasVideo ? video : nil)
+            let store = DraftFileStore(root: root)
+            try await store.save(draft)
+            let folder = directory(root, draft.id)
+            let json = folder.appendingPathComponent("draft.json")
+            let originalJSON = try Data(contentsOf: json)
+            let file = folder.appendingPathComponent(hasVideo ? video.id.uuidString + ".mp4" : image.id.uuidString + ".png")
+            let originalFile = try Data(contentsOf: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path) }
+            do { _ = try await store.read(draft.id, account: account); XCTFail("Opened unreadable attachment") } catch {}
+            XCTAssertEqual(try Data(contentsOf: json), originalJSON)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            XCTAssertEqual(try Data(contentsOf: file), originalFile)
+            let opened = try await store.read(draft.id, account: account)
+            XCTAssertEqual(opened.draft, draft)
+        }
+    }
+
     func testMissingAccountFolderListsAsEmpty() async throws {
         let root = root()
         defer { try? FileManager.default.removeItem(at: root) }
