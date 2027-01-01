@@ -45,18 +45,17 @@ struct MainWindowView: View {
     var onAddAccount: () -> Void
     /// Log out of the current account.
     var onLogout: () -> Void
-    /// Builds a composer VM for a new post (nil parent) or a reply (parent post).
+    /// The detail pane's short reply sends without opening a draft editor.
     var makeComposer: @MainActor (PostDisplay?) -> ComposerViewModel
-    /// Builds a composer VM that quotes `post`.
-    var makeQuoteComposer: @MainActor (PostDisplay) -> ComposerViewModel
+    var drafts: AccountDrafts
     /// Mutes an account (by DID) for the window's account.
     var muteAuthor: @MainActor (String) async throws -> Void
     /// Reads a post's record as stored, for the detail pane's レコード tab.
     var loadRecord: @MainActor (String) async throws -> RecordResponse
 
     @State private var lightbox: ImageGallery?
-    /// The composer sheet's view model; non-nil while the sheet is open.
-    @State private var composer: ComposerViewModel?
+    /// The composer sheet's draft session; non-nil while the sheet is open.
+    @State private var composer: ComposerDraft?
 
     /// The reference "now" for every relative timestamp ("32m") in the window.
     /// Driven by `clock` below so the displayed ages advance; a captured constant
@@ -126,6 +125,13 @@ struct MainWindowView: View {
             workspace.search?.model.stopPolling()
         }
         .onReceive(clock) { now = $0 }
+        .task { await drafts.reload(); reopenStranded() }
+        .onReceive(drafts.$stranded.receive(on: RunLoop.main)) { stranded in
+            if stranded != nil { reopenStranded() }
+        }
+        .onChange(of: composer?.id) { _, id in
+            if id == nil { reopenStranded() }
+        }
         .task {
             model.startPolling(every: pollInterval)
             notifications.startPolling(every: pollInterval)
@@ -166,7 +172,7 @@ struct MainWindowView: View {
             }
         }
         .sheet(item: $composer) { model in
-            ComposerView(model: model, authorAvatarURL: accountAvatarURL) { composer = nil }
+            ComposerView(draft: model, authorAvatarURL: accountAvatarURL) { composer = nil }
                 .environmentObject(theme)
                 .environmentObject(fontSettings)
         }
@@ -176,6 +182,9 @@ struct MainWindowView: View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView(
                 workspace: workspace,
+                drafts: drafts,
+                onOpenDraft: openDraft,
+                onDraftFailure: { toastCenter.show($0) },
                 accountHandle: accountHandle,
                 accountAvatarURL: accountAvatarURL,
                 accountDisplayName: accountDisplayName,
@@ -477,21 +486,15 @@ struct MainWindowView: View {
     /// Open the composer for a new post; on success dismiss it and refresh the
     /// feed that was visible so the new post can surface.
     private func compose(refreshing model: TimelineViewModel) {
-        let vm = makeComposer(nil)
-        vm.onPosted = { composer = nil; Task { await model.refresh() } }
-        composer = vm
+        guard composer == nil else { return }
+        present(drafts.compose(), refreshing: { await model.refresh() })
     }
 
-    /// Open the composer replying to `post`; on success dismiss it and refresh the
-    /// feed that was visible so the reply count and any surfaced reply update.
     /// Open the composer replying to a conversation's anchor, seeded with what
     /// was typed in the pane's reply field; reload the thread once posted.
     private func composeReply(to post: PostDisplay, text: String, reloading thread: ThreadViewModel) {
         guard composer == nil else { return }
-        let vm = makeComposer(post)
-        vm.text = text
-        vm.onPosted = { composer = nil; Task { await thread.load() } }
-        composer = vm
+        present(drafts.compose(replyTo: post, text: text), refreshing: { await thread.load() })
     }
 
     /// Send a short reply from the detail pane's reply field without opening the
@@ -515,18 +518,48 @@ struct MainWindowView: View {
     private func openReplyComposer(_ post: PostDisplay, refreshing model: TimelineViewModel) {
         // ⌘↩ (reply) is also the composer's send key; never replace an open draft.
         guard composer == nil else { return }
-        let vm = makeComposer(post)
-        vm.onPosted = { composer = nil; Task { await model.refresh() } }
-        composer = vm
+        present(drafts.compose(replyTo: post), refreshing: { await model.refresh() })
     }
 
     /// Open the composer quoting `post`; on success dismiss it and refresh the feed
     /// that was visible so the quote can surface.
     private func openQuoteComposer(_ post: PostDisplay, refreshing model: TimelineViewModel) {
         guard composer == nil else { return }
-        let vm = makeQuoteComposer(post)
-        vm.onPosted = { composer = nil; Task { await model.refresh() } }
-        composer = vm
+        present(drafts.compose(quoting: post), refreshing: { await model.refresh() })
+    }
+
+    private func present(_ draft: ComposerDraft, refreshing refresh: @escaping @MainActor () async -> Void) {
+        draft.onPosted = { composer = nil; Task { await refresh() } }
+        draft.onDraftLeftBehind = { toastCenter.show("投稿済みですが、下書きを削除できませんでした") }
+        composer = draft
+    }
+
+    private func presentSaved(_ draft: ComposerDraft) {
+        if workspace.selection == .notifications {
+            present(draft, refreshing: { _ = await notifications.refresh() })
+        } else {
+            let timeline = activeTimelineModel
+            present(draft, refreshing: { await timeline.refresh() })
+        }
+    }
+
+    private func openDraft(_ id: UUID) {
+        guard composer == nil else { return }
+        Task {
+            do {
+                guard let draft = try await drafts.open(id) else {
+                    toastCenter.show("この下書きは別のウィンドウで編集中です")
+                    return
+                }
+                guard composer == nil else { await draft.leave(); return }
+                presentSaved(draft)
+            } catch { toastCenter.show("下書きを開けませんでした") }
+        }
+    }
+
+    private func reopenStranded() {
+        guard composer == nil, let draft = drafts.takeStranded() else { return }
+        presentSaved(draft)
     }
 
     /// Open the conversation for a tapped quote card. The quoted post arrives as

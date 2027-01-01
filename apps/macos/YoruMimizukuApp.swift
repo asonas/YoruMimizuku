@@ -7,6 +7,7 @@ import YoruMimizukuKit
 @main
 struct YoruMimizukuApp: App {
     private let accountManager: AccountManager
+    private let drafts: DraftCenter
     private let unread: NotificationUnreadStore
     private let dockBadgeSubscription: AnyCancellable
     /// Quit-event handling for Sparkle's "Install and Restart"; see AppDelegate.
@@ -27,6 +28,10 @@ struct YoruMimizukuApp: App {
         let settings = NotificationSettingsStore()
         let unread = NotificationUnreadStore(service: LiveNotificationReadService(accountManager: manager))
         self.accountManager = manager
+        let drafts = DraftCenter(store: DraftFileStore(root: URL.applicationSupportDirectory
+            .appendingPathComponent("as.ason.YoruMimizuku/drafts", isDirectory: true)),
+            makeSubmitter: { LiveComposer(accountManager: manager, accountDID: $0) })
+        self.drafts = drafts
         self.unread = unread
         _notificationSettings = StateObject(wrappedValue: settings)
         dockBadgeSubscription = unread.$counts.combineLatest(settings.$showsDockBadge)
@@ -34,11 +39,12 @@ struct YoruMimizukuApp: App {
             .removeDuplicates()
             .sink { count in NSApplication.shared.dockTile.badgeLabel = count > 0 ? String(count) : nil }
         MetricsSubscriber.shared.start()
+        appDelegate.quitGuard = QuitGuard(drafts: drafts)
     }
 
     var body: some Scene {
         WindowGroup(id: "main") {
-            RootView(accountManager: accountManager)
+            RootView(accountManager: accountManager, drafts: drafts)
                 .environmentObject(unread)
                 .environmentObject(updateController)
                 .environmentObject(themeStore)

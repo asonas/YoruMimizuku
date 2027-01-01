@@ -39,10 +39,12 @@ struct RootView: View {
     @EnvironmentObject private var unread: NotificationUnreadStore
 
     private let accountManager: AccountManager
+    private let drafts: DraftCenter
     private let profileLoader: LiveProfileLoader
     private static let log = Logger(subsystem: PerfSignpost.subsystem, category: "Session")
 
-    init(accountManager manager: AccountManager) {
+    init(accountManager manager: AccountManager, drafts: DraftCenter) {
+        self.drafts = drafts
         self.accountManager = manager
         self.profileLoader = LiveProfileLoader(accountManager: manager)
 
@@ -66,6 +68,7 @@ struct RootView: View {
                 if let did = currentDID {
                     AuthenticatedRootView(
                         accountManager: accountManager,
+                        drafts: drafts.drafts(for: did),
                         did: did,
                         accountHandle: currentHandle,
                         accountAvatarURL: accountAvatar?.did == did ? accountAvatar?.url : nil,
@@ -76,9 +79,6 @@ struct RootView: View {
                         onLogout: { logout() },
                         makeComposer: { parent in
                             ComposerViewModel(submitter: LiveComposer(accountManager: accountManager, accountDID: did), replyParent: parent)
-                        },
-                        makeQuoteComposer: { post in
-                            ComposerViewModel(submitter: LiveComposer(accountManager: accountManager, accountDID: did), quotedPost: post)
                         }
                     )
                     .signedInSession(SignedInSession(did: did, generation: reauthGeneration)) {
@@ -242,12 +242,13 @@ private struct AuthenticatedRootView: View {
     private let onAddAccount: () -> Void
     private let onLogout: () -> Void
     private let makeComposer: @MainActor (PostDisplay?) -> ComposerViewModel
-    private let makeQuoteComposer: @MainActor (PostDisplay) -> ComposerViewModel
+    private let drafts: AccountDrafts
     private let muter: LiveAuthorMuter
     private let recordLoader: LiveRecordLoader
 
     init(
         accountManager: AccountManager,
+        drafts: AccountDrafts,
         did: String,
         accountHandle: String,
         accountAvatarURL: URL?,
@@ -256,8 +257,7 @@ private struct AuthenticatedRootView: View {
         onSwitchAccount: @escaping (String) -> Void,
         onAddAccount: @escaping () -> Void,
         onLogout: @escaping () -> Void,
-        makeComposer: @escaping @MainActor (PostDisplay?) -> ComposerViewModel,
-        makeQuoteComposer: @escaping @MainActor (PostDisplay) -> ComposerViewModel
+        makeComposer: @escaping @MainActor (PostDisplay?) -> ComposerViewModel
     ) {
         // The window's timelines and conversations show one another's likes
         // and reposts.
@@ -354,7 +354,7 @@ private struct AuthenticatedRootView: View {
         self.onAddAccount = onAddAccount
         self.onLogout = onLogout
         self.makeComposer = makeComposer
-        self.makeQuoteComposer = makeQuoteComposer
+        self.drafts = drafts
     }
 
     var body: some View {
@@ -374,7 +374,7 @@ private struct AuthenticatedRootView: View {
             onAddAccount: onAddAccount,
             onLogout: onLogout,
             makeComposer: makeComposer,
-            makeQuoteComposer: makeQuoteComposer,
+            drafts: drafts,
             muteAuthor: { [muter] in try await muter.mute($0) },
             loadRecord: { [recordLoader] in try await recordLoader.load($0) }
         )

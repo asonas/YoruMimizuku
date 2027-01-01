@@ -36,6 +36,10 @@ enum VideoAttachment {
         return Loaded(video: video, poster: await poster(for: asset))
     }
 
+    static func poster(url: URL) async -> NSImage? {
+        await poster(for: AVURLAsset(url: url))
+    }
+
     private static func mimeType(for url: URL) -> String {
         switch url.pathExtension.lowercased() {
         case "mov", "qt": return "video/quicktime"

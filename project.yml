@@ -136,6 +136,10 @@ targets:
       - apps/macos/Media/ImageDownsampler.swift
       - apps/macos/Media/RemoteImage.swift
       - apps/macos/Catalog/CatalogRegistry.swift
+      - apps/macos/QuitGuard.swift
+      - apps/macos/Views/ComposerView.swift
+      - apps/macos/Views/DraftsPopover.swift
+      - apps/macos/Media/VideoAttachment.swift
       - apps/macos/Views/ComposerTextView.swift
       - apps/macos/Views/FeedView.swift
       - apps/macos/Views/ReadingScroller.swift

@@ -5,6 +5,7 @@ import YoruMimizukuKit
 /// The composer sheet: a multiline editor with a grapheme budget, up to four image
 /// thumbnails with alt-text fields, and a Post button gated on `canSubmit`.
 struct ComposerView: View {
+    @ObservedObject var draft: ComposerDraft
     @ObservedObject var model: ComposerViewModel
     @EnvironmentObject private var theme: ThemeStore
     /// The posting account's avatar, shown beside the editor.
@@ -16,6 +17,16 @@ struct ComposerView: View {
     @State private var videoPoster: NSImage?
     @State private var isDropTargeted = false
     @State private var confirmingDiscard = false
+    @State private var closeFailed = false
+    @State private var discardError: String?
+    @State private var isClosing = false
+
+    init(draft: ComposerDraft, authorAvatarURL: URL? = nil, onClose: @escaping () -> Void) {
+        self.draft = draft
+        self.model = draft.composer
+        self.authorAvatarURL = authorAvatarURL
+        self.onClose = onClose
+    }
 
     private var header: (icon: AppIcon, title: String) {
         if model.quotedPost != nil { return (.quote, "引用して投稿") }
@@ -37,26 +48,23 @@ struct ComposerView: View {
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button {
-                    if model.hasUnsavedContent {
-                        confirmingDiscard = true
-                    } else {
-                        onClose()
+                if draft.canDiscard {
+                    Button { confirmingDiscard = true } label: {
+                        Icon(.trash, size: 16).foregroundStyle(theme.tertiaryText)
                     }
-                } label: {
+                    .buttonStyle(.plain)
+                    .help("下書きを破棄").accessibilityLabel("下書きを破棄")
+                    .disabled(model.isSubmitting || isClosing)
+                }
+                Button(action: close) {
                     Icon(.x, size: 16)
                         .foregroundStyle(theme.tertiaryText)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("キャンセル")
-                .help("キャンセル")
-                .disabled(model.isSubmitting)
-                .confirmationDialog("下書きを破棄しますか？", isPresented: $confirmingDiscard,
-                                    titleVisibility: .visible) {
-                    Button("破棄する", role: .destructive) { onClose() }
-                    Button("編集を続ける", role: .cancel) {}
-                }
+                .accessibilityLabel("閉じる")
+                .help("閉じる")
+                .disabled(model.isSubmitting || isClosing)
             }
             .foregroundStyle(theme.link)
             HStack(alignment: .top, spacing: 10) {
@@ -70,7 +78,8 @@ struct ComposerView: View {
                     text: $model.text,
                     isDropTargeted: $isDropTargeted,
                     font: Self.editorFont,
-                    onAttachImages: attach
+                    onAttachImages: attach,
+                    onCancel: close
                 )
                 .frame(minHeight: 120)
             }
@@ -87,17 +96,47 @@ struct ComposerView: View {
                 videoStrip
             }
             composerFooter
+            if draft.missingAttachments > 0 {
+                Text("読めない添付 \(draft.missingAttachments) 件を除いて開きました。")
+                    .font(.appSize(12)).foregroundStyle(theme.secondaryText)
+            }
             if model.isSubmitting, let label = phaseLabel {
                 Text(label).font(.caption).foregroundStyle(theme.tertiaryText)
             }
             if let error = model.errorMessage {
                 Text(error).font(.caption).foregroundStyle(theme.error)
             }
+            if let discardError {
+                Text(discardError).font(.caption).foregroundStyle(theme.error)
+            }
         }
         .padding(16)
         .frame(width: 460)
         .background(theme.surfaceElevated)
-        .interactiveDismissDisabled(model.hasUnsavedContent || model.isSubmitting)
+        .interactiveDismissDisabled(true)
+        .onExitCommand(perform: close)
+        .onDisappear { Task { await draft.leave() } }
+        .task { if let url = draft.videoURL { videoPoster = await VideoAttachment.poster(url: url) } }
+        .onChange(of: draft.status) { _, status in
+            if status == .failed {
+                AccessibilityNotification.Announcement("下書きを保存できませんでした").post()
+            }
+        }
+        .alert("下書きを破棄しますか？", isPresented: $confirmingDiscard) {
+            Button("編集を続ける", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button("破棄する", role: .destructive) {
+                Task {
+                    if await draft.discard() { onClose() }
+                    else { discardError = "下書きを破棄できませんでした" }
+                }
+            }
+        } message: { Text("本文と添付を、この Mac から削除します。") }
+        .alert("下書きを保存できませんでした", isPresented: $closeFailed) {
+            Button("編集を続ける", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button("保存せずに閉じる", role: .destructive) { draft.abandon(); onClose() }
+        } message: {
+            Text(draft.hasSavedVersion ? "閉じると、最後に保存した後の変更は残りません。" : "閉じると、書きかけの投稿は残りません。")
+        }
         .fileImporter(isPresented: $importing,
                       allowedContentTypes: [.png, .jpeg, .gif, .webP, .heic],
                       allowsMultipleSelection: true) { result in
@@ -133,10 +172,15 @@ struct ComposerView: View {
                 .accessibilityLabel("動画を添付")
                 .disabled(!model.canAddVideo)
                 .help("動画を1本添付（画像とは併用できません）")
-            Spacer()
+            Text(draft.status == .saved ? "下書きを保存しました" : draft.status == .failed ? "下書きを保存できませんでした" : "")
+                .font(.appSize(12))
+                .foregroundStyle(draft.status == .failed ? theme.error : theme.secondaryText)
+                .lineLimit(1).truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text("\(model.remaining)")
                 .font(.app(.callout)).monospacedDigit()
                 .foregroundStyle(model.remaining < 0 ? theme.error : theme.tertiaryText)
+                .fixedSize()
             Button { submitIfPossible() } label: {
                 if model.isSubmitting {
                     ProgressView().controlSize(.small)
@@ -149,6 +193,7 @@ struct ComposerView: View {
                 }
             }
             .buttonStyle(ComposerSendStyle())
+            .fixedSize()
             .disabled(!model.canSubmit)
         }
     }
@@ -217,7 +262,17 @@ struct ComposerView: View {
 
     private func submitIfPossible() {
         guard model.canSubmit else { return }
-        Task { await model.submit() }
+        Task { await draft.submit() }
+    }
+
+    private func close() {
+        guard !model.isSubmitting, !isClosing else { return }
+        isClosing = true
+        Task {
+            if await draft.close() { onClose() }
+            else { closeFailed = true }
+            isClosing = false
+        }
     }
 
     private var imageStrip: some View {

@@ -49,6 +49,15 @@ struct PasteboardImageSnapshot: ComposerImageSource, Sendable {
 final class AttachingTextView: NSTextView {
     var onAttachImages: ((PasteboardImageSnapshot) -> Void)?
     var onDragTargeted: ((Bool) -> Void)?
+    var onCancel: (() -> Void)?
+
+    override func cancelOperation(_ sender: Any?) {
+        if hasMarkedText() {
+            return
+        }
+        // The native editor does not route this action to SwiftUI's exit command.
+        onCancel?()
+    }
 
     func synchronizeTextFromBinding(_ text: String) {
         guard !hasMarkedText(), string != text else { return }
@@ -103,6 +112,7 @@ struct ComposerTextView: NSViewRepresentable {
     @Binding var isDropTargeted: Bool
     var font: NSFont
     var onAttachImages: (PasteboardImageSnapshot) -> Void
+    var onCancel: (() -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -113,6 +123,7 @@ struct ComposerTextView: NSViewRepresentable {
         textView.allowsUndo = true
         textView.drawsBackground = false
         textView.font = font
+        textView.onCancel = onCancel
         textView.textContainerInset = NSSize(width: 0, height: 2)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
@@ -136,6 +147,7 @@ struct ComposerTextView: NSViewRepresentable {
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let textView = scrollView.documentView as? AttachingTextView else { return }
+        textView.onCancel = onCancel
         textView.synchronizeTextFromBinding(text)
         if textView.font != font {
             textView.font = font

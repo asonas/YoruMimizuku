@@ -9,6 +9,9 @@ import YoruMimizukuKit
 /// Conversations and authors open in the detail pane.
 struct SidebarView: View {
     @ObservedObject var workspace: WorkspaceModel
+    var drafts: AccountDrafts
+    var onOpenDraft: (UUID) -> Void
+    var onDraftFailure: (String) -> Void
     @EnvironmentObject private var theme: ThemeStore
     @EnvironmentObject private var updateController: UpdateController
     /// Opens the app's native `Settings { }` scene (⌘,'s target); the gear
@@ -134,6 +137,7 @@ struct SidebarView: View {
                 shortcut: "⌘F",
                 action: onSearch
             )
+            DraftsSidebarRow(drafts: drafts, onOpen: onOpenDraft, onFailure: onDraftFailure)
         }
         .padding(.horizontal, 14)
         .padding(.top, 6)
@@ -463,6 +467,8 @@ private struct SidebarRow: View {
     var onEdit: (() -> Void)? = nil
     /// Unread/new count, hidden when 0 and while hover shows the edit controls.
     var badge: Int = 0
+    var draftCount: Int? = nil
+    var isPopoverOpen = false
     let action: () -> Void
 
     private static let cornerRadius: CGFloat = 9
@@ -486,7 +492,11 @@ private struct SidebarRow: View {
                 Spacer(minLength: 0)
 
                 if !showsEditControls {
-                    if badge > 0 {
+                    if let draftCount, draftCount > 0 {
+                        Text(draftCount > 99 ? "99+" : "\(draftCount)")
+                            .font(.appSize(13).monospacedDigit())
+                            .foregroundStyle(theme.secondaryText)
+                    } else if badge > 0 {
                         Text(badge > 99 ? "99+" : "\(badge)")
                             .font(.appSize(13, weight: .bold).monospacedDigit())
                             .foregroundStyle(theme.repost)
@@ -537,7 +547,8 @@ private struct SidebarRow: View {
     }
 
     private var accessibilityRowLabel: String {
-        badge > 0 ? "\(title)、未読 \(badge) 件" : title
+        if let draftCount { return draftCount > 0 ? "\(title)、\(draftCount) 件" : title }
+        return badge > 0 ? "\(title)、未読 \(badge) 件" : title
     }
 
     @ViewBuilder
@@ -567,7 +578,32 @@ private struct SidebarRow: View {
 
     private var rowBackground: Color {
         if isSelected { return theme.navSelection }
-        return isHovered ? theme.rowHover : .clear
+        return isHovered || isPopoverOpen ? theme.rowHover : .clear
+    }
+}
+
+struct DraftsSidebarRow: View {
+    @ObservedObject var drafts: AccountDrafts
+    var onOpen: (UUID) -> Void
+    var onFailure: (String) -> Void
+    @State private var isShown = false
+    @State private var now = Date()
+
+    var body: some View {
+        SidebarRow(icon: .filePen, title: "下書き", isSelected: false,
+                   draftCount: drafts.listing.drafts.count, isPopoverOpen: isShown) {
+            if !isShown {
+                now = Date()
+                Task { await drafts.reload() }
+            }
+            isShown.toggle()
+        }
+        .popover(isPresented: $isShown, arrowEdge: .trailing) {
+            DraftsPopover(drafts: drafts, now: now, onOpen: { id in
+                isShown = false
+                onOpen(id)
+            }, onFailure: onFailure)
+        }
     }
 }
 

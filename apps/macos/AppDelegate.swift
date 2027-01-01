@@ -2,22 +2,30 @@ import AppKit
 import Foundation
 import YoruMimizukuKit
 
-/// Restores reliable quit-on-Apple-event behavior for the SwiftUI life cycle.
+/// Takes over the quit Apple event that the Dock, log-out and Sparkle's
+/// "Install and Restart" send.
 ///
-/// Sparkle's "Install and Restart" terminates the app by sending a quit Apple
-/// event (it deliberately never force-kills). With the SwiftUI life cycle,
-/// AppKit cancels that event with `userCanceledErr` whenever any window has a
-/// presented sheet — and the updater UI lives inside the settings sheet, so the
-/// quit request always arrived in exactly that state: Sparkle then waited
-/// silently and the update only installed on the next manual quit.
-///
-/// Verified empirically with a minimal WindowGroup repro: the default handler
-/// cancels while a sheet is up, `applicationShouldTerminate` is never reached,
-/// and even a direct `NSApp.terminate` is swallowed until the sheet is ended.
-/// The working recipe is to take over the quit event handler, end every
-/// attached sheet, and re-enter `terminate` on the next run-loop turn.
+/// AppKit cancels that event, and ignores `terminate`, while any window has a
+/// sheet. Ending the sheets first does not help: SwiftUI attaches them again
+/// before the next run-loop turn. So the windows are told not to block
+/// termination, and `applicationShouldTerminate` waits for unsaved drafts.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    var quitGuard: QuitGuard?
+    private var terminationPending = false
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !terminationPending else { return .terminateLater }
+        guard let quitGuard, quitGuard.needsSettling else { return .terminateNow }
+        terminationPending = true
+        Task {
+            let allowed = await quitGuard.mayQuit()
+            terminationPending = false
+            sender.reply(toApplicationShouldTerminate: allowed)
+        }
+        return .terminateLater
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
         // `-YMAppearance dark|light` pins this app's appearance for checking a
@@ -48,15 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ event: NSAppleEventDescriptor,
         withReply reply: NSAppleEventDescriptor
     ) {
-        for window in NSApp.windows {
-            if let sheet = window.attachedSheet {
-                window.endSheet(sheet)
-            }
-        }
-        // Deferred so the sheet teardown completes first; a synchronous
-        // terminate here is still swallowed by the dismissing sheet.
-        DispatchQueue.main.async {
-            NSApp.terminate(nil)
-        }
+        allowTerminationWithSheets(NSApp.windows)
+        NSApp.terminate(nil)
     }
 }
