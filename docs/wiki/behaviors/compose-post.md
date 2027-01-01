@@ -76,7 +76,7 @@ features:
     windows: full
     ios: none
     android: planned
-    note: "macOS lists drafts in a popover beside the sidebar row, the user's choice, and does not encrypt them; Windows lists them in the timeline column and encrypts them with DPAPI (`0028-macos-drafts.md`). iPadOS is out of that change's scope and keeps the composer in memory ([[ipados]])."
+    note: "macOS lists drafts in a popover beside the sidebar row, the user's choice, and does not encrypt them; Windows lists them in a menu at its 下書き button and encrypts them with DPAPI (`0028-macos-drafts.md`). iPadOS is out of that change's scope and keeps the composer in memory ([[ipados]])."
   - name: Interrupted post recovery
     macos: none
     windows: full

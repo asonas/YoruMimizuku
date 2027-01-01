@@ -15,7 +15,8 @@ on the Mac, per account, and lists them from the sidebar.
 ## Decisions
 
 - **The list opens beside the sidebar row, as a popover.** The user chose it
-  over showing the drafts in the middle column, where Windows has them. The
+  over showing the drafts in the middle column or in a sheet. Windows lists
+  them in a text menu at its button, which has no room for discarding. The
   timeline stays where it was, and the composer is a sheet on macOS anyway.
 - **Closing keeps the draft without asking.** ×, Esc and quitting save and
   close. Only discarding asks. The app stops and says so when a save fails,
@@ -64,7 +65,9 @@ AppKit ignores `terminate` while a window has a sheet. The quit event handler
 ended each sheet first, but SwiftUI attaches its sheet again before the next
 run-loop turn, so the app did not quit from the Dock while the composer was
 open. The handler now clears `preventsApplicationTerminationWhenModal` on every
-window instead, and `applicationShouldTerminate` waits for the saves.
+window instead, and `applicationShouldTerminate` waits for the saves. A quit
+event that arrives during that wait is ignored: a second `terminate` ends the
+app without waiting for the answer about a draft that could not be saved.
 
 ## Not covered
 
