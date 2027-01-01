@@ -33,22 +33,30 @@ on the Mac, per account, and lists them from the sidebar.
   as before.
 - **The JSON has `version: 1` and optional fields.** A field added later is
   absent in older files and reads as its default. Kinds and warnings are
-  written as their own strings, not as Swift case names. A change that older
-  code must not misread raises the version.
+  written as their own strings, not as Swift case names. An older app that
+  saves a version 1 draft again drops the fields and files it does not know, so
+  a change that must survive that, or that older code must not misread, raises
+  the version.
 - **What cannot be read is left alone.** A broken `draft.json`, a newer
-  version, or a draft whose ID or account does not match its folder is counted
-  in the list, with a button that shows it in Finder. The app never rewrites or
-  deletes it. A missing or truncated attachment is left out, and the composer
+  version, a file the app may not open, or a draft whose ID or account does not
+  match its folder is counted in the list, with a button that shows it in
+  Finder. The app never rewrites or deletes it. Only an error that says the file
+  does not exist counts as missing. A missing or truncated attachment is left out, and the composer
   says how many were.
 - **No limit on size or number.** Refusing to save would lose the work the
   feature exists to keep. A full disk is a failed save, which the app reports.
+  The list is read again after each save; 500 drafts took about 0.17 s off the
+  main thread.
+- **Only what was posted is deleted.** Text or attachments changed while a post
+  is being sent stay in the composer after it succeeds, and so does their draft.
 
 ## Not encrypted
 
-The files are readable by the Mac user only (folders are `0700`) but not
-encrypted, like the saved filters. Windows encrypts its drafts with DPAPI. On
-macOS the equivalent is a key in the Keychain; losing it would lose every
-draft, and FileVault already covers a stolen Mac. Tokens stay in the Keychain.
+Only the Mac user can open the folders (`0700`), but the files are not
+encrypted. Windows encrypts its drafts with DPAPI. On macOS the equivalent is a
+key in the Keychain, and losing it would lose every draft. Without it, another
+program running as the same user can read the drafts, and a stolen Mac is
+covered only when FileVault is on. Tokens stay in the Keychain.
 
 ## Quitting with the composer open
 
