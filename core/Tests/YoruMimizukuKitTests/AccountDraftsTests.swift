@@ -1,0 +1,234 @@
+import XCTest
+@testable import YoruMimizukuKit
+
+@MainActor
+final class AccountDraftsTests: XCTestCase {
+    func testFailedListingDeletionDoesNotBecomeFailedSave() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
+        let account = center.drafts(for: "a")
+        let draft = account.compose(text: "text")
+        _ = await draft.close()
+        await store.holdDelete()
+        await store.setBroken(true)
+        let deleting = Task { try? await account.discard(draft.id) }
+        try await draftEventually { await store.isDeleting() }
+        let settling = Task { await center.settle() }
+        await store.releaseDelete()
+        await deleting.value
+        let failures = await settling.value
+        XCTAssertTrue(failures.isEmpty)
+        let snapshot = await store.snapshot()
+        XCTAssertNotNil(snapshot[draft.id])
+    }
+    func testSettleReportsFailedModelsAndExposesPendingState() async {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let draft = center.drafts(for: "a").compose(text: "text")
+        XCTAssertTrue(center.needsSettling)
+        await store.setBroken(true)
+        let failures = await center.settle()
+        XCTAssertEqual(failures.map(\.id), [draft.id])
+    }
+    func testSameAccountIdentityAndDuplicateOpenReservation() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
+        let account = center.drafts(for: "a")
+        XCTAssertTrue(account === center.drafts(for: "a"))
+        let image = ComposeImage(data: Data([1]), mimeType: "image/png")
+        let saved = SavedDraft(account: "a", savedAt: .distantPast, text: "text", images: [image])
+        try await store.save(saved)
+        await store.holdRead()
+        let first = Task { try await account.open(saved.id) }
+        try await draftEventually { await store.isReading() }
+        let duplicate = try await account.open(saved.id)
+        XCTAssertNil(duplicate)
+        await store.releaseRead()
+        let firstResult = try await first.value
+        let opened = try XCTUnwrap(firstResult)
+        XCTAssertEqual(opened.composer.images.first?.id, image.id)
+        let secondWindow = try await account.open(saved.id)
+        XCTAssertNil(secondWindow)
+        let failedID = UUID()
+        do { _ = try await account.open(failedID); XCTFail("Missing draft opened") } catch {}
+        XCTAssertFalse(account.openIDs.contains(failedID))
+        let closed = await opened.close()
+        XCTAssertTrue(closed)
+    }
+
+    func testSubmissionAlwaysUsesDraftAccount() async throws {
+        let store = DraftTestStore()
+        let a = DraftTestSubmitter()
+        let b = DraftTestSubmitter()
+        var accounts: [String] = []
+        let center = DraftCenter(store: store, makeSubmitter: { account in
+            accounts.append(account)
+            return account == "a" ? a : b
+        })
+        let draft = center.drafts(for: "a").compose(text: "written by a")
+        _ = center.drafts(for: "b")
+        await draft.submit()
+        let aPosts = await a.submissions()
+        let bPosts = await b.submissions()
+        XCTAssertEqual(accounts, ["a"])
+        XCTAssertEqual(aPosts.map(\.text), ["written by a"])
+        XCTAssertTrue(bPosts.isEmpty)
+    }
+
+    func testOlderReloadCannotOverwriteNewerResult() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
+        let account = center.drafts(for: "a")
+        await store.holdLists()
+        let first = Task { await account.reload() }
+        try await draftEventually { await store.pendingLists() == 1 }
+        let second = Task { await account.reload() }
+        try await draftEventually { await store.pendingLists() == 2 }
+        let latest = DraftListing(drafts: [DraftSummary(id: UUID(), savedAt: .distantPast, kind: .post,
+                                                       text: "latest", imageCount: 0, hasVideo: false, thumbnailURL: nil)])
+        await store.releaseList(1, result: latest)
+        await second.value
+        await store.releaseList(0, result: DraftListing())
+        await first.value
+        XCTAssertEqual(account.listing, latest)
+        XCTAssertFalse(account.isListUnavailable)
+    }
+
+    func testLeaveFailureRetainsExactModelAndCanBeTakenOnce() async {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
+        let account = center.drafts(for: "a")
+        let draft = account.compose(text: "unsaved")
+        let image = ComposeImage(data: Data([1, 2]), mimeType: "image/png", alt: "alt")
+        draft.composer.images = [image]
+        await store.setBroken(true)
+        await draft.leave()
+        XCTAssertTrue(account.stranded === draft)
+        XCTAssertFalse(account.openIDs.contains(draft.id))
+        let taken = account.takeStranded()
+        XCTAssertTrue(taken === draft)
+        XCTAssertEqual(taken?.composer.text, "unsaved")
+        XCTAssertEqual(taken?.composer.images, [image])
+        XCTAssertNil(account.takeStranded())
+        XCTAssertTrue(account.openIDs.contains(draft.id))
+        await store.setBroken(false)
+        let closed = await taken?.close()
+        XCTAssertEqual(closed, true)
+    }
+
+    func testMultipleStrandedDraftsAreRetained() async {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
+        let account = center.drafts(for: "a")
+        let first = account.compose(text: "one")
+        let second = account.compose(text: "two")
+        await store.setBroken(true)
+        await first.leave()
+        await second.leave()
+        XCTAssertTrue(account.takeStranded() === first)
+        XCTAssertTrue(account.takeStranded() === second)
+        XCTAssertNil(account.takeStranded())
+        await store.setBroken(false)
+        _ = await center.settle()
+    }
+
+    func testSettleSavesOtherDraftsAfterFailureAndWaitsForPostDeletion() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let first = center.drafts(for: "a").compose(text: "a")
+        let second = center.drafts(for: "b").compose(text: "b")
+        let ready = await center.settle()
+        XCTAssertTrue(ready.isEmpty)
+        var snapshot = await store.snapshot()
+        XCTAssertEqual(snapshot[first.id]?.text, "a")
+        XCTAssertEqual(snapshot[second.id]?.text, "b")
+        first.composer.text = "new a"
+        second.composer.text = "new b"
+        await store.setBroken(account: "a", value: true)
+        let failed = await center.settle()
+        XCTAssertEqual(failed.map(\.id), [first.id])
+        snapshot = await store.snapshot()
+        XCTAssertEqual(snapshot[second.id]?.text, "new b")
+        XCTAssertEqual(first.composer.text, "new a")
+        await store.setBroken(account: "a", value: false)
+        await store.holdDelete()
+        var posted = false
+        first.onPosted = { posted = true }
+        let submitting = Task { await first.submit() }
+        try await draftEventually {
+            let deleting = await store.isDeleting()
+            return posted && deleting
+        }
+        var settled = false
+        let settling = Task { let result = await center.settle(); settled = true; return result }
+        await Task.yield()
+        XCTAssertFalse(settled)
+        await store.releaseDelete()
+        await submitting.value
+        let result = await settling.value
+        XCTAssertTrue(result.isEmpty)
+        snapshot = await store.snapshot()
+        XCTAssertNil(snapshot[first.id])
+    }
+
+    func testAccountDiscardIgnoresOpenDraftAndSettleWaitsForDeletion() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
+        let account = center.drafts(for: "a")
+        let draft = account.compose(text: "a")
+        _ = await draft.save()
+        try await account.discard(draft.id)
+        var snapshot = await store.snapshot()
+        XCTAssertNotNil(snapshot[draft.id])
+        _ = await draft.close()
+        await store.holdDelete()
+        let deleting = Task { try await account.discard(draft.id) }
+        try await draftEventually { await store.isDeleting() }
+        var done = false
+        let settling = Task { let result = await center.settle(); done = true; return result }
+        await Task.yield()
+        XCTAssertFalse(done)
+        await store.releaseDelete()
+        try await deleting.value
+        let settled = await settling.value
+        XCTAssertTrue(settled.isEmpty)
+        snapshot = await store.snapshot()
+        XCTAssertNil(snapshot[draft.id])
+    }
+
+    func testSettleIncludesEditsWhileAnotherAccountIsSaving() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let first = center.drafts(for: "a").compose(text: "a")
+        let second = center.drafts(for: "b").compose(text: "b")
+        _ = await center.settle()
+        second.composer.text = "new b"
+        await store.holdSave()
+        let settling = Task { await center.settle() }
+        try await draftEventually { await store.isSaving() }
+        first.composer.text = "new a"
+        await store.releaseSave()
+        let result = await settling.value
+        XCTAssertTrue(result.isEmpty)
+        let saved = await store.snapshot()
+        XCTAssertEqual(saved[first.id]?.text, "new a")
+        XCTAssertEqual(saved[second.id]?.text, "new b")
+    }
+
+    func testUnavailableListingRetainsLastGoodResultAndRecovers() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
+        let account = center.drafts(for: "a")
+        let draft = account.compose(text: "a")
+        _ = await draft.save()
+        let listing = account.listing
+        await store.setBroken(true)
+        await account.reload()
+        XCTAssertTrue(account.isListUnavailable)
+        XCTAssertEqual(account.listing, listing)
+        await store.setBroken(false)
+        await account.reload()
+        XCTAssertFalse(account.isListUnavailable)
+        _ = await draft.close()
+    }
+}

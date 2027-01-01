@@ -1,0 +1,369 @@
+import XCTest
+@testable import YoruMimizukuKit
+
+actor DraftTestStore: DraftStoring {
+    var drafts: [UUID: SavedDraft] = [:]
+    var broken = false
+    var brokenAccounts: Set<String> = []
+    var saves = 0
+    private var pauseSave = false
+    private var saveContinuation: CheckedContinuation<Void, Never>?
+    private var pauseDelete = false
+    private var deleteContinuation: CheckedContinuation<Void, Never>?
+    private var pauseRead = false
+    private var readContinuation: CheckedContinuation<Void, Never>?
+    private var pauseLists = false
+    private var listContinuations: [CheckedContinuation<DraftListing, Error>] = []
+
+    func holdSave() { pauseSave = true }
+    func isSaving() -> Bool { saveContinuation != nil }
+    func releaseSave() { saveContinuation?.resume(); saveContinuation = nil }
+    func holdDelete() { pauseDelete = true }
+    func isDeleting() -> Bool { deleteContinuation != nil }
+    func releaseDelete() { deleteContinuation?.resume(); deleteContinuation = nil }
+    func holdRead() { pauseRead = true }
+    func isReading() -> Bool { readContinuation != nil }
+    func releaseRead() { readContinuation?.resume(); readContinuation = nil }
+    func holdLists() { pauseLists = true }
+    func pendingLists() -> Int { listContinuations.count }
+    func releaseList(_ index: Int, result: DraftListing) { listContinuations.remove(at: index).resume(returning: result) }
+
+    func setBroken(_ value: Bool) { broken = value }
+    func setBroken(account: String, value: Bool) {
+        if value { brokenAccounts.insert(account) } else { brokenAccounts.remove(account) }
+    }
+    func snapshot() -> [UUID: SavedDraft] { drafts }
+    func saveCount() -> Int { saves }
+    func list(account: String) async throws -> DraftListing {
+        if pauseLists { return try await withCheckedThrowingContinuation { listContinuations.append($0) } }
+        if broken || brokenAccounts.contains(account) { throw CocoaError(.fileReadUnknown) }
+        return DraftListing(drafts: drafts.values.filter { $0.account == account }.map {
+            DraftSummary(id: $0.id, savedAt: $0.savedAt, kind: .post, text: $0.text,
+                         imageCount: $0.images.count, hasVideo: $0.video != nil, thumbnailURL: nil)
+        }.sorted { $0.id.uuidString < $1.id.uuidString })
+    }
+    func read(_ id: UUID, account: String) async throws -> OpenedDraft {
+        if pauseRead { pauseRead = false; await withCheckedContinuation { readContinuation = $0 } }
+        guard let draft = drafts[id], draft.account == account else { throw CocoaError(.fileReadNoSuchFile) }
+        return OpenedDraft(draft: draft)
+    }
+    func save(_ draft: SavedDraft) async throws {
+        if pauseSave { pauseSave = false; await withCheckedContinuation { saveContinuation = $0 } }
+        if broken || brokenAccounts.contains(draft.account) { throw CocoaError(.fileWriteUnknown) }
+        drafts[draft.id] = draft
+        saves += 1
+    }
+    func delete(_ id: UUID, account: String) async throws {
+        if pauseDelete { pauseDelete = false; await withCheckedContinuation { deleteContinuation = $0 } }
+        if broken || brokenAccounts.contains(account) { throw CocoaError(.fileWriteUnknown) }
+        if drafts[id]?.account == account { drafts[id] = nil }
+    }
+}
+
+actor DraftTestClock {
+    private var continuations: [UUID: CheckedContinuation<Void, Error>] = [:]
+    private var cancelled: Set<UUID> = []
+
+    func sleep(_ duration: Duration) async throws {
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if cancelled.remove(id) != nil || Task.isCancelled { continuation.resume(throwing: CancellationError()) }
+                else { continuations[id] = continuation }
+            }
+        } onCancel: { Task { await self.cancel(id) } }
+    }
+
+    private func cancel(_ id: UUID) {
+        if let continuation = continuations.removeValue(forKey: id) { continuation.resume(throwing: CancellationError()) }
+        else { cancelled.insert(id) }
+    }
+
+    func count() -> Int { continuations.count }
+    func advance() {
+        let waiting = continuations
+        continuations.removeAll()
+        for continuation in waiting.values { continuation.resume() }
+    }
+}
+
+@MainActor
+func draftEventually(_ predicate: @MainActor () async -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+    for _ in 0..<10_000 {
+        if await predicate() { return }
+        await Task.yield()
+    }
+    XCTFail("Condition did not become true", file: file, line: line)
+    throw CocoaError(.userCancelled)
+}
+
+actor DraftTestSubmitter: PostSubmitting {
+    var fails = false
+    var received: [PostDraft] = []
+    private var held = false
+    private var continuation: CheckedContinuation<Void, Never>?
+    func hold() { held = true }
+    func isSubmitting() -> Bool { continuation != nil }
+    func release() { continuation?.resume(); continuation = nil }
+    func setFails(_ value: Bool) { fails = value }
+    func submissions() -> [PostDraft] { received }
+    func submit(_ draft: PostDraft) async throws -> PostResult {
+        received.append(draft)
+        if held { held = false; await withCheckedContinuation { continuation = $0 } }
+        if fails { throw CocoaError(.fileWriteUnknown) }
+        return PostResult(uri: "at://posted", cid: "cid")
+    }
+}
+
+@MainActor
+final class ComposerDraftTests: XCTestCase {
+    func testFailedDiscardReschedulesAutosave() async throws {
+        let store = DraftTestStore()
+        let clock = DraftTestClock()
+        let center = DraftCenter(store: store, wait: { try await clock.sleep($0) }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let draft = center.drafts(for: "a").compose(text: "old")
+        _ = await draft.save()
+        await store.holdDelete()
+        await store.setBroken(true)
+        let discarding = Task { await draft.discard() }
+        try await draftEventually { await store.isDeleting() }
+        draft.composer.text = "new"
+        await store.releaseDelete()
+        _ = await discarding.value
+        XCTAssertEqual(draft.status, .none)
+        await store.setBroken(false)
+        try await draftEventually { await clock.count() == 1 }
+        await clock.advance()
+        try await draftEventually { draft.status == .saved }
+        let snapshot = await store.snapshot()
+        XCTAssertEqual(snapshot[draft.id]?.text, "new")
+        draft.abandon()
+    }
+    func testSettleDoesNotWaitForNetworkSubmission() async throws {
+        let store = DraftTestStore()
+        let submitter = DraftTestSubmitter()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in submitter })
+        let draft = center.drafts(for: "a").compose(text: "text")
+        _ = await draft.save()
+        await submitter.hold()
+        let posting = Task { await draft.submit() }
+        try await draftEventually { await submitter.isSubmitting() }
+        XCTAssertFalse(center.needsSettling)
+        var done = false
+        let settling = Task { _ = await center.settle(); done = true }
+        for _ in 0..<100 { await Task.yield() }
+        XCTAssertTrue(done)
+        await submitter.release()
+        await posting.value
+        await settling.value
+    }
+    func testUntouchedEmptyRecoveredDraftIsNotDeleted() async throws {
+        let store = DraftTestStore()
+        let saved = SavedDraft(account: "a", savedAt: .distantPast)
+        try await store.save(saved)
+        let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
+        let opened = try await center.drafts(for: "a").open(saved.id)
+        let closed = await opened?.close()
+        XCTAssertEqual(closed, true)
+        let snapshot = await store.snapshot()
+        XCTAssertEqual(snapshot[saved.id], saved)
+    }
+
+    func testDiscardFailureDoesNotReportSaveFailure() async {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
+        let draft = center.drafts(for: "a").compose(text: "text")
+        _ = await draft.save()
+        await store.setBroken(true)
+        _ = await draft.discard()
+        XCTAssertEqual(draft.status, .saved)
+        draft.abandon()
+    }
+    func testFailedCloseCanRetryAndEmptyDeletes() async {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
+        let draft = center.drafts(for: "a").compose(text: "hello")
+        await store.setBroken(true)
+        let failed = await draft.close()
+        XCTAssertFalse(failed)
+        XCTAssertEqual(draft.status, .failed)
+        await store.setBroken(false)
+        let saved = await draft.save()
+        XCTAssertTrue(saved)
+        XCTAssertEqual(draft.status, .saved)
+        draft.composer.text = ""
+        XCTAssertEqual(draft.status, .none)
+        let closed = await draft.close()
+        XCTAssertTrue(closed)
+        let snapshot = await store.snapshot()
+        XCTAssertTrue(snapshot.isEmpty)
+    }
+
+    func testDebounceSavesOnceAndTracksAltWithoutComparingBytes() async throws {
+        let store = DraftTestStore()
+        let clock = DraftTestClock()
+        let center = DraftCenter(store: store, wait: { try await clock.sleep($0) }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let draft = center.drafts(for: "a").compose()
+        draft.composer.text = "h"
+        draft.composer.text = "hello"
+        try await draftEventually { await clock.count() == 1 }
+        await clock.advance()
+        try await draftEventually { draft.status == .saved }
+        let count = await store.saveCount()
+        XCTAssertEqual(count, 1)
+        let image = ComposeImage(data: Data([1]), mimeType: "image/png")
+        draft.composer.images = [image]
+        _ = await draft.save()
+        draft.composer.images[0].data = Data([2])
+        XCTAssertEqual(draft.status, .saved)
+        draft.composer.images[0].alt = "new alt"
+        XCTAssertEqual(draft.status, .none)
+        draft.abandon()
+    }
+
+    func testConcurrentSaveIncludesEditsAndCloseNotifiesOnce() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let account = center.drafts(for: "a")
+        let draft = account.compose(text: "first")
+        await store.holdSave()
+        let first = Task { await draft.save() }
+        try await draftEventually { await store.isSaving() }
+        draft.composer.text = "second"
+        let second = Task { await draft.close() }
+        await store.releaseSave()
+        let firstOK = await first.value
+        let secondOK = await second.value
+        XCTAssertTrue(firstOK)
+        XCTAssertTrue(secondOK)
+        XCTAssertTrue(account.openIDs.isEmpty)
+        let saved = await store.snapshot()
+        XCTAssertEqual(saved[draft.id]?.text, "second")
+        draft.composer.text = "after close"
+        let after = await draft.save()
+        XCTAssertTrue(after)
+        let unchanged = await store.snapshot()
+        XCTAssertEqual(unchanged[draft.id]?.text, "second")
+    }
+
+    func testReplyOrQuoteWithoutContentDoesNotSave() async {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
+        let post = PostDisplay(id: "at://parent", authorDisplayName: "A", authorHandle: "h", body: "text", createdAt: .distantPast)
+        let draft = center.drafts(for: "a").compose(replyTo: post, quoting: post)
+        let closed = await draft.close()
+        XCTAssertTrue(closed)
+        let snapshot = await store.snapshot()
+        XCTAssertTrue(snapshot.isEmpty)
+    }
+
+    func testPostSuccessDeletesAndFailureKeepsDraft() async throws {
+        let store = DraftTestStore()
+        let submitter = DraftTestSubmitter()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in submitter })
+        let draft = center.drafts(for: "a").compose(text: "hello")
+        _ = await draft.save()
+        await submitter.setFails(true)
+        await draft.submit()
+        let retained = await store.snapshot()
+        XCTAssertEqual(retained[draft.id]?.text, "hello")
+        XCTAssertTrue(center.drafts(for: "a").openIDs.contains(draft.id))
+        await submitter.setFails(false)
+        var posted = 0
+        draft.onPosted = { posted += 1 }
+        await draft.submit()
+        let deleted = await store.snapshot()
+        XCTAssertNil(deleted[draft.id])
+        XCTAssertEqual(posted, 1)
+        let finalSave = await draft.save()
+        XCTAssertTrue(finalSave)
+        let stillDeleted = await store.snapshot()
+        XCTAssertNil(stillDeleted[draft.id])
+    }
+
+    func testSuccessfulPostWaitsForWriteBeforeDelete() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let draft = center.drafts(for: "a").compose(text: "hello")
+        await store.holdSave()
+        let saving = Task { await draft.save() }
+        try await draftEventually { await store.isSaving() }
+        var posted = false
+        draft.onPosted = { posted = true }
+        let submitting = Task { await draft.submit() }
+        try await draftEventually { posted }
+        XCTAssertTrue(center.drafts(for: "a").openIDs.isEmpty)
+        await store.releaseSave()
+        _ = await saving.value
+        await submitting.value
+        let snapshot = await store.snapshot()
+        XCTAssertNil(snapshot[draft.id])
+    }
+
+    func testPostDeletionFailureIsReported() async {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let draft = center.drafts(for: "a").compose(text: "hello")
+        _ = await draft.save()
+        await store.setBroken(true)
+        var left = false
+        draft.onDraftLeftBehind = { left = true }
+        await draft.submit()
+        XCTAssertTrue(left)
+        let snapshot = await store.snapshot()
+        XCTAssertEqual(snapshot[draft.id]?.text, "hello")
+    }
+
+    func testDiscardWaitsForSaveAndFailureKeepsEditing() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let draft = center.drafts(for: "a").compose(text: "hello")
+        await store.holdSave()
+        let saving = Task { await draft.save() }
+        try await draftEventually { await store.isSaving() }
+        let discarding = Task { await draft.discard() }
+        await Task.yield()
+        draft.composer.text = "edit during discard"
+        await store.releaseSave()
+        _ = await saving.value
+        let discarded = await discarding.value
+        XCTAssertTrue(discarded)
+        let snapshot = await store.snapshot()
+        XCTAssertNil(snapshot[draft.id])
+        let another = center.drafts(for: "a").compose(text: "kept")
+        _ = await another.save()
+        await store.setBroken(true)
+        let failed = await another.discard()
+        XCTAssertFalse(failed)
+        XCTAssertEqual(another.composer.text, "kept")
+        XCTAssertTrue(center.drafts(for: "a").openIDs.contains(another.id))
+        await store.setBroken(false)
+        another.composer.text = "continued"
+        _ = await another.save()
+        let kept = await store.snapshot()
+        XCTAssertEqual(kept[another.id]?.text, "continued")
+    }
+
+    func testLeaveWaitsForSubmissionAndSavesAfterFailedPost() async throws {
+        for fails in [false, true] {
+            let store = DraftTestStore()
+            let submitter = DraftTestSubmitter()
+            let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in submitter })
+            let draft = center.drafts(for: "a").compose(text: "hello")
+            await submitter.setFails(fails)
+            await submitter.hold()
+            let posting = Task { await draft.submit() }
+            try await draftEventually { await submitter.isSubmitting() }
+            var left = false
+            let leaving = Task { await draft.leave(); left = true }
+            await Task.yield()
+            XCTAssertFalse(left)
+            await submitter.release()
+            await posting.value
+            await leaving.value
+            let saved = await store.snapshot()
+            XCTAssertEqual(saved[draft.id]?.text, fails ? "hello" : nil)
+        }
+    }
+}
