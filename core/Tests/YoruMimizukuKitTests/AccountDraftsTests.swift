@@ -3,6 +3,45 @@ import XCTest
 
 @MainActor
 final class AccountDraftsTests: XCTestCase {
+    func testOpenRejectsRetiringPostedDraftDuringDeletion() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let account = center.drafts(for: "a")
+        let draft = account.compose(text: "post")
+        _ = await draft.save()
+        await store.holdDelete()
+        let posting = Task { await draft.submit() }
+        try await draftEventually { await store.isDeleting() }
+        XCTAssertFalse(account.openIDs.contains(draft.id))
+        let opened = try await account.open(draft.id)
+        XCTAssertNil(opened)
+        await store.releaseDelete()
+        await posting.value
+        if let opened { _ = await opened.close() }
+    }
+
+    func testListingDeletionKeepsCenterPendingUntilRemovalCompletes() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let account = center.drafts(for: "a")
+        let draft = account.compose(text: "delete")
+        _ = await draft.close()
+        let summary = try await store.list(account: "a").drafts[0]
+        await store.holdDelete()
+        let deleting = Task { try await account.discard(summary) }
+        try await draftEventually { await store.isDeleting() }
+        XCTAssertTrue(center.needsSettling)
+        var settled = false
+        let settling = Task { _ = await center.settle(); settled = true }
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertFalse(settled)
+        await store.releaseDelete()
+        _ = try await deleting.value
+        await settling.value
+        XCTAssertTrue(settled)
+        XCTAssertFalse(center.needsSettling)
+    }
+
     func testFailedDraftIsRetriedWhenEditedWhileSettling() async throws {
         for acrossAccounts in [false, true] {
             for repaired in [false, true] {
