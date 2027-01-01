@@ -35,7 +35,7 @@ public struct SessionRefresher: Sendable {
         let sender = self.sender
         let config = self.config
         return try await refreshGate.refresh(using: refreshToken, prepare: {
-            try await metadataResolver.authorizationServer(issuer: issuer)
+            try await metadataResolver.authorizationServer(issuer: issuer, ignoringCache: true)
         }, send: { metadata in
             return try await TokenService(sender: sender).requestToken(
                 metadata: metadata, config: config, grant: .refresh(refreshToken: refreshToken)

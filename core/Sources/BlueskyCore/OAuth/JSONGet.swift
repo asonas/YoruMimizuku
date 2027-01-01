@@ -6,9 +6,10 @@ import Foundation
 func getDiscoveryJSON<T: Decodable>(
     _ url: URL,
     http: HTTPClient,
+    ignoringCache: Bool = false,
     decoder: JSONDecoder = JSONDecoder()
 ) async throws -> T {
-    let request = HTTPRequest(url: url, method: .get, headers: ["Accept": "application/json"])
+    let request = HTTPRequest(url: url, method: .get, headers: ["Accept": "application/json"], ignoresCache: ignoringCache)
     let response = try await http.send(request)
     guard (200..<300).contains(response.statusCode) else {
         throw OAuthError.discoveryFailed(url: url.absoluteString, status: response.statusCode)

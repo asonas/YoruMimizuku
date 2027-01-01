@@ -31,6 +31,7 @@ final class OAuthDiscoveryTests: XCTestCase {
         XCTAssertEqual(result.metadata.authorizationEndpoint, "https://bsky.social/oauth/authorize")
         XCTAssertEqual(result.metadata.tokenEndpoint, "https://bsky.social/oauth/token")
         XCTAssertEqual(result.metadata.pushedAuthorizationRequestEndpoint, "https://bsky.social/oauth/par")
+        XCTAssertFalse(http.sentRequests.contains { $0.ignoresCache }, "only a renewal needs to reach the server")
     }
 
     func test_discover_throwsOnIssuerMismatch() async {

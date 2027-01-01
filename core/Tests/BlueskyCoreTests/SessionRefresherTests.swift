@@ -1,7 +1,55 @@
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import BlueskyCore
 
 final class SessionRefresherTests: XCTestCase {
+    func testRenewalRequiresNetworkMetadataEvenWhenCachedMetadataIsFresh() async throws {
+        let issuer = URL(string: "https://127.0.0.1:1")!
+        let url = issuer.appendingPathComponent(".well-known/oauth-authorization-server")
+        let cache = URLCache(memoryCapacity: 1_048_576, diskCapacity: 0, diskPath: nil)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = cache
+        configuration.timeoutIntervalForRequest = 2
+        configuration.timeoutIntervalForResource = 3
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel(); cache.removeAllCachedResponses() }
+        let date = DateFormatter()
+        date.locale = Locale(identifier: "en_US_POSIX")
+        date.timeZone = TimeZone(secondsFromGMT: 0)
+        date.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Cache-Control": "max-age=300", "Date": date.string(from: Date()),
+                           "Content-Type": "application/json"]))
+        let body = Data(#"{"issuer":"https://127.0.0.1:1","authorization_endpoint":"https://127.0.0.1:1/oauth/authorize","token_endpoint":"https://127.0.0.1:1/oauth/token"}"#.utf8)
+        let cachedRequest = URLRequest(url: url)
+        cache.storeCachedResponse(CachedURLResponse(response: response, data: body, storagePolicy: .allowedInMemoryOnly),
+                                  for: cachedRequest)
+        let deadline = Date().addingTimeInterval(2)
+        while cache.cachedResponse(for: cachedRequest) == nil && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNotNil(cache.cachedResponse(for: cachedRequest))
+        let http = MetadataRecordingClient(base: URLSessionHTTPClient(session: session))
+        let cached = try await http.send(HTTPRequest(url: url, method: .get))
+        XCTAssertEqual(cached.statusCode, 200)
+        XCTAssertEqual(cached.body, body)
+        http.reset()
+        do {
+            _ = try await makeRefresher(http: http).refresh(issuer: issuer, refreshToken: "old")
+            XCTFail("Expected metadata network failure")
+        } catch is URLError {
+        } catch {
+            XCTFail("Expected URLError, got \(error)")
+        }
+        let requests = http.requests
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.method, .get)
+        XCTAssertEqual(requests.first?.url, url)
+        XCTAssertFalse(requests.contains { $0.method == .post })
+    }
+
     private let issuer = URL(string: "https://bsky.social")!
 
     private static let metadata = HTTPResponse(statusCode: 200, body: Data(##"""
@@ -76,5 +124,19 @@ final class SessionRefresherTests: XCTestCase {
         XCTAssertEqual(second.accessToken, "atk2")
         let tokenCalls = http.sentRequests.filter { $0.url.absoluteString == "https://bsky.social/oauth/token" }
         XCTAssertEqual(tokenCalls.count, 1, "the single-use refresh token must be consumed once")
+    }
+}
+
+private final class MetadataRecordingClient: HTTPClient, @unchecked Sendable {
+    private let base: any HTTPClient
+    private let lock = NSLock()
+    private var recorded: [HTTPRequest] = []
+    var requests: [HTTPRequest] { lock.withLock { recorded } }
+
+    init(base: any HTTPClient) { self.base = base }
+    func reset() { lock.withLock { recorded.removeAll() } }
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        lock.withLock { recorded.append(request) }
+        return try await base.send(request)
     }
 }

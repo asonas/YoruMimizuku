@@ -14,6 +14,9 @@ public struct URLSessionHTTPClient: HTTPClient {
 
     public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         var urlRequest = URLRequest(url: request.url)
+        if request.ignoresCache {
+            urlRequest.cachePolicy = .reloadIgnoringLocalCacheData
+        }
         urlRequest.httpMethod = request.method.rawValue
         urlRequest.httpBody = request.body
         for (key, value) in request.headers {

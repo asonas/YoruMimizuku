@@ -10,12 +10,14 @@ public struct HTTPRequest: Sendable, Equatable {
     public var method: HTTPMethod
     public var headers: [String: String]
     public var body: Data?
+    public var ignoresCache: Bool
 
-    public init(url: URL, method: HTTPMethod, headers: [String: String] = [:], body: Data? = nil) {
+    public init(url: URL, method: HTTPMethod, headers: [String: String] = [:], body: Data? = nil, ignoresCache: Bool = false) {
         self.url = url
         self.method = method
         self.headers = headers
         self.body = body
+        self.ignoresCache = ignoresCache
     }
 }
 

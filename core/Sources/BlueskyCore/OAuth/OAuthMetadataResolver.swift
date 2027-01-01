@@ -14,8 +14,8 @@ public struct OAuthMetadataResolver: Sendable {
         return try await getDiscoveryJSON(url, http: http)
     }
 
-    public func authorizationServer(issuer: URL) async throws -> AuthorizationServerMetadata {
+    public func authorizationServer(issuer: URL, ignoringCache: Bool = false) async throws -> AuthorizationServerMetadata {
         let url = issuer.appendingPathComponent(".well-known/oauth-authorization-server")
-        return try await getDiscoveryJSON(url, http: http)
+        return try await getDiscoveryJSON(url, http: http, ignoringCache: ignoringCache)
     }
 }
