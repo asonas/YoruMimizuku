@@ -76,7 +76,7 @@ struct ComposerView: View {
                 ComposerTextView(
                     text: $model.text,
                     isDropTargeted: $isDropTargeted,
-                    font: Self.editorFont,
+                    font: Self.editorFont(size: 15 * AppTypography.sizeRatio),
                     onAttachImages: attach,
                     onCancel: close
                 )
@@ -284,7 +284,7 @@ struct ComposerView: View {
                         Image(nsImage: nsImage).resizable().scaledToFill()
                             .frame(width: 56, height: 56).clipped().cornerRadius(6)
                     }
-                    TextField("代替テキスト", text: $image.alt)
+                    AltTextField(text: $image.alt, font: Self.editorFont(size: AppTypography.pointSize(.body)), onCancel: close)
                     Button { model.images.removeAll { $0.id == image.id } } label: {
                         Image.icon(.circleX)
                     }
@@ -309,7 +309,7 @@ struct ComposerView: View {
                     .shadow(radius: 2)
             }
             .frame(width: 72, height: 56).clipped().cornerRadius(6)
-            TextField("代替テキスト", text: videoAltBinding)
+            AltTextField(text: videoAltBinding, font: Self.editorFont(size: AppTypography.pointSize(.body)), onCancel: close)
             Button { model.video = nil; videoPoster = nil } label: {
                 Image.icon(.circleX)
             }
@@ -332,12 +332,10 @@ struct ComposerView: View {
         }
     }
 
-    /// The body editor font: the app family at 15pt, scaled by the user's size
-    /// setting, matching the rest of the sheet. Read live so a font-setting change
-    /// is reflected on the next render.
-    private static var editorFont: NSFont {
-        NSFont(name: AppTypography.family, size: 15 * AppTypography.sizeRatio)
-            ?? .systemFont(ofSize: 15 * AppTypography.sizeRatio)
+    /// Resolve the current app family at the caller's already-scaled size.
+    private static func editorFont(size: CGFloat) -> NSFont {
+        NSFont(name: AppTypography.family, size: size)
+            ?? .systemFont(ofSize: size)
     }
 
     /// Append already-encoded attachments while there is still room. Shared by the

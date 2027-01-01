@@ -43,6 +43,31 @@ struct PasteboardImageSnapshot: ComposerImageSource, Sendable {
     }
 }
 
+/// Tells when the characters on screen change. `textDidChange` does not come after
+/// undo and redo in TextKit 2, nor while the input method is converting, so this
+/// follows the editor's storage.
+@MainActor
+final class TextStorageObservation: NSObject {
+    private var storage: NSTextStorage?
+    var onChange: (() -> Void)?
+
+    func observe(_ storage: NSTextStorage?) {
+        if let previous = self.storage {
+            NotificationCenter.default.removeObserver(self, name: NSTextStorage.didProcessEditingNotification, object: previous)
+        }
+        self.storage = storage
+        if let storage {
+            NotificationCenter.default.addObserver(self, selector: #selector(edited(_:)), name: NSTextStorage.didProcessEditingNotification, object: storage)
+        }
+    }
+
+    @objc private func edited(_ notification: Notification) {
+        guard let storage = notification.object as? NSTextStorage,
+              storage.editedMask.contains(.editedCharacters) else { return }
+        onChange?()
+    }
+}
+
 /// An `NSTextView` that intercepts image pastes and drops so they become post
 /// attachments instead of inserted file-path text. Plain text falls through to
 /// the default behavior.
@@ -50,6 +75,7 @@ final class AttachingTextView: NSTextView {
     var onAttachImages: ((PasteboardImageSnapshot) -> Void)?
     var onDragTargeted: ((Bool) -> Void)?
     var onCancel: (() -> Void)?
+    let textObservation = TextStorageObservation()
 
     override func cancelOperation(_ sender: Any?) {
         if hasMarkedText() {
@@ -118,12 +144,17 @@ struct ComposerTextView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let textView = AttachingTextView()
-        textView.delegate = context.coordinator
         textView.isRichText = false
         textView.allowsUndo = true
         textView.drawsBackground = false
         textView.font = font
         textView.onCancel = onCancel
+        textView.inlinePredictionType = .no
+        textView.textObservation.onChange = { [weak textView, weak coordinator = context.coordinator] in
+            guard let textView, let coordinator, coordinator.parent.text != textView.string else { return }
+            coordinator.parent.text = textView.string
+        }
+        textView.textObservation.observe(textView.textStorage)
         textView.textContainerInset = NSSize(width: 0, height: 2)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
@@ -154,16 +185,11 @@ struct ComposerTextView: NSViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, NSTextViewDelegate {
+    final class Coordinator {
         var parent: ComposerTextView
 
         init(_ parent: ComposerTextView) {
             self.parent = parent
-        }
-
-        func textDidChange(_ notification: Notification) {
-            guard let textView = notification.object as? NSTextView else { return }
-            parent.text = textView.string
         }
     }
 }
