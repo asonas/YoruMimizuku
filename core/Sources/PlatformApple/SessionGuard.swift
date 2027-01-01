@@ -17,6 +17,31 @@ public final class SessionGuard: NSObject {
     private let sleepLimit: TimeInterval
     private let quitLimit: TimeInterval
     private var isAsleep = false
+    private var waitedToQuit = false
+
+    /// Whether a token request is out, so that quitting now would lose its answer.
+    public var awaitsAnswer: Bool { !gate.waitForAnswers(upTo: 0) }
+
+    /// Starts no more renewals and waits without blocking windows until outstanding
+    /// answers are saved or the limit passes. Call before settling editable drafts.
+    public func prepareToQuit() async {
+        gate.hold(.quit)
+        let gate = self.gate
+        let limit = quitLimit
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().async {
+                gate.waitForAnswers(upTo: limit)
+                continuation.resume()
+            }
+        }
+        waitedToQuit = true
+    }
+
+    /// The user chose to keep editing: renewals may start again.
+    public func cancelQuit() {
+        waitedToQuit = false
+        gate.release(.quit)
+    }
 
     public init(gate: RefreshGate,
                 workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
@@ -50,7 +75,7 @@ public final class SessionGuard: NSObject {
     @objc private func willTerminate(_ notification: Notification) {
         // Every way of quitting reaches here after drafts are settled; it cannot be cancelled.
         gate.hold(.quit)
-        gate.waitForAnswers(upTo: quitLimit)
+        gate.waitForAnswers(upTo: waitedToQuit ? 0 : quitLimit)
     }
 }
 #elseif os(iOS)

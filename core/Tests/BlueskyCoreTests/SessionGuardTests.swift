@@ -6,6 +6,89 @@ import PlatformApple
 
 @MainActor
 final class SessionGuardTests: XCTestCase {
+    func testPrepareToQuitWaitsForSaveWithoutBlockingMainActorAndHoldsRenewals() async throws {
+        let sent = RenewalSignal()
+        let answer = RenewalSignal()
+        let saved = RenewalSignal()
+        let gate = RefreshGate(onRenewed: { _, _ in saved.signal() })
+        let guarder = SessionGuard(gate: gate, workspace: NotificationCenter(), app: NotificationCenter(), quitLimit: 1)
+        defer { answer.signal(); guarder.cancelQuit() }
+        let request = Task.detached {
+            try await gate.refresh(using: "old") {
+                sent.signal()
+                let answered = await answer.waitAsync()
+                XCTAssertTrue(answered)
+                return try Self.token()
+            }
+        }
+        let started = await sent.waitAsync()
+        XCTAssertTrue(started)
+        XCTAssertTrue(guarder.awaitsAnswer)
+        let start = Date()
+        var finished = false
+        let preparation = Task { await guarder.prepareToQuit(); finished = true }
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertFalse(finished)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 0.8)
+        answer.signal()
+        let deadline = Date().addingTimeInterval(2)
+        while !finished && Date() < deadline { await Task.yield() }
+        XCTAssertTrue(finished)
+        if finished { await preparation.value }
+        XCTAssertTrue(saved.wait(upTo: 0))
+        XCTAssertFalse(guarder.awaitsAnswer)
+        _ = try await request.renewalValue()
+
+        let nextSent = RenewalSignal()
+        let next = Task.detached {
+            try await gate.refresh(using: "another") { nextSent.signal(); return try Self.token() }
+        }
+        let premature = await Task.detached { nextSent.wait(upTo: 0.03) }.value
+        XCTAssertFalse(premature)
+        guarder.cancelQuit()
+        _ = try await next.renewalValue()
+        XCTAssertTrue(nextSent.wait(upTo: 0))
+    }
+
+    func testPrepareTimeoutIsNotRepeatedAtTerminationAndCancelRestoresFullWait() async throws {
+        let sent = RenewalSignal()
+        let answer = RenewalSignal()
+        let gate = RefreshGate()
+        let app = NotificationCenter()
+        let guarder = SessionGuard(gate: gate, workspace: NotificationCenter(), app: app, quitLimit: 0.4)
+        defer { answer.signal(); guarder.cancelQuit() }
+        let request = Task.detached {
+            try await gate.refresh(using: "old") {
+                sent.signal()
+                let answered = await answer.waitAsync()
+                XCTAssertTrue(answered)
+                return try Self.token()
+            }
+        }
+        let started = await sent.waitAsync()
+        XCTAssertTrue(started)
+        let start = Date()
+        var finished = false
+        let preparation = Task { await guarder.prepareToQuit(); finished = true }
+        let deadline = Date().addingTimeInterval(5)
+        while !finished && Date() < deadline { await Task.yield() }
+        guard finished else { return XCTFail("Quit preparation did not return at its limit") }
+        await preparation.value
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.3)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        let termination = Date()
+        app.post(name: NSApplication.willTerminateNotification, object: nil)
+        XCTAssertLessThan(Date().timeIntervalSince(termination), 0.3)
+        guarder.cancelQuit()
+        let retry = Date()
+        app.post(name: NSApplication.willTerminateNotification, object: nil)
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(retry), 0.3)
+        XCTAssertLessThan(Date().timeIntervalSince(retry), 5)
+        answer.signal()
+        _ = try await request.renewalValue()
+        guarder.cancelQuit()
+    }
+
     nonisolated private static func token() throws -> TokenResponse {
         try JSONDecoder().decode(TokenResponse.self, from: Data(
             #"{"access_token":"new","token_type":"DPoP","refresh_token":"next","sub":"did:plc:x"}"#.utf8

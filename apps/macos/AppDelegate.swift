@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import YoruMimizukuKit
+import PlatformApple
 
 /// Takes over the quit Apple event that the Dock, log-out and Sparkle's
 /// "Install and Restart" send.
@@ -8,10 +9,12 @@ import YoruMimizukuKit
 /// AppKit cancels that event, and ignores `terminate`, while any window has a
 /// sheet. Ending the sheets first does not help: SwiftUI attaches them again
 /// before the next run-loop turn. So the windows are told not to block
-/// termination, and `applicationShouldTerminate` waits for unsaved drafts.
+/// termination, and `applicationShouldTerminate` waits for token answers while
+/// windows remain editable, then settles drafts immediately before replying.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var quitGuard: QuitGuard?
+    var sessionGuard: SessionGuard?
     var terminate: @MainActor () -> Void = { NSApp.terminate(nil) }
     var replyToTermination: @MainActor (NSApplication, Bool) -> Void = {
         $0.reply(toApplicationShouldTerminate: $1)
@@ -20,10 +23,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !terminationPending else { return .terminateLater }
-        guard let quitGuard, quitGuard.needsSettling else { return .terminateNow }
+        guard sessionGuard?.awaitsAnswer == true || quitGuard?.needsSettling == true else { return .terminateNow }
         terminationPending = true
         Task {
-            let allowed = await quitGuard.mayQuit()
+            await sessionGuard?.prepareToQuit()
+            // Nothing may be awaited between settling drafts and replying: typed text would be lost.
+            let allowed = await quitGuard?.mayQuit() ?? true
+            if !allowed { sessionGuard?.cancelQuit() }
             terminationPending = false
             replyToTermination(sender, allowed)
         }

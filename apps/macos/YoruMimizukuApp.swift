@@ -6,7 +6,6 @@ import YoruMimizukuKit
 
 @main
 struct YoruMimizukuApp: App {
-    private let sessionGuard: SessionGuard
     private let accountManager: AccountManager
     private let drafts: DraftCenter
     private let unread: NotificationUnreadStore
@@ -29,7 +28,6 @@ struct YoruMimizukuApp: App {
         let settings = NotificationSettingsStore()
         let unread = NotificationUnreadStore(service: LiveNotificationReadService(accountManager: manager))
         self.accountManager = manager
-        self.sessionGuard = SessionGuard(gate: manager.refreshGate)
         let drafts = DraftCenter(store: DraftFileStore(root: URL.applicationSupportDirectory
             .appendingPathComponent("as.ason.YoruMimizuku/drafts", isDirectory: true)),
             makeSubmitter: { LiveComposer(accountManager: manager, accountDID: $0) })
@@ -42,6 +40,7 @@ struct YoruMimizukuApp: App {
             .sink { count in NSApplication.shared.dockTile.badgeLabel = count > 0 ? String(count) : nil }
         MetricsSubscriber.shared.start()
         appDelegate.quitGuard = QuitGuard(drafts: drafts)
+        appDelegate.sessionGuard = SessionGuard(gate: manager.refreshGate)
     }
 
     var body: some Scene {
