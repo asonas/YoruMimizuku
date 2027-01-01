@@ -67,7 +67,7 @@ struct LiveNotificationsLoader: NotificationsLoading {
         do {
             subjects = try await resolveSubjects(for: groups)
         } catch {
-            notificationsLog.error("Resolving notification subjects failed: \(String(describing: error), privacy: .public)")
+            notificationsLog.error("Resolving notification subjects failed: \(ErrorSummary.text(for: error), privacy: .public)")
             subjects = [:]
         }
         return groups.map { group in

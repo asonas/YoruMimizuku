@@ -26,4 +26,10 @@ final class SessionExpiryTests: XCTestCase {
     func testUnknownInvalidGrantStillReportsExpiry() {
         XCTAssertTrue(SessionExpiry.reportIfExpired(OAuthError.tokenRequestFailed(status: 400, error: "invalid_grant", description: "unknown")))
     }
+
+    func testErrorSummaryOmitsOAuthTextAndAccountDID() {
+        XCTAssertEqual(ErrorSummary.text(for: OAuthError.tokenRequestFailed(status: 400, error: "invalid_grant", description: "secret")), "OAuthError")
+        XCTAssertEqual(ErrorSummary.text(for: AccountError.unknownAccount("did:plc:secret")), "AccountError")
+        XCTAssertEqual(ErrorSummary.text(for: XRPCError.requestFailed(status: 403, body: .init(error: "Forbidden", message: "secret"))), "HTTP 403 Forbidden")
+    }
 }
