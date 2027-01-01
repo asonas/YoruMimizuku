@@ -5,6 +5,23 @@ import PlatformApple
 
 @MainActor
 final class SessionGuardTests: XCTestCase {
+    func testGuardedAccountsHoldsIdleRenewalOnDefaultCenterUntilForeground() async {
+        let accounts = GuardedAccounts(storage: BackgroundMemoryStorage())
+        let center = NotificationCenter.default
+        defer {
+            center.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+            withExtendedLifetime(accounts) {}
+        }
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        let sent = BackgroundSignal()
+        let request = renewal(accounts.manager.refreshGate, token: "old", sent: sent)
+        let earlySend = await sent.waitAsync(upTo: 0.03)
+        XCTAssertFalse(earlySend)
+        center.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        await finish(request)
+        XCTAssertTrue(sent.isSignalled)
+    }
+
     func testBackgroundWorkWaitsForSaveAndHeldRenewalSendsAfterForeground() async {
         let center = NotificationCenter()
         let saved = BackgroundSignal()
@@ -149,6 +166,14 @@ final class SessionGuardTests: XCTestCase {
         let completed = await ended.waitAsync()
         XCTAssertTrue(completed)
     }
+}
+
+private final class BackgroundMemoryStorage: SecureStorage, @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String: Data] = [:]
+    func data(for key: String) throws -> Data? { lock.withLock { values[key] } }
+    func set(_ data: Data, for key: String) throws { lock.withLock { values[key] = data } }
+    func remove(for key: String) throws { lock.withLock { values[key] = nil } }
 }
 
 private final class BackgroundSignal: @unchecked Sendable {

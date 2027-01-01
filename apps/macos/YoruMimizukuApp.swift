@@ -24,7 +24,7 @@ struct YoruMimizukuApp: App {
     @StateObject private var notificationSettings: NotificationSettingsStore
 
     init() {
-        let manager = AccountManager(store: AccountStore(storage: KeychainStorage(service: "as.ason.YoruMimizuku")), onEvent: SessionLog.record)
+        let manager = _appDelegate.wrappedValue.accounts.manager
         let settings = NotificationSettingsStore()
         let unread = NotificationUnreadStore(service: LiveNotificationReadService(accountManager: manager))
         self.accountManager = manager
@@ -40,7 +40,6 @@ struct YoruMimizukuApp: App {
             .sink { count in NSApplication.shared.dockTile.badgeLabel = count > 0 ? String(count) : nil }
         MetricsSubscriber.shared.start()
         appDelegate.quitGuard = QuitGuard(drafts: drafts)
-        appDelegate.sessionGuard = SessionGuard(gate: manager.refreshGate)
     }
 
     var body: some Scene {

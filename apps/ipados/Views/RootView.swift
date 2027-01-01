@@ -30,15 +30,12 @@ struct RootView: View {
 
     /// Every scene (window) shares one manager, so their requests coalesce token
     /// refreshes and serialize account writes.
-    private static let sharedAccountManager = AccountManager(
-        store: AccountStore(storage: KeychainStorage(service: "as.ason.YoruMimizukuPad")), onEvent: SessionLog.record
+    private static let accounts = GuardedAccounts(
+        storage: KeychainStorage(service: "as.ason.YoruMimizukuPad")
     )
 
-    private static let sessionGuard = SessionGuard(gate: sharedAccountManager.refreshGate)
-
     init() {
-        _ = Self.sessionGuard
-        let manager = Self.sharedAccountManager
+        let manager = Self.accounts.manager
         self.accountManager = manager
         self.profileLoader = LiveProfileLoader(accountManager: manager)
         _loginModel = StateObject(wrappedValue: LoginViewModel(performer: LiveLoginPerformer(accountManager: manager)))

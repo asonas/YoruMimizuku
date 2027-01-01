@@ -14,22 +14,30 @@ import PlatformApple
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var quitGuard: QuitGuard?
-    var sessionGuard: SessionGuard?
+    let accounts: GuardedAccounts
+    var sessionGuard: SessionGuard
     var terminate: @MainActor () -> Void = { NSApp.terminate(nil) }
     var replyToTermination: @MainActor (NSApplication, Bool) -> Void = {
         $0.reply(toApplicationShouldTerminate: $1)
     }
     private var terminationPending = false
 
+    override init() {
+        let accounts = GuardedAccounts(storage: KeychainStorage(service: "as.ason.YoruMimizuku"))
+        self.accounts = accounts
+        self.sessionGuard = accounts.sessionGuard
+        super.init()
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !terminationPending else { return .terminateLater }
-        guard sessionGuard?.awaitsAnswer == true || quitGuard?.needsSettling == true else { return .terminateNow }
+        guard sessionGuard.awaitsAnswer || quitGuard?.needsSettling == true else { return .terminateNow }
         terminationPending = true
         Task {
-            await sessionGuard?.prepareToQuit()
+            await sessionGuard.prepareToQuit()
             // Nothing may be awaited between settling drafts and replying: typed text would be lost.
             let allowed = await quitGuard?.mayQuit() ?? true
-            if !allowed { sessionGuard?.cancelQuit() }
+            if !allowed { sessionGuard.cancelQuit() }
             terminationPending = false
             replyToTermination(sender, allowed)
         }

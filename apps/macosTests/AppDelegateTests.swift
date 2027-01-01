@@ -6,6 +6,45 @@ import PlatformApple
 
 @MainActor
 final class AppDelegateTests: XCTestCase {
+    func testPlainDelegateWaitsForItsAccountsRequestBeforeReplying() async {
+        let delegate = AppDelegate()
+        let gate = delegate.accounts.manager.refreshGate
+        let sent = QuitTestSignal()
+        let answer = QuitTestSignal()
+        let request = Task.detached {
+            try await gate.refresh(using: "cancelled-test") {
+                sent.signal()
+                guard await answer.wait() else { throw URLError(.timedOut) }
+                throw URLError(.cancelled)
+            }
+        }
+        defer { answer.signal(); gate.release(.quit) }
+        let started = await sent.wait()
+        XCTAssertTrue(started)
+        guard started else { return }
+        var replies: [Bool] = []
+        delegate.replyToTermination = { _, allowed in
+            XCTAssertTrue(gate.waitForAnswers(upTo: 0))
+            replies.append(allowed)
+        }
+        XCTAssertEqual(delegate.applicationShouldTerminate(.shared), .terminateLater)
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertTrue(replies.isEmpty)
+        answer.signal()
+        let replied = await until { !replies.isEmpty }
+        XCTAssertTrue(replied)
+        XCTAssertEqual(replies, [true])
+        let ended = QuitTestSignal()
+        Task.detached {
+            do { _ = try await request.value; XCTFail("Expected cancellation") }
+            catch let error as URLError { XCTAssertEqual(error.code, .cancelled) }
+            catch { XCTFail("Unexpected error: \(error)") }
+            ended.signal()
+        }
+        let completed = await ended.wait()
+        XCTAssertTrue(completed)
+    }
+
     private func until(_ condition: @MainActor () -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(10)
         while !condition() && Date() < deadline { await Task.yield() }
@@ -128,7 +167,7 @@ final class AppDelegateTests: XCTestCase {
             XCTAssertEqual(store.text(draft.id), draft.composer.text, "turn=\(turn)")
             if timeout {
                 XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(quitStarted), 0.02)
-                XCTAssertTrue(guarder?.awaitsAnswer == true)
+                XCTAssertTrue(guarder.awaitsAnswer)
             }
             replies.append(allowed)
         }
@@ -214,7 +253,7 @@ final class AppDelegateTests: XCTestCase {
             replies.append(allowed)
         }
         XCTAssertEqual(delegate.applicationShouldTerminate(.shared), .terminateLater)
-        let holding = await until { delegate.sessionGuard?.awaitsAnswer == true }
+        let holding = await until { delegate.sessionGuard.awaitsAnswer }
         XCTAssertTrue(holding)
         // prepareToQuit must have taken its hold before the post reaches the gate.
         for _ in 0..<20 { await Task.yield() }

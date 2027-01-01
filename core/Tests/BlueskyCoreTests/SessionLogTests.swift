@@ -5,7 +5,7 @@ import BlueskyCore
 import PlatformApple
 
 final class SessionLogTests: XCTestCase {
-    func testRealSessionFlowsWriteOnlyExactPublicMessages() async throws {
+    @MainActor func testRealSessionFlowsWriteOnlyExactPublicMessages() async throws {
         // The log dates an entry about 10 ms before Date().
         let began = Date().addingTimeInterval(-1)
         let now = Date(timeIntervalSince1970: 2000000)
@@ -54,7 +54,9 @@ final class SessionLogTests: XCTestCase {
         }
 
         let storage = SessionEventStorage()
-        let manager = AccountManager(store: AccountStore(storage: storage), onEvent: SessionLog.record)
+        let accounts = GuardedAccounts(storage: storage)
+        defer { withExtendedLifetime(accounts) {} }
+        let manager = accounts.manager
         try manager.add(loginResult: login, handle: handle, dpopPrivateKeyRaw: Data(key.utf8))
         storage.failWrites()
         let issued = HTTPResponse(statusCode: 200, body: try JSONSerialization.data(withJSONObject: [

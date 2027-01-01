@@ -6,6 +6,26 @@ import PlatformApple
 
 @MainActor
 final class SessionGuardTests: XCTestCase {
+    func testGuardedAccountsHoldsRenewalsOnDefaultWorkspaceUntilWake() async throws {
+        let accounts = GuardedAccounts(storage: InMemorySecureStorage())
+        let workspace = NSWorkspace.shared.notificationCenter
+        defer {
+            workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+            withExtendedLifetime(accounts) {}
+        }
+        workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
+        let gate = accounts.manager.refreshGate
+        let sent = RenewalSignal()
+        let request = Task.detached {
+            try await gate.refresh(using: "old") { sent.signal(); return try Self.token() }
+        }
+        let premature = await Task.detached { sent.wait(upTo: 0.03) }.value
+        XCTAssertFalse(premature)
+        workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+        _ = try await request.renewalValue()
+        XCTAssertTrue(sent.wait(upTo: 0))
+    }
+
     func testPrepareToQuitWaitsForSaveWithoutBlockingMainActorAndHoldsRenewals() async throws {
         let sent = RenewalSignal()
         let answer = RenewalSignal()
