@@ -30,6 +30,7 @@ enum AppIcon: String, CaseIterable, Sendable {
     case expand = "expand"
     case ellipsis = "ellipsis"
     case eyeOff = "eye-off"
+    case filePen = "file-pen"
     case globe = "globe"
     case heart = "heart"
     case heartFilled = "heart-filled"
