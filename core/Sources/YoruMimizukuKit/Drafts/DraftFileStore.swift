@@ -36,6 +36,17 @@ public actor DraftFileStore: DraftStoring {
         self.now = now
     }
 
+    private func isMissing(_ error: Error) -> Bool {
+        let error = error as NSError
+        return (error.domain == NSCocoaErrorDomain && error.code == CocoaError.fileReadNoSuchFile.rawValue)
+            || (error.domain == NSPOSIXErrorDomain && error.code == 2)
+    }
+
+    private func exists(_ url: URL) throws -> Bool {
+        do { _ = try manager.attributesOfItem(atPath: url.path); return true }
+        catch { if isMissing(error) { return false }; throw error }
+    }
+
     private func accountURL(_ account: String) -> URL {
         let name = account.utf8.map { byte -> String in
             if (97...122).contains(byte) || (48...57).contains(byte) || byte == 45 || byte == 46 {
@@ -99,17 +110,17 @@ public actor DraftFileStore: DraftStoring {
 
     public func list(account: String) throws -> DraftListing {
         let accountDirectory = accountURL(account)
-        guard manager.fileExists(atPath: accountDirectory.path) else { return DraftListing() }
-        let directories = try manager.contentsOfDirectory(at: accountDirectory, includingPropertiesForKeys: [.contentModificationDateKey, .isDirectoryKey])
+        let directories: [URL]
+        do {
+            directories = try manager.contentsOfDirectory(at: accountDirectory, includingPropertiesForKeys: [.contentModificationDateKey, .isDirectoryKey])
+        } catch {
+            if isMissing(error) { return DraftListing() }
+            throw error
+        }
         var result = DraftListing()
         for directory in directories {
             guard let id = UUID(uuidString: directory.lastPathComponent),
                   (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
-            guard manager.fileExists(atPath: directory.appendingPathComponent("draft.json").path) else {
-                if let modified = try? directory.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-                   now().timeIntervalSince(modified) >= 3600 { try? files.remove(directory) }
-                continue
-            }
             do {
                 let doc = try document(id, account)
                 let kind: DraftSummary.Kind
@@ -120,7 +131,12 @@ public actor DraftFileStore: DraftStoring {
                 result.drafts.append(DraftSummary(id: id, savedAt: Date(timeIntervalSince1970: doc.savedAt ?? 0),
                                      kind: kind, text: doc.text ?? "", imageCount: doc.images?.count ?? 0,
                                      hasVideo: doc.video != nil, thumbnailURL: thumbnail))
-            } catch { result.unreadable.append(directory) }
+            } catch {
+                if isMissing(error) {
+                    if let modified = try? directory.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                       now().timeIntervalSince(modified) >= 3600 { try? files.remove(directory) }
+                } else { result.unreadable.append(directory) }
+            }
         }
         result.drafts.sort { $0.savedAt == $1.savedAt ? $0.id.uuidString < $1.id.uuidString : $0.savedAt > $1.savedAt }
         result.unreadable.sort { $0.path < $1.path }
@@ -129,10 +145,9 @@ public actor DraftFileStore: DraftStoring {
 
     public func save(_ draft: SavedDraft) throws {
         let directory = directory(draft.id, draft.account)
-        let existed = manager.fileExists(atPath: directory.path)
-        if manager.fileExists(atPath: directory.appendingPathComponent("draft.json").path) {
-            _ = try document(draft.id, draft.account)
-        }
+        let existed = try exists(directory)
+        do { _ = try document(draft.id, draft.account) }
+        catch { if !isMissing(error) { throw error } }
         let doc = DraftDocument(draft)
         var written: [URL] = []
         do {
@@ -145,7 +160,7 @@ public actor DraftFileStore: DraftStoring {
                 let url = directory.appendingPathComponent(attachment.file!)
                 if attachmentURL(attachment, in: directory) != nil { continue }
                 // Repaired files already belong to the prior version and must survive rollback.
-                if !manager.fileExists(atPath: url.path) { written.append(url) }
+                if try !exists(url) { written.append(url) }
                 try files.write(data, url)
             }
             try files.write(JSONEncoder().encode(doc), directory.appendingPathComponent("draft.json"))
@@ -163,8 +178,8 @@ public actor DraftFileStore: DraftStoring {
     public func delete(_ id: UUID, account: String) throws {
         let directory = directory(id, account)
         let json = directory.appendingPathComponent("draft.json")
-        guard manager.fileExists(atPath: json.path) else { return }
-        _ = try document(id, account)
+        do { _ = try document(id, account) }
+        catch { if isMissing(error) { return }; throw error }
         try files.remove(json)
         try? files.remove(directory)
     }

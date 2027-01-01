@@ -2,6 +2,57 @@ import XCTest
 @testable import YoruMimizukuKit
 
 final class DraftFileStoreTests: XCTestCase {
+    func testDeleteRemovesDirectoryAndAttachmentsButCleanupFailureIsCommitted() async throws {
+        for cleanupFails in [false, true] {
+            let root = root()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let draft = SavedDraft(account: account, savedAt: .distantPast, text: "Delete", images: [ComposeImage(data: Data([1]), mimeType: "image/png")])
+            let store = DraftFileStore(root: root)
+            try await store.save(draft)
+            let folder = directory(root, draft.id)
+            var files = DraftFiles.live
+            if cleanupFails {
+                files.remove = { url in
+                    if url.lastPathComponent == draft.id.uuidString { throw CocoaError(.fileWriteNoPermission) }
+                    try FileManager.default.removeItem(at: url)
+                }
+            }
+            try await DraftFileStore(root: root, files: files).delete(draft.id, account: account)
+            let listing = try await store.list(account: account)
+            XCTAssertTrue(listing.drafts.isEmpty)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("draft.json").path))
+            if !cleanupFails { XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path)) }
+        }
+    }
+    func testInaccessibleAccountListingThrows() async throws {
+        let root = root()
+        let store = DraftFileStore(root: root)
+        let draft = SavedDraft(account: account, savedAt: .distantPast, text: "preserved")
+        try await store.save(draft)
+        let folder = directory(root, draft.id).deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        do { _ = try await store.list(account: account); XCTFail("Unreadable account appeared empty") } catch {}
+    }
+    func testInaccessibleDraftIsNotMissing() async throws {
+        let root = root()
+        let store = DraftFileStore(root: root)
+        let draft = SavedDraft(account: account, savedAt: .distantPast, text: "preserved")
+        try await store.save(draft)
+        let folder = directory(root, draft.id)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let listing = try await store.list(account: account)
+        XCTAssertEqual(listing.unreadable.map(\.lastPathComponent), [draft.id.uuidString])
+        do { try await store.save(draft); XCTFail("Saved unreadable draft") } catch {}
+        do { try await store.delete(draft.id, account: account); XCTFail("Deleted unreadable draft") } catch {}
+    }
     func testCompleteVersionOneWireFixtures() async throws {
         let root = root()
         defer { try? FileManager.default.removeItem(at: root) }
