@@ -147,8 +147,10 @@ final class OGPTests: XCTestCase {
         let suffix = "\">"
         let reference = "&#12354;"
         let count = (1_000_000 - prefix.utf8.count - suffix.utf8.count) / reference.utf8.count
-        let html = prefix + String(repeating: reference, count: count) + suffix
-        assertParsesPromptly(html: html, expectedTitle: String(repeating: "あ", count: count))
+        let references = String(repeating: reference, count: count)
+        let html = prefix + references + suffix
+        assertParsesPromptly(html: html, expectedTitle: String(repeating: "あ", count: 500))
+        XCTAssertEqual(OGP.decodeEntities(references), String(repeating: "あ", count: count))
     }
 
     private func assertParsesPromptly(html: String, expectedTitle: String?) {

@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2027-01-01 update (long titles in link cards)
+
+- sources: `core/Sources/YoruMimizukuKit/LinkCard.swift`
+- updated: [[timeline-streaming]]
+- note: The Swift core clips a link card's title and description, so a title of thousands of flag emoji no longer freezes the timeline on macOS and iPadOS.
+
 ## 2027-01-01 update (macOS drafts)
 
 - sources: `docs/adr/0028-macos-drafts.md`, `core/Sources/YoruMimizukuKit/Drafts/`, `apps/macos/Views/DraftsPopover.swift`, `apps/macos/QuitGuard.swift`, `apps/macos/AppDelegate.swift`

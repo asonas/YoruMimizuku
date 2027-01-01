@@ -6,6 +6,12 @@ import BlueskyCore
 /// the post's `app.bsky.embed.external#view` (the posting client's OGP capture)
 /// or from OGP metadata fetched on demand for a bare URL in the body.
 public struct LinkCard: Equatable, Sendable {
+    // Laying out a long run of flag emoji freezes the main thread. The card shows
+    // two lines, full by 200 of the narrowest letters at the smallest text size.
+    // One character can hold any number of scalars, so those are limited too.
+    static let maximumTextCharacters = 500
+    static let maximumTextScalars = 4_000
+
     public let url: URL
     public let title: String
     public let description: String
@@ -19,9 +25,19 @@ public struct LinkCard: Equatable, Sendable {
 
     public init(url: URL, title: String, description: String, thumbURL: URL? = nil) {
         self.url = url
-        self.title = title
-        self.description = description
+        self.title = Self.clipped(title)
+        self.description = Self.clipped(description)
         self.thumbURL = thumbURL
+    }
+
+    private static func clipped(_ text: String) -> String {
+        guard text.utf8.count > maximumTextCharacters else { return text }
+        let scalars = text.unicodeScalars.prefix(maximumTextScalars)
+        var bounded = String(scalars)
+        if scalars.endIndex != text.unicodeScalars.endIndex {
+            bounded.removeLast()
+        }
+        return String(bounded.prefix(maximumTextCharacters))
     }
 }
 

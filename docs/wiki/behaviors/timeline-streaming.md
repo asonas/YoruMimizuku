@@ -1,7 +1,7 @@
 ---
 title: Timeline Fetching and Streaming
 type: behavior
-updated: 2026-12-31
+updated: 2027-01-01
 sources:
   - apps/windows/Core/FeedReading.cs
   - apps/windows/Core/PostReactions.cs
@@ -24,6 +24,7 @@ sources:
   - apps/ipados/Views/LinkCardView.swift
   - apps/ipados/Views/QuoteCardView.swift
   - apps/ipados/Views/VideoPosterView.swift
+  - core/Sources/YoruMimizukuKit/LinkCard.swift
   - core/Sources/YoruMimizukuKit/LinkPreviewLoader.swift
   - core/Sources/YoruMimizukuKit/FeedThreading.swift
   - core/Sources/YoruMimizukuKit/ReplyContext.swift
@@ -292,6 +293,8 @@ When a tab's *first* load fails, the feed shows a tailored error screen rather t
 ## External link preview cards
 
 A post row can carry a link card styled after X's full large summary card: one bordered, rounded container stacking a wide 1.91:1 hero image, the page title in bold (2 lines), the description in grey (2 lines, comfortable density only), and a link-icon host line; links without a thumbnail render the same text section alone. The card sits between the body / image grid and the action bar; clicking it opens the URL in the default browser. Two sources feed the card. When the post's embed is `app.bsky.embed.external#view`, the card renders directly from the hydrated data the posting client captured (`PostEmbed.external` → `PostDisplay.linkCard`, `Timeline.swift`, `PostDisplay+Mapping.swift`). When a text-only post has no embed but its body contains a link facet, the first link's OGP metadata is fetched on demand and the same card is built client-side: `LinkPreviewLoader` (an actor) caches one result per URL — including misses — and deduplicates concurrent fetches, and the pure `OGP` parser extracts `og:title` / `og:description` / `og:image` with `<title>` / `meta description` fallbacks (`LinkPreviewLoader.swift`, `OGP.swift`, `apps/macos/Views/LinkCardView.swift`).
+
+The Swift core (macOS and iPadOS) keeps at most 500 characters and 4,000 Unicode scalars of a card's title and description, from either source, and never cuts inside a character (`LinkCard.swift`). This is more than the two lines can show. Without the limit, a title of many thousand flag emoji froze the timeline while it was laid out. VoiceOver reads the same clipped title.
 
 The fallback is intentionally skipped for posts that already attach images, keeping rows tight, and a page that yields no usable title renders nothing rather than an empty card. Note the privacy trade-off of the fallback path: resolving a bare link's preview fetches that page from the viewer's machine, so linked sites can observe the viewer's IP (the embed-provided path has no such fetch — its thumbnail comes from the Bluesky CDN). Windows also renders these cards in the feed (`FeedView.xaml.cs`).
 
