@@ -135,7 +135,7 @@ public final class AccountDrafts: ObservableObject {
         !opening.isEmpty || !deleting.isEmpty || pendingModels.contains { !$0.isStalled }
     }
 
-    private func settlePass(retryStalled: Bool) async {
+    func settlePass(retryStalled: Bool) async {
         for task in Array(opening.values) { _ = try? await task.value }
         for model in models where retryStalled || (model.needsSettling && !model.isStalled) {
             _ = await model.settle()
@@ -143,19 +143,8 @@ public final class AccountDrafts: ObservableObject {
         for task in Array(deleting.values) { _ = try? await task.value }
     }
 
-    func settlePending() async {
-        while canMakeProgress { await settlePass(retryStalled: false) }
-    }
-
-    func settle() async -> [ComposerDraft] {
-        await settlePass(retryStalled: true)
-        await settlePending()
-        return pendingModels
-    }
-
     var needsSettling: Bool {
-        !opening.isEmpty || !deleting.isEmpty ||
-            (Array(opened.values) + Array(retiring.values) + strandedQueue).contains { $0.needsSettling }
+        !opening.isEmpty || !deleting.isEmpty || !pendingModels.isEmpty
     }
 }
 
@@ -191,9 +180,9 @@ public final class DraftCenter {
     public var needsSettling: Bool { accounts.values.contains { $0.needsSettling } }
 
     public func settle() async -> [ComposerDraft] {
-        for drafts in Array(accounts.values) { _ = await drafts.settle() }
+        for drafts in Array(accounts.values) { await drafts.settlePass(retryStalled: true) }
         while accounts.values.contains(where: { $0.canMakeProgress }) {
-            for drafts in Array(accounts.values) { await drafts.settlePending() }
+            for drafts in Array(accounts.values) { await drafts.settlePass(retryStalled: false) }
         }
         return accounts.values.flatMap { $0.pendingModels }
     }
