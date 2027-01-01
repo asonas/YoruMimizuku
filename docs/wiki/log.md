@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2027-01-01 update (renewals held around sleep and quitting)
+
+- sources: `docs/adr/0029-hold-token-renewals.md`, `core/Sources/BlueskyCore/OAuth/RefreshGate.swift`, `core/Sources/PlatformApple/SessionGuard.swift`, `core/Sources/PlatformApple/SessionLog.swift`
+- updated: [[oauth-flow]], [[accounts]], [[macos]]
+- note: macOS and iPadOS no longer lose a renewal's answer to sleep, quitting or the background, and log why a session ended. Windows does neither yet.
+
 ## 2027-01-01 update (long titles in link cards)
 
 - sources: `core/Sources/YoruMimizukuKit/LinkCard.swift`

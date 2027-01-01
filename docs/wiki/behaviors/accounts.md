@@ -1,12 +1,13 @@
 ---
 title: Accounts (Multi-Account Persistence)
 type: behavior
-updated: 2026-12-25
+updated: 2027-01-01
 sources:
   - apps/macos/Timeline/LiveServiceContext.swift
   - docs/adr/0002-overall-design.md
   - docs/adr/0008-ipados.md
   - docs/adr/0018-session-reauth.md
+  - docs/adr/0029-hold-token-renewals.md
   - core/Sources/BlueskyCore/Account/AccountManager.swift
   - apps/macos/Views/SidebarView.swift
   - apps/macos/Views/RootView.swift
@@ -30,7 +31,7 @@ YoruMimizuku is multi-account. Once you have logged in (see [[oauth-flow]]), the
 
 ## What is persisted, and where
 
-A logged-in account is stored as a `PersistedAccount`: DID, handle, PDS URL, authorization-server issuer, access/refresh tokens, scope, and the DPoP private key. Secrets — tokens and the DPoP key — live only in the Keychain, keyed per DID; nothing sensitive is written to the repository or logs (`0002-overall-design.md` §5.2 step 6, §10).
+A logged-in account is stored as a `PersistedAccount`: DID, handle, PDS URL, authorization-server issuer, access/refresh tokens, scope, the DPoP private key and, on macOS and iPadOS, the sign-in date. The date is optional: 2.6.0 and earlier do not write it and ignore it, so either version reads the other's records (`0029-hold-token-renewals.md`). Secrets — tokens and the DPoP key — live only in the Keychain, keyed per DID; nothing sensitive is written to the repository or logs (`0002-overall-design.md` §5.2 step 6, §10).
 
 The account layer is deliberately free of CryptoKit: `PersistedAccount` carries the DPoP key as raw bytes (`Data`), and the Apple wiring layer restores it into a P-256 key. That keeps the layer cross-platform, in line with the ports approach in [[architecture]] (plan `2026-06-04-yorumimizuku-account-persistence` (git history)).
 

@@ -1,7 +1,7 @@
 ---
 title: Authentication (OAuth + DPoP)
 type: behavior
-updated: 2026-12-25
+updated: 2027-01-01
 sources:
   - apps/windows/App/MainWindow.Composer.cs
   - apps/windows/App/ViewModels/ComposerViewModel.cs
@@ -10,9 +10,13 @@ sources:
   - docs/adr/0002-overall-design.md
   - docs/adr/0008-ipados.md
   - docs/adr/0018-session-reauth.md
+  - docs/adr/0029-hold-token-renewals.md
   - core/Sources/BlueskyCore/OAuth/RefreshGate.swift
   - core/Sources/BlueskyCore/OAuth/SessionExpiry.swift
   - core/Sources/BlueskyCore/OAuth/SessionRefresher.swift
+  - core/Sources/PlatformApple/SessionGuard.swift
+  - core/Sources/PlatformApple/SessionLog.swift
+  - apps/windows/Core/Accounts/AccountState.cs
   - core/Sources/YoruMimizukuKit/SessionReauth.swift
   - apps/windows/App/MainWindow.xaml.cs
   - apps/windows/Interop/CoreClient.cs
@@ -33,7 +37,7 @@ features:
     windows: differs
     ios: full
     android: planned
-    note: "While composing, Windows requires the original DID to resume so re-authentication cannot redirect a draft (MainWindow.xaml.cs, [[compose-post]])."
+    note: "While composing, Windows requires the original DID to resume so re-authentication cannot redirect a draft (MainWindow.xaml.cs, [[compose-post]]). Windows does not yet hold renewals around sleep and quitting, or log why a session ended."
 ---
 
 # Authentication (OAuth + DPoP)
@@ -68,17 +72,46 @@ atproto refresh tokens are **single-use and rotated** — each `refresh_token` g
 
 Two pieces address this:
 
-- **`RefreshGate` (coalescing).** A shared actor (`core/Sources/BlueskyCore/OAuth/RefreshGate.swift`) keyed by the refresh-token value. Concurrent renewals for the same token collapse into a single network call, and a straggler still holding the now-consumed token reuses the cached result instead of replaying the dead one. One shared instance lives on `AccountManager.refreshGate` and is threaded through every XRPC service (via `LiveServiceContext`), so all tabs coalesce. Failures are not cached, so a genuinely dead token still surfaces its error. Covered by `RefreshGateTests`.
-- **Saving renewed tokens (#16).** The account manager's gate saves each renewal the moment it completes, before any waiting request retries, so a request that fails afterwards cannot leave only the used refresh token stored. The gate records every refresh token it has used, and `AccountManager.updateTokens(did:session:…)` drops a refresh token already used and tokens signed with another DPoP key than the stored session's (a re-login replaced it), so a request that renewed earlier but reports late cannot bring back an invalidated token. Account adds, removals and token writes share one lock; iPad windows share one manager.
+- **`RefreshGate` (coalescing).** A shared actor (`core/Sources/BlueskyCore/OAuth/RefreshGate.swift`) keyed by the refresh-token value. Concurrent renewals for the same token collapse into a single network call, and a straggler still holding the now-consumed token reuses the cached result instead of replaying the dead one. One shared instance lives on `AccountManager.refreshGate` and is threaded through every XRPC service (via `LiveServiceContext`), so all tabs coalesce. Failures are not cached, so a genuinely dead token still surfaces its error. A token it has already used is never sent again: once the result has left the cache, the request fails and the next one reads the stored token. Covered by `RefreshGateTests`.
+- **Saving renewed tokens (#16).** The account manager's gate saves each renewal the moment it completes, before any waiting request retries, so a request that fails afterwards cannot leave only the used refresh token stored. The gate records every refresh token the server rotated, and `AccountManager.updateTokens(did:session:…)` drops a refresh token already used and tokens signed with another DPoP key than the stored session's (a re-login replaced it), so a request that renewed earlier but reports late cannot bring back an invalidated token. Account adds, removals and token writes share one lock; iPad windows share one manager.
 - **`SessionExpiry` (recovery).** When a refresh fails irrecoverably (`tokenRequestFailed` with `invalid_grant`; see the parsed OAuth error body in `OAuthError`), `SessionExpiry.reportIfExpired` posts a notification. The view models call it from their error paths (load / refresh / scroll / compose). On both macOS and iPad, `RootView` now **keeps** the account instead of dropping it: the pure helper `SessionReauth.onExpiry(currentDID:currentHandle:isPending:)` (`core/Sources/YoruMimizukuKit/SessionReauth.swift`) turns the event into a `ReauthRequest?` (nil if there is no current account, or if a re-auth is already pending — the idempotency guard against repeated poll-driven notifications). `RootView` sets its in-memory re-auth state from that request and auto-presents the existing `LoginView` in a sheet, bound to a dedicated re-auth `LoginViewModel` pre-filled with the expired account's handle, while the stale authenticated UI stays mounted behind the sheet. If the user cancels, the sheet closes but the re-auth state is not cleared, so a persistent `SessionReauthBanner` ("セッションが期限切れです" / "再ログイン") sits above the still-visible timeline as the fallback to re-open the sheet. On success, `AccountManager.add` replaces the same DID's tokens and DPoP key in place, the re-auth state clears, and the authenticated subtree's id (a `SignedInSession`: the DID and `reauthGeneration`) changes to force a fresh mount that reloads with the new tokens. Switching accounts or explicit logout also clears the re-auth state; only logout still deletes the account via `removeAndAdvance` (§ [[accounts]]). Retrying a dead session is futile, so the app routes to re-authentication instead of requiring a from-scratch re-add (`0018-session-reauth.md` §5).
 
 ### Session expiry on Windows
 
 [[windows]] keeps the same contract over the C# core. Every account-scoped call goes through `CoreClient.ForAccount(did)`, so a timeline, notification, thread, author-page, post or like call can each find the session dead. When the refresh grant answers `invalid_grant` (`OAuthException.IsSessionExpired`), the call fails with `CoreException.SessionExpired` and `ICoreClient.SessionExpired` is raised with the DID (`apps/windows/Interop/CoreClient.cs`). Each `MainWindow` showing that DID keeps the account, logs `Session expired; prompting re-auth for <did>` (the DID only, never token material), and shows the login view pre-filled with the handle over its shell, which stays loaded. While a re-auth is pending, later expiries are ignored. キャンセル returns to the shell, where an `InfoBar` (「セッションが期限切れです」 / 「再ログイン」) re-opens the login view. A successful sign-in replaces the DID's tokens and DPoP key in place (`AccountManager.CompleteLoginAsync`, which also drops the account's in-memory refresh state) and re-enters the shell, which takes a fresh client and reloads the selected tab. Signing in as a different account adds that account and normally makes it current. Windows deliberately makes an exception while an editor is open. It restores the original DID as current and prompts again so the draft cannot be sent under another identity. Signing in to the original account resumes the existing editor without submitting it (`MainWindow.xaml.cs`, [[compose-post]]). The expired account stays stored and prompts again the next time it is used (`0018-session-reauth.md` §5.4). Windows has no wake hook. After sleep the first poll's 401 drives the refresh, coalesced per account, and an `invalid_grant` there takes the same path (`apps/windows/App/MainWindow.xaml.cs`).
 
-### Proactive refresh on wake
+### Renewals around sleep, quitting and the background
 
-Refresh is otherwise purely reactive — it only fires when an XRPC request returns 401. That leaves a gap around sleep: while the Mac is asleep the polling tasks are suspended and nothing renews the token, so on wake the access token has typically expired and several pollers would resume at once and race to refresh. To close it, `RootView` observes `NSWorkspace.didWakeNotification` (posted on the workspace's own notification center, not `NotificationCenter.default`) and proactively renews the current account's session up front via `SessionRefresher` (`core/Sources/BlueskyCore/OAuth/SessionRefresher.swift`), persisting the rotated tokens before the pollers fire. The proactive refresh is routed through the same shared `RefreshGate`, so it coalesces with any concurrent 401-driven refresh on the same single-use token rather than racing it. An `invalid_grant` here (the refresh token died during a long sleep) flows through `SessionExpiry` into the same keep-and-re-auth handling as any other expiry (no longer a drop); transient wake errors (e.g. the network not yet up) are left for the next request's reactive refresh. Wake outcomes are logged under the `Session` category (event-level only — never token material): the wake path logs `"Session expired while asleep; prompting re-auth"` (reworded from the old "...dropping the account", since the account is no longer dropped). The reactive expiry path is now logged too — a single `"Session expired; prompting re-auth"` line in the notification handler covers it, closing the gap where only the wake path used to be traceable.
+The authorization server deletes the whole session when a used refresh token comes back, and OAuth sessions have no grace period. An app that sends a token and never stores the answer is therefore signed out at its next renewal. macOS and iPadOS keep renewals away from the moments that lose answers (`0029-hold-token-renewals.md`, `core/Sources/PlatformApple/SessionGuard.swift`):
+
+| Notice | New token requests | A request already out |
+|---|---|---|
+| macOS: the Mac will sleep | wait until the wake | gets up to 10 seconds; sleep waits for it |
+| macOS: the app is quitting | wait; they start only if the user chooses to keep editing | gets up to 5 seconds before the drafts are saved ([[compose-post]]); the windows work until then |
+| iPadOS: every window is in the background | wait until the app is in front again | gets up to 20 seconds of background time |
+
+- Requests that need a renewal meanwhile wait instead of failing, and share one renewal afterwards. This also covers a Mac's dark wakes, when the pollers run for a few seconds.
+- "Answered" means that the new tokens are in the Keychain.
+- After a hold, the authorization server's metadata is fetched again right before the token is sent. A wake without a network therefore fails before the token leaves, and the next request tries again.
+- On macOS every window renews the session of the account it shows as soon as the Mac wakes, because the access token has likely expired. Windows showing the same account share one renewal. iPadOS waits for the first refused request.
+
+What remains: if the server answers and the connection fails before the answer arrives, the app cannot tell that from a request that never arrived. It sends the same token again, and the session ends with the reason `refreshTokenReplayed`. The same happens when a limit above passes, when the app crashes or is force-quit, and when the Keychain refuses to save before a restart.
+
+[[windows]] does none of this yet: it neither waits for a renewal when it quits nor holds renewals around sleep (`apps/windows/Core/Accounts/AccountState.cs`).
+
+### Why a session ended
+
+On macOS and iPadOS the unified log, category `Session`, names the reason with the number of whole days since the sign-in (`SessionExpiry.reason`, `SessionLog`):
+
+| Logged | The server said | Meaning |
+|---|---|---|
+| `sessionExpired` | `Session expired` | the limit counted from the sign-in, which renewals do not extend |
+| `refreshTokenExpired` | `Refresh token expired` | too long without a renewal |
+| `refreshTokenReplayed` | `Refresh token replayed` | a used token was sent, see above |
+| `invalidRefreshToken` | `Invalid refresh token` | the server does not know the token, for example because the session was deleted |
+| `other` | anything else | |
+
+Read it with `/usr/bin/log show --info --last 1d --predicate 'subsystem == "as.ason.YoruMimizuku" && category == "Session"'`. macOS keeps these entries for a limited time. Only the first refusal of a token is logged, because every later one says that the token is unknown. The log never contains the server's text, tokens, keys, DIDs or handles. The days are unknown for an account signed in with 2.6.0 or earlier ([[accounts]]). A renewal whose tokens could not be stored is logged too. `Session expired; prompting re-auth` follows when a window asks for the sign-in (`Session expired while asleep; …` after a wake).
 
 ## Multi-account
 

@@ -17,6 +17,7 @@ sources:
   - docs/adr/0008-ipados.md
   - docs/adr/0009-sparkle-auto-update.md
   - docs/adr/0028-macos-drafts.md
+  - docs/adr/0029-hold-token-renewals.md
   - docs/adr/0003-app-icon.md
   - design/app-icon/generate-appicon.py
   - apps/macos/Views/SidebarView.swift
@@ -118,7 +119,7 @@ Real-window verification of ⇧⌘N, window titles in Mission Control/Window men
 
 ## Quitting with a sheet open
 
-AppKit ignores a quit request while a window has a sheet. `AppDelegate` handles the quit event itself (the Dock, log-out and Sparkle send it): it lets every window be terminated while modal and then terminates, and `applicationShouldTerminate` waits for unsaved drafts. Another quit event during that wait is ignored, because a second `terminate` ends the app without the answer. Ending the sheet first does not work, because SwiftUI attaches it again before the next run-loop turn. ⌘Q does not go through this handler and still does nothing while a sheet is open (`apps/macos/AppDelegate.swift`, `0028-macos-drafts.md`).
+AppKit ignores a quit request while a window has a sheet. `AppDelegate` handles the quit event itself (the Dock, log-out and Sparkle send it): it lets every window be terminated while modal and then terminates, and `applicationShouldTerminate` waits, first for a token renewal that is out ([[oauth-flow]]) and then for unsaved drafts. Nothing may be awaited between saving the drafts and the reply, or text typed there would be lost. Another quit event during the wait is ignored, because a second `terminate` ends the app without the answer. Ending the sheet first does not work, because SwiftUI attaches it again before the next run-loop turn. ⌘Q does not go through this handler and still does nothing while a sheet is open (`apps/macos/AppDelegate.swift`, `0028-macos-drafts.md`, `0029-hold-token-renewals.md`).
 
 ## App icon
 
