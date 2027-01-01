@@ -187,6 +187,41 @@ final class DraftFileStoreTests: XCTestCase {
         do { try await store.delete(draft.id, account: account); XCTFail("Deleted unreadable draft") } catch {}
     }
 
+    func testReplyDraftWithLongLinkTitleOpensAndSavesUnchanged() async throws {
+        let titles = [
+            ("characters", String(repeating: "あ", count: 700)),
+            ("scalars", String(repeating: "e" + String(repeating: "\u{0301}", count: 9), count: 600)),
+            ("empty after clipping", "e" + String(repeating: "\u{0301}", count: 9_000))
+        ]
+        let url = URL(string: "https://example.com/page")!
+        let thumbURL = URL(string: "https://example.com/thumb")!
+        for (name, title) in titles {
+            let root = root()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+            let json = """
+            {"version":1,"id":"\(id.uuidString)","account":"did:plc:test","savedAt":123.5,"text":"Draft reply","images":[],
+             "replyParent":{"uri":"at://reply","cid":"reply-cid","createdAt":101,"text":"Parent text","author":{"handle":"author.test"},
+             "linkCard":{"url":"\(url.absoluteString)","title":"\(title)","description":"\(title)","thumb":"\(thumbURL.absoluteString)"}}}
+            """
+            _ = try fixture(root, id: id, json: json)
+            let store = DraftFileStore(root: root)
+            let opened = try await store.read(id, account: account)
+            XCTAssertEqual(opened.draft.text, "Draft reply", name)
+            let reply = try XCTUnwrap(opened.draft.replyParent, name)
+            XCTAssertEqual(reply.id, "at://reply", name)
+            XCTAssertEqual(reply.cid, "reply-cid", name)
+            let card = try XCTUnwrap(reply.linkCard, name)
+            XCTAssertEqual(card.url, url, name)
+            XCTAssertEqual(card, LinkCard(url: url, title: title, description: title, thumbURL: thumbURL), name)
+            XCTAssertEqual(opened.missingAttachments, 0, name)
+            try await store.save(opened.draft)
+            let reopened = try await store.read(id, account: account)
+            XCTAssertEqual(reopened.draft, opened.draft, name)
+            XCTAssertEqual(reopened.missingAttachments, 0, name)
+        }
+    }
+
     func testCompleteVersionOneWireFixtures() async throws {
         let root = root()
         defer { try? FileManager.default.removeItem(at: root) }
