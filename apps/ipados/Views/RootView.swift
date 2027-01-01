@@ -34,7 +34,10 @@ struct RootView: View {
         store: AccountStore(storage: KeychainStorage(service: "as.ason.YoruMimizukuPad"))
     )
 
+    private static let sessionGuard = SessionGuard(gate: sharedAccountManager.refreshGate)
+
     init() {
+        _ = Self.sessionGuard
         let manager = Self.sharedAccountManager
         self.accountManager = manager
         self.profileLoader = LiveProfileLoader(accountManager: manager)

@@ -106,12 +106,9 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: SessionExpiry.notification)) { _ in
             handleSessionExpired()
         }
-        // On wake from sleep the polling tasks were suspended and the access token
-        // has likely expired, so the first post-wake request would 401 (and several
-        // pollers could race to refresh the single-use token). Refresh the session
-        // proactively and up front instead. `didWakeNotification` is posted on the
-        // workspace's own center, not `NotificationCenter.default`.
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
+        // Once per wake, after renewals may start again. The access token has likely
+        // expired; renewing now avoids each first request being refused first.
+        .onReceive(NotificationCenter.default.publisher(for: SessionGuard.didWake)) { _ in
             refreshSessionOnWake()
         }
         // The "add account" login flow, presented over the signed-in UI. On success
@@ -146,10 +143,11 @@ struct RootView: View {
     /// next request's reactive refresh to retry. Never logs token material.
     private func refreshSessionOnWake() {
         guard let did = currentDID else { return }
-        let manager = accountManager
+        // Read before the task so windows showing one account ask for the same renewal.
+        let context = Result { try LiveServiceContext(accountManager: accountManager, config: .yoruMimizuku, accountDID: did) }
         Task {
             do {
-                let context = try LiveServiceContext(accountManager: manager, config: .yoruMimizuku, accountDID: did)
+                let context = try context.get()
                 try await context.refreshSession()
                 Self.log.info("Proactive session refresh on wake succeeded")
             } catch {
