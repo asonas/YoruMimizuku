@@ -52,6 +52,7 @@ See [[compose-post]] "Drafts on macOS" and "Draft discard protection on iPadOS".
 
 macOS:
 - [ ] With a real input method, Esc during Japanese conversion cancels the conversion and keeps the composer open; the next Esc closes it and keeps the draft
+- [ ] With a real input method, quitting or × during Japanese conversion, in the text and in an alt text field, keeps the words on screen; the conversion itself goes on normally while the draft is saved
 - [ ] Logging out of the Mac with the composer open keeps the draft and does not stop the log-out
 
 iPad:

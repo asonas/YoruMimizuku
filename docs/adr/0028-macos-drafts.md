@@ -22,6 +22,13 @@ on the Mac, per account, and lists them from the sidebar.
   close. Only discarding asks. The app stops and says so when a save fails,
   because closing then would lose the text. A reply or quote with no text and
   no attachment is not kept: opening the composer again recreates it.
+- **What is on screen is what is saved and posted.** AppKit's text notifications
+  leave out undo, redo and words the input method is still converting, and with
+  live conversion those can be a whole sentence. Both editors follow their text
+  storage instead, which changes in every case. SwiftUI's text field hides its
+  storage and ends the conversion when its value is set, so alt text has a
+  native field. Inline predictions are off in both, because AppKit inserts them
+  the way it inserts unconfirmed words, and nobody wrote them.
 - **One folder per draft**, in
   `~/Library/Application Support/as.ason.YoruMimizuku/drafts/<DID>/<UUID>/`,
   with `draft.json` and a copy of each attachment as its own file. The list
