@@ -97,6 +97,45 @@ final class OGPTests: XCTestCase {
         assertParsesPromptly(html: html, expectedTitle: nil)
     }
 
+    func testKeepsOtherKindOfQuoteInMetaValues() {
+        for (quote, title, image) in [
+            ("\"", "It's a post", "https://cdn.example.com/it's.png"),
+            ("'", "Say \"hi\"", "https://cdn.example.com/\"hi\".png"),
+            ("\"", "\u{0301}It's a post", "https://cdn.example.com/it's.png"),
+            ("'", "\u{0301}Say \"hi\"", "https://cdn.example.com/\"hi\".png"),
+        ] {
+            for reversed in [false, true] {
+                for descriptionKey in ["property=\"og:description\"", "name=\"description\""] {
+                    func tag(_ key: String, _ value: String) -> String {
+                        let content = "content=\(quote)\(value)\(quote)"
+                        return "<meta \(reversed ? content + " " + key : key + " " + content)>"
+                    }
+                    let html = tag("property=\"og:title\"", title)
+                        + tag(descriptionKey, title)
+                        + tag("property=\"og:image\"", image)
+                    let card = OGP.parse(html: html, url: pageURL)
+                    XCTAssertEqual(card?.title, title)
+                    XCTAssertEqual(card?.description, title)
+                    XCTAssertEqual(card?.thumbURL, URL(string: image))
+                }
+            }
+        }
+    }
+
+    func testParsesRepeatedOtherQuotesPromptly() {
+        let fragment = "<meta content=\"it's\">"
+        let html = String(repeating: fragment, count: 1_000_000 / fragment.utf8.count)
+        assertParsesPromptly(html: html, expectedTitle: nil)
+    }
+
+    func testLongMetaValueDoesNotHideFollowingTitle() {
+        let value = String(repeating: "a", count: 250_000)
+        let html = "<meta property=\"og:description\" content=\"\(value)\"><meta property=\"og:title\" content=\"Following title\">"
+        XCTAssertEqual(OGP.parse(html: html, url: pageURL)?.title, "Following title")
+        let contentFirst = "<meta property=\"og:description\" content=\"\(value)\"><meta content=\"Following title\" property=\"og:title\">"
+        XCTAssertEqual(OGP.parse(html: contentFirst, url: pageURL)?.title, "Following title")
+    }
+
     func testParsesUnclosedTitleTagsPromptly() {
         let fragment = "<title"
         let html = String(repeating: fragment, count: 1_000_000 / fragment.utf8.count)

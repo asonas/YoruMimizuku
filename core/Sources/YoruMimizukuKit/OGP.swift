@@ -36,13 +36,14 @@ public enum OGP {
     private static func metaContent(in html: String, attribute: String, value: String) -> String? {
         let escaped = NSRegularExpression.escapedPattern(for: value)
         let key = "\(attribute)\\s*=\\s*[\"']\(escaped)[\"']"
-        let content = "content\\s*=\\s*[\"']([^\"']*)[\"']"
+        let content = #"content\s*=\s*("[^"]*"|'[^']*')"#
         // Hostile pages must not slow the scan: keep these patterns linear in the input.
         // The fallback consumes a nonmatching tag so nested starts are not retried.
-        let forward = "<meta(?:(?>[^>]*?\(key))[^>]*\(content)|[^>]*+)"
-        let backward = "<meta(?:(?>[^>]*\(content))[^>]*\(key)|[^>]*+)"
-        return firstCapture(forward, in: html).map(decodeEntities)
-            ?? firstCapture(backward, in: html).map(decodeEntities)
+        // Possessive loops (*+) run out of regex stack on a long tag and end the scan.
+        let forward = "<meta(?:(?>[^>]*?\(key))[^>]*\(content)|[^>]*)"
+        let backward = "<meta(?:(?>[^>]*\(content))[^>]*\(key)|[^>]*)"
+        let quoted = firstCapture(forward, in: html) ?? firstCapture(backward, in: html)
+        return quoted.map { decodeEntities(String($0.unicodeScalars.dropFirst().dropLast())) }
     }
 
     private static func titleTag(in html: String) -> String? {
