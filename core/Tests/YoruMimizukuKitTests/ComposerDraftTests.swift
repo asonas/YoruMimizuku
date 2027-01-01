@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 @testable import YoruMimizukuKit
 
 actor DraftTestStore: DraftStoring {
@@ -8,6 +9,7 @@ actor DraftTestStore: DraftStoring {
     var saves = 0
     var brokenIDs: Set<UUID> = []
     func breakSave(_ id: UUID) { brokenIDs.insert(id) }
+    func repairSave(_ id: UUID) { brokenIDs.remove(id) }
     private var pauseSave = false
     private var saveContinuation: CheckedContinuation<Void, Never>?
     private var pauseDelete = false
@@ -120,6 +122,72 @@ actor DraftTestSubmitter: PostSubmitting {
 
 @MainActor
 final class ComposerDraftTests: XCTestCase {
+    func testFailedPostRestoresClearedSubmissionAndKeepsSavedVersion() async throws {
+        for previouslySaved in [false, true] {
+            for video in [false, true] {
+                let store = DraftTestStore()
+                let submitter = DraftTestSubmitter()
+                let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in submitter })
+                let draft = center.drafts(for: "a").compose(text: "A")
+                let images = video ? [] : [ComposeImage(data: Data([1]), mimeType: "image/png", alt: "image alt")]
+                let clip = video ? ComposeVideo(data: Data([2]), mimeType: "video/mp4", alt: "video alt", filename: "clip.mp4", width: 320, height: 240) : nil
+                draft.composer.images = images
+                draft.composer.video = clip
+                if previouslySaved { _ = await draft.save() }
+                await submitter.hold()
+                await submitter.setFails(true)
+                let posting = Task { await draft.submit() }
+                try await draftEventually { await submitter.isSubmitting() }
+                draft.composer.text = ""
+                draft.composer.images = []
+                draft.composer.video = nil
+                _ = await draft.save()
+                _ = await center.settle()
+                let during = await store.snapshot()
+                if previouslySaved { XCTAssertEqual(during[draft.id]?.text, "A") }
+                await submitter.release()
+                await posting.value
+                XCTAssertEqual(draft.composer.text, "A")
+                XCTAssertEqual(draft.composer.images, images)
+                XCTAssertEqual(draft.composer.video, clip)
+                _ = await draft.save()
+                let after = await store.snapshot()
+                XCTAssertEqual(after[draft.id]?.text, "A")
+                draft.abandon()
+            }
+        }
+    }
+
+    func testSubmissionSnapshotMatchesInnerTaskStart() async throws {
+        for editedBack in [false, true] {
+            let store = DraftTestStore()
+            let submitter = DraftTestSubmitter()
+            let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in submitter })
+            let draft = center.drafts(for: "a").compose(text: "A")
+            var queued = false
+            let observation = draft.objectWillChange.sink {
+                MainActor.assumeIsolated {
+                    if !queued {
+                        queued = true
+                        Task { @MainActor in draft.composer.text = "B" }
+                    }
+                }
+            }
+            await submitter.hold()
+            let posting = Task { await draft.submit() }
+            try await draftEventually { await submitter.isSubmitting() }
+            let sent = await submitter.submissions()
+            XCTAssertEqual(sent.first?.text, "B")
+            if editedBack { draft.composer.text = "A" }
+            await submitter.release()
+            await posting.value
+            XCTAssertEqual(draft.hasSentEarlierVersion, editedBack)
+            XCTAssertEqual(center.drafts(for: "a").openIDs.contains(draft.id), editedBack)
+            observation.cancel()
+            draft.abandon()
+        }
+    }
+
     func testFileStoreRestoresAndSubmitsEveryAttachmentAndContext() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

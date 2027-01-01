@@ -558,7 +558,7 @@ struct MainWindowView: View {
         openingDraft = Task {
             do {
                 guard let draft = try await drafts.open(id) else {
-                    toastCenter.show("この下書きは別のウィンドウで編集中です")
+                    if !Task.isCancelled { toastCenter.show("この下書きは別のウィンドウで編集中です") }
                     return
                 }
                 guard !Task.isCancelled, composer == nil else { await draft.leave(); return }

@@ -125,24 +125,32 @@ public final class AccountDrafts: ObservableObject {
         return model
     }
 
-    func settle(excluding excluded: Set<UUID> = []) async -> [ComposerDraft] {
-        var failures: [ComposerDraft] = []
-        repeat {
-            for task in Array(opening.values) { _ = try? await task.value }
-            let models = Array(opened.values) + Array(retiring.values) + strandedQueue
-            let skipped = excluded.union(failures.map(\.id))
-            for model in models where !skipped.contains(model.id) {
-                if !(await model.settle()) { failures.append(model) }
-            }
-            for task in Array(deleting.values) { _ = try? await task.value }
-        } while needsSettling(excluding: excluded.union(failures.map(\.id)))
-        return failures
+    private var models: [ComposerDraft] {
+        Array(opened.values) + Array(retiring.values) + strandedQueue
     }
 
-    func needsSettling(excluding excluded: Set<UUID>) -> Bool {
-        !opening.isEmpty || !deleting.isEmpty ||
-            (Array(opened.values) + Array(retiring.values) + strandedQueue)
-                .contains { !excluded.contains($0.id) && $0.needsSettling }
+    var pendingModels: [ComposerDraft] { models.filter { $0.needsSettling } }
+
+    var canMakeProgress: Bool {
+        !opening.isEmpty || !deleting.isEmpty || pendingModels.contains { !$0.isStalled }
+    }
+
+    private func settlePass(retryStalled: Bool) async {
+        for task in Array(opening.values) { _ = try? await task.value }
+        for model in models where retryStalled || (model.needsSettling && !model.isStalled) {
+            _ = await model.settle()
+        }
+        for task in Array(deleting.values) { _ = try? await task.value }
+    }
+
+    func settlePending() async {
+        while canMakeProgress { await settlePass(retryStalled: false) }
+    }
+
+    func settle() async -> [ComposerDraft] {
+        await settlePass(retryStalled: true)
+        await settlePending()
+        return pendingModels
     }
 
     var needsSettling: Bool {
@@ -183,12 +191,10 @@ public final class DraftCenter {
     public var needsSettling: Bool { accounts.values.contains { $0.needsSettling } }
 
     public func settle() async -> [ComposerDraft] {
-        var failures: [ComposerDraft] = []
-        repeat {
-            for drafts in Array(accounts.values) {
-                failures += await drafts.settle(excluding: Set(failures.map(\.id)))
-            }
-        } while accounts.values.contains { $0.needsSettling(excluding: Set(failures.map(\.id))) }
-        return failures
+        for drafts in Array(accounts.values) { _ = await drafts.settle() }
+        while accounts.values.contains(where: { $0.canMakeProgress }) {
+            for drafts in Array(accounts.values) { await drafts.settlePending() }
+        }
+        return accounts.values.flatMap { $0.pendingModels }
     }
 }

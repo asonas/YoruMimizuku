@@ -39,6 +39,7 @@ public final class ComposerDraft: ObservableObject, Identifiable {
 
     @Published private var stored: Contents?
     @Published private var failed = false
+    private var failedContents: Contents?
     private let store: any DraftStoring
     private let now: @Sendable () -> Date
     private let autosaveDelay: Duration
@@ -115,7 +116,11 @@ public final class ComposerDraft: ObservableObject, Identifiable {
 
     public var hasSavedVersion: Bool { stored != nil }
     public var canDiscard: Bool { composer.hasUnsavedContent || hasSavedVersion }
-    private var needsWrite: Bool { stored != contents && (composer.hasUnsavedContent || stored != nil) }
+    private var needsWrite: Bool {
+        // An empty editor cannot commit deletion until its submission has an outcome.
+        if posting != nil && !posted && !composer.hasUnsavedContent { return false }
+        return stored != contents && (composer.hasUnsavedContent || stored != nil)
+    }
 
     private func scheduleAutosave() {
         autosave?.cancel()
@@ -155,6 +160,7 @@ public final class ComposerDraft: ObservableObject, Identifiable {
                 failed = false
                 await changed()
             } catch {
+                failedContents = target
                 failed = true
                 return false
             }
@@ -240,9 +246,17 @@ public final class ComposerDraft: ObservableObject, Identifiable {
         guard !ended, !deletionInProgress else { return }
         hasSentEarlierVersion = false
         posted = false
-        submittedContents = contents
         let task = Task {
+            submittedContents = contents
+            let text = composer.text
+            let images = composer.images
+            let video = composer.video
             await composer.submit()
+            if !posted && !composer.hasUnsavedContent {
+                composer.text = text
+                composer.images = images
+                composer.video = video
+            }
             if posted && !hasSentEarlierVersion {
                 if let writing { _ = await writing.value }
                 do {
@@ -272,5 +286,10 @@ public final class ComposerDraft: ObservableObject, Identifiable {
 
     var needsSettling: Bool {
         writing != nil || (posted && posting != nil) || discarding != nil || (!ended && needsWrite)
+    }
+
+    var isStalled: Bool {
+        failed && failedContents == contents && writing == nil &&
+            !(posted && posting != nil) && discarding == nil
     }
 }

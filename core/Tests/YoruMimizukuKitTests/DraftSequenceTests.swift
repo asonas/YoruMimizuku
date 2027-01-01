@@ -6,16 +6,18 @@ final class DraftSequenceTests: XCTestCase {
     private enum Event: Int, CaseIterable, CustomStringConvertible {
         case type, clear, breakStore, repairStore, autosave, close, quit
         case postSuccess, postFailure, discard, openFirst, switchAccount
+        case clearDuringFailedPost
 
         var description: String {
             ["type", "clear", "breakStore", "repairStore", "autosave", "close", "quit",
-             "postSuccess", "postFailure", "discard", "openFirst", "switchAccount"][rawValue]
+             "postSuccess", "postFailure", "discard", "openFirst", "switchAccount", "clearDuringFailedPost"][rawValue]
         }
     }
 
     func testEverySequenceThroughLengthFour() async throws {
         let events = Event.allCases
         let combinations = events.count * events.count * events.count * events.count
+        XCTAssertEqual(combinations, 28_561)
         let completed = try await withThrowingTaskGroup(of: Int.self) { group in
             var next = 0
             var total = 0
@@ -106,6 +108,26 @@ final class DraftSequenceTests: XCTestCase {
 
         func step(_ event: Event, context: String) async throws {
             switch event {
+            case .clearDuringFailedPost:
+                if let draft = screens[account], draft.composer.canSubmit {
+                    let before = draft.composer.text
+                    let submitter = account == "a" ? a : b
+                    await submitter.setFails(true)
+                    await submitter.hold()
+                    let posting = Task { await draft.submit() }
+                    do {
+                        try await draftEventually { await submitter.isSubmitting() }
+                    } catch {
+                        await submitter.release()
+                        await posting.value
+                        throw error
+                    }
+                    draft.composer.text = ""
+                    _ = await draft.save()
+                    await submitter.release()
+                    await posting.value
+                    XCTAssertEqual(draft.composer.text, before, context)
+                }
             case .type:
                 let draft = screen()
                 serial += 1

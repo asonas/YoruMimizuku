@@ -3,6 +3,39 @@ import XCTest
 
 @MainActor
 final class AccountDraftsTests: XCTestCase {
+    func testFailedDraftIsRetriedWhenEditedWhileSettling() async throws {
+        for acrossAccounts in [false, true] {
+            for repaired in [false, true] {
+                let store = DraftTestStore()
+                let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
+                let account = center.drafts(for: "a")
+                let deleted = account.compose(text: "delete")
+                _ = await deleted.close()
+                let summary = try await store.list(account: "a").drafts[0]
+                let bad = account.compose(text: "old")
+                let good = center.drafts(for: acrossAccounts ? "b" : "a").compose(text: "good")
+                _ = await good.save()
+                await store.breakSave(bad.id)
+                await store.holdDelete()
+                let deletion = Task { try await account.discard(summary) }
+                try await draftEventually { await store.isDeleting() }
+                let settling = Task { await center.settle() }
+                try await draftEventually { bad.status == .failed }
+                if repaired {
+                    bad.composer.text = "new"
+                    await store.repairSave(bad.id)
+                }
+                await store.releaseDelete()
+                _ = try await deletion.value
+                let failures = await settling.value
+                let saved = await store.snapshot()
+                XCTAssertEqual(Set(failures.map(\.id)), repaired ? [] : [bad.id])
+                if repaired { XCTAssertEqual(saved[bad.id]?.text, "new") }
+                bad.abandon(); good.abandon()
+            }
+        }
+    }
+
     func testDiscardProtectsOnlyTheMatchingStrandedDraft() async throws {
         let store = DraftTestStore()
         let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
