@@ -129,7 +129,7 @@ final class OGPTests: XCTestCase {
     }
 
     func testLongMetaValueDoesNotHideFollowingTitle() {
-        let value = String(repeating: "a", count: 250_000)
+        let value = String(repeating: "a", count: 300_000)
         let html = "<meta property=\"og:description\" content=\"\(value)\"><meta property=\"og:title\" content=\"Following title\">"
         XCTAssertEqual(OGP.parse(html: html, url: pageURL)?.title, "Following title")
         let contentFirst = "<meta property=\"og:description\" content=\"\(value)\"><meta content=\"Following title\" property=\"og:title\">"
