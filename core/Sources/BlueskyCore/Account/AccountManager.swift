@@ -12,33 +12,63 @@ public struct AccountManager: Sendable {
     /// save cannot interleave with another update, a re-login or a removal.
     /// Recursive because `removeAndAdvance` calls `remove`.
     private let writes: NSRecursiveLock
+    private let now: @Sendable () -> Date
 
     /// Without a `refreshGate`, the manager makes one that saves each renewal as
     /// it happens, so the issued tokens are stored even if the request that
     /// renewed fails afterwards.
-    public init(store: AccountStore, refreshGate: RefreshGate? = nil) {
+    public init(store: AccountStore, refreshGate: RefreshGate? = nil,
+                now: @escaping @Sendable () -> Date = { Date() },
+                onEvent: (@Sendable (SessionEvent) -> Void)? = nil) {
         let writes = NSRecursiveLock()
         self.store = store
         self.writes = writes
+        self.now = now
         self.refreshGate = refreshGate ?? RefreshGate(onRenewed: { used, issued in
-            Self.saveRenewal(store: store, writes: writes, used: used, issued: issued)
+            Self.saveRenewal(store: store, writes: writes, used: used, issued: issued, onEvent: onEvent)
+        }, onEnded: { token, reason in
+            let days: Int? = writes.withLock {
+                guard let dids = try? store.index().dids else { return nil }
+                for did in dids {
+                    guard let account = try? store.account(did: did), account.refreshToken == token else { continue }
+                    guard let signedInAt = account.signedInAt else { return nil }
+                    let elapsed = now().timeIntervalSince(signedInAt)
+                    guard elapsed >= 0, elapsed < Double(Int.max) else { return nil }
+                    return Int(elapsed) / 86400
+                }
+                return nil
+            }
+            onEvent?(.ended(reason, daysSinceSignIn: days))
         })
     }
 
     /// Store a renewal for the account whose refresh token is still `used`; an
     /// account already past it (or none) is left alone.
-    private static func saveRenewal(store: AccountStore, writes: NSRecursiveLock, used: String, issued: TokenResponse) {
-        writes.lock()
-        defer { writes.unlock() }
-        guard let dids = try? store.index().dids else { return }
-        for did in dids {
-            guard var account = try? store.account(did: did), account.refreshToken == used else { continue }
-            account.accessToken = issued.accessToken
-            if let refreshToken = issued.refreshToken { account.refreshToken = refreshToken }
-            if let scope = issued.scope { account.scope = scope }
-            try? store.save(account)
-            return
+    private static func saveRenewal(store: AccountStore, writes: NSRecursiveLock, used: String, issued: TokenResponse,
+                                    onEvent: (@Sendable (SessionEvent) -> Void)?) {
+        let failed = writes.withLock {
+            do {
+                var unreadable = false
+                for did in try store.index().dids {
+                    let stored: PersistedAccount?
+                    do { stored = try store.account(did: did) }
+                    catch {
+                        unreadable = true
+                        continue
+                    }
+                    guard var account = stored, account.refreshToken == used else { continue }
+                    account.accessToken = issued.accessToken
+                    if let refreshToken = issued.refreshToken { account.refreshToken = refreshToken }
+                    if let scope = issued.scope { account.scope = scope }
+                    try store.save(account)
+                    return false
+                }
+                return unreadable
+            } catch {
+                return true
+            }
         }
+        if failed { onEvent?(.renewalNotSaved) }
     }
 
     /// Persist a login result (with its DPoP key) and make it the current account.
@@ -51,7 +81,7 @@ public struct AccountManager: Sendable {
         writes.lock()
         defer { writes.unlock() }
         let account = PersistedAccount(
-            loginResult: loginResult, handle: handle, dpopPrivateKeyRaw: dpopPrivateKeyRaw
+            loginResult: loginResult, handle: handle, dpopPrivateKeyRaw: dpopPrivateKeyRaw, signedInAt: now()
         )
         try store.save(account)
         try store.setCurrent(did: account.did)

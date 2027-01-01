@@ -2,6 +2,142 @@ import XCTest
 @testable import BlueskyCore
 
 final class AccountManagerTests: XCTestCase {
+    func testRenewalSkipsUnreadableAccountAndSavesMatchingAccountWithoutEvent() async throws {
+        let storage = SessionEventStorage()
+        let store = AccountStore(storage: storage)
+        let events = SessionEventRecorder()
+        let manager = AccountManager(store: store, onEvent: events.record)
+        try manager.add(loginResult: loginResult(did: "did:plc:a"), handle: nil, dpopPrivateKeyRaw: Data())
+        try manager.add(loginResult: loginResult(did: "did:plc:b"), handle: nil, dpopPrivateKeyRaw: Data())
+        try manager.updateTokens(did: "did:plc:a", session: Data(), accessToken: "first-access",
+                                 refreshToken: "first-refresh", scope: nil)
+        storage.failReads(for: "account.did:plc:a")
+
+        _ = try await manager.refreshGate.refresh(using: "rtk") { Self.refreshed("new", "next") }
+
+        XCTAssertEqual(try store.account(did: "did:plc:b")?.accessToken, "new")
+        XCTAssertEqual(try store.account(did: "did:plc:b")?.refreshToken, "next")
+        XCTAssertEqual(events.events, [])
+    }
+
+    func testSignInDateIsStoredPreservedByBothUpdatesAndReplacedBySignIn() async throws {
+        let store = AccountStore(storage: InMemorySecureStorage())
+        let firstDate = Date(timeIntervalSince1970: 100000)
+        let manager = AccountManager(store: store, now: { firstDate })
+        let account = try manager.add(loginResult: loginResult(did: "did:plc:a"), handle: nil, dpopPrivateKeyRaw: Data([9]))
+        XCTAssertEqual(account.signedInAt, firstDate)
+        XCTAssertEqual(try manager.current()?.signedInAt, firstDate)
+        try manager.updateTokens(did: account.did, session: Data([9]), accessToken: "updated", refreshToken: nil, scope: nil)
+        XCTAssertEqual(try manager.current()?.signedInAt, firstDate)
+        _ = try await manager.refreshGate.refresh(using: "rtk") { Self.refreshed("new", "next") }
+        XCTAssertEqual(try manager.current()?.signedInAt, firstDate)
+        let secondDate = firstDate.addingTimeInterval(86400)
+        let later = AccountManager(store: store, now: { secondDate })
+        try later.add(loginResult: loginResult(did: account.did), handle: nil, dpopPrivateKeyRaw: Data([10]))
+        XCTAssertEqual(try manager.current()?.signedInAt, secondDate)
+    }
+
+    func testEndEventCountsWholeDaysAndHandlesUnknownAndFutureDates() async throws {
+        let now = Date(timeIntervalSince1970: 2000000)
+        let cases: [(TimeInterval?, Int?)] = [(6 * 86400 + 23 * 3600, 6), (7 * 86400, 7), (3600, 0), (nil, nil), (-1, nil)]
+        for (age, expected) in cases {
+            let store = AccountStore(storage: InMemorySecureStorage())
+            let events = SessionEventRecorder()
+            let manager = AccountManager(store: store, now: { now }, onEvent: events.record)
+            var account = try manager.add(loginResult: loginResult(did: "did:plc:a"), handle: nil, dpopPrivateKeyRaw: Data())
+            account.signedInAt = age.map { now.addingTimeInterval(-$0) }
+            try store.save(account)
+            do {
+                _ = try await manager.refreshGate.refresh(using: "rtk") {
+                    throw OAuthError.tokenRequestFailed(status: 400, error: "invalid_grant", description: "Refresh token replayed")
+                }
+                XCTFail("Expected refusal")
+            } catch {
+                XCTAssertEqual(SessionExpiry.reason(for: error), .refreshTokenReplayed)
+            }
+            XCTAssertEqual(events.events, [.ended(.refreshTokenReplayed, daysSinceSignIn: expected)])
+        }
+    }
+
+    func testMissingAccountEndEventHasUnknownDate() async {
+        let events = SessionEventRecorder()
+        let manager = AccountManager(store: AccountStore(storage: InMemorySecureStorage()), onEvent: events.record)
+        do {
+            _ = try await manager.refreshGate.refresh(using: "missing") {
+                throw OAuthError.tokenRequestFailed(status: 400, error: "invalid_grant", description: "Session expired")
+            }
+            XCTFail("Expected refusal")
+        } catch {}
+        XCTAssertEqual(events.events, [.ended(.sessionExpired, daysSinceSignIn: nil)])
+    }
+
+    func testRepeatedRefusalsKeepOnlyTheFirstReason() async throws {
+        let events = SessionEventRecorder()
+        let manager = AccountManager(store: AccountStore(storage: InMemorySecureStorage()), onEvent: events.record)
+        try manager.add(loginResult: loginResult(did: "did:plc:a"), handle: nil, dpopPrivateKeyRaw: Data())
+        for description in ["Refresh token replayed", "Invalid refresh token", "Invalid refresh token"] {
+            do {
+                _ = try await manager.refreshGate.refresh(using: "rtk") {
+                    throw OAuthError.tokenRequestFailed(status: 400, error: "invalid_grant", description: description)
+                }
+                XCTFail("Expected refusal")
+            } catch {
+                XCTAssertNotNil(SessionExpiry.reason(for: error))
+                XCTAssertEqual(events.events, [.ended(.refreshTokenReplayed, daysSinceSignIn: 0)])
+            }
+        }
+    }
+
+    func testRenewalStorageFailuresEmitEventButReturnIssuedTokens() async throws {
+        for failure in ["write", "accounts.index", "account.did:plc:a"] {
+            let storage = SessionEventStorage()
+            let events = SessionEventRecorder()
+            let manager = AccountManager(store: AccountStore(storage: storage), onEvent: events.record)
+            try manager.add(loginResult: loginResult(did: "did:plc:a"), handle: nil, dpopPrivateKeyRaw: Data())
+            if failure == "write" { storage.failWrites() } else { storage.failReads(for: failure) }
+            let tokens = try await manager.refreshGate.refresh(using: "rtk") { Self.refreshed("new", "next") }
+            XCTAssertEqual(tokens.accessToken, "new")
+            XCTAssertEqual(tokens.refreshToken, "next")
+            XCTAssertEqual(events.events, [.renewalNotSaved])
+        }
+    }
+
+    func testTransportFailureEmitsNoEvent() async {
+        let events = SessionEventRecorder()
+        let manager = AccountManager(store: AccountStore(storage: InMemorySecureStorage()), onEvent: events.record)
+        do {
+            _ = try await manager.refreshGate.refresh(using: "rtk") { throw URLError(.notConnectedToInternet) }
+            XCTFail("Expected transport failure")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet)
+        }
+        XCTAssertEqual(events.events, [])
+    }
+
+    func testAccountRemovedDuringRenewalEmitsNoEvent() async throws {
+        let events = SessionEventRecorder()
+        let manager = AccountManager(store: AccountStore(storage: InMemorySecureStorage()), onEvent: events.record)
+        try manager.add(loginResult: loginResult(did: "did:plc:a"), handle: nil, dpopPrivateKeyRaw: Data())
+        _ = try await manager.refreshGate.refresh(using: "rtk") {
+            try manager.remove(did: "did:plc:a")
+            return Self.refreshed("new", "next")
+        }
+        XCTAssertEqual(events.events, [])
+        XCTAssertNil(try manager.current())
+    }
+
+    func testAccountAlreadyPastTokenEmitsNoEvent() async throws {
+        let events = SessionEventRecorder()
+        let manager = AccountManager(store: AccountStore(storage: InMemorySecureStorage()), onEvent: events.record)
+        try manager.add(loginResult: loginResult(did: "did:plc:a"), handle: nil, dpopPrivateKeyRaw: Data([9]))
+        _ = try await manager.refreshGate.refresh(using: "rtk") {
+            try manager.updateTokens(did: "did:plc:a", session: Data([9]), accessToken: "later", refreshToken: "later-refresh", scope: nil)
+            return Self.refreshed("new", "next")
+        }
+        XCTAssertEqual(events.events, [])
+        XCTAssertEqual(try manager.current()?.refreshToken, "later-refresh")
+    }
+
     private func loginResult(did: String) -> OAuthLoginResult {
         let json = ##"{"access_token":"atk-\##(did)","token_type":"DPoP","refresh_token":"rtk","sub":"\##(did)"}"##
         // swiftlint:disable:next force_try

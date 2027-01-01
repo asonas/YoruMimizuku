@@ -17,6 +17,9 @@ public struct PersistedAccount: Codable, Equatable, Sendable {
     /// Keychain protection. It is held as `Data` (not a CryptoKit type) so this
     /// layer stays platform-agnostic.
     public var dpopPrivateKeyRaw: Data
+    /// Nil for an account stored by 2.6.0 or earlier; optional so older versions
+    /// and this one can read each other's records.
+    public var signedInAt: Date?
 
     public init(
         did: String,
@@ -26,7 +29,8 @@ public struct PersistedAccount: Codable, Equatable, Sendable {
         accessToken: String,
         refreshToken: String?,
         scope: String?,
-        dpopPrivateKeyRaw: Data
+        dpopPrivateKeyRaw: Data,
+        signedInAt: Date? = nil
     ) {
         self.did = did
         self.handle = handle
@@ -36,10 +40,11 @@ public struct PersistedAccount: Codable, Equatable, Sendable {
         self.refreshToken = refreshToken
         self.scope = scope
         self.dpopPrivateKeyRaw = dpopPrivateKeyRaw
+        self.signedInAt = signedInAt
     }
 
     /// Build from a successful login plus the DPoP key used during that login.
-    public init(loginResult: OAuthLoginResult, handle: String?, dpopPrivateKeyRaw: Data) {
+    public init(loginResult: OAuthLoginResult, handle: String?, dpopPrivateKeyRaw: Data, signedInAt: Date? = nil) {
         self.init(
             did: loginResult.did,
             handle: handle,
@@ -48,7 +53,8 @@ public struct PersistedAccount: Codable, Equatable, Sendable {
             accessToken: loginResult.tokens.accessToken,
             refreshToken: loginResult.tokens.refreshToken,
             scope: loginResult.tokens.scope,
-            dpopPrivateKeyRaw: dpopPrivateKeyRaw
+            dpopPrivateKeyRaw: dpopPrivateKeyRaw,
+            signedInAt: signedInAt
         )
     }
 }

@@ -87,6 +87,8 @@ public actor RefreshGate {
 
     private let used = UsedTokens()
     private let onRenewed: (@Sendable (_ usedRefreshToken: String, _ issued: TokenResponse) -> Void)?
+    private let onEnded: (@Sendable (_ refreshToken: String, SessionEndReason) -> Void)?
+    private var refused: Set<String> = []
     private var inFlight: [String: Task<TokenResponse, Error>] = [:]
     private var cache: [String: TokenResponse] = [:]
     private var order: [String] = []
@@ -96,10 +98,12 @@ public actor RefreshGate {
     /// caller gets the result, with the refresh token it used.
     public init(
         capacity: Int = 8,
-        onRenewed: (@Sendable (_ usedRefreshToken: String, _ issued: TokenResponse) -> Void)? = nil
+        onRenewed: (@Sendable (_ usedRefreshToken: String, _ issued: TokenResponse) -> Void)? = nil,
+        onEnded: (@Sendable (_ refreshToken: String, SessionEndReason) -> Void)? = nil
     ) {
         self.capacity = capacity
         self.onRenewed = onRenewed
+        self.onEnded = onEnded
     }
 
     /// Return renewed tokens for `refreshToken`, running `perform` at most once per
@@ -113,13 +117,13 @@ public actor RefreshGate {
         try await refresh(using: refreshToken, prepare: {}, send: { _ in try await perform() })
     }
 
+    /// `prepare` fetches what the request needs and runs again if a hold arrived
+    /// meanwhile, so a token only follows a fetch that just succeeded.
+    /// `send` makes the token request.
     public func refresh<Prepared: Sendable>(
         using refreshToken: String,
         prepare: @escaping @Sendable () async throws -> Prepared,
         send: @escaping @Sendable (Prepared) async throws -> TokenResponse
-    /// `prepare` fetches what the request needs and runs again if a hold arrived
-    /// meanwhile, so a token only follows a fetch that just succeeded.
-    /// `send` makes the token request.
     ) async throws -> TokenResponse {
         if let cached = cache[refreshToken] { return cached }
         if let task = inFlight[refreshToken] { return try await task.value }
@@ -137,7 +141,15 @@ public actor RefreshGate {
                 prepared = try await prepare()
             } while !requests.begin()
             defer { requests.end() }
-            let result = try await send(prepared)
+            let result: TokenResponse
+            do {
+                result = try await send(prepared)
+            } catch {
+                if let reason = SessionExpiry.reason(for: error), self.refused.insert(refreshToken).inserted {
+                    self.onEnded?(refreshToken, reason)
+                }
+                throw error
+            }
             if let next = result.refreshToken, next != refreshToken {
                 used.insert(refreshToken)
             }

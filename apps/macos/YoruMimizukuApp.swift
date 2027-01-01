@@ -25,7 +25,7 @@ struct YoruMimizukuApp: App {
     @StateObject private var notificationSettings: NotificationSettingsStore
 
     init() {
-        let manager = AccountManager(store: AccountStore(storage: KeychainStorage(service: "as.ason.YoruMimizuku")))
+        let manager = AccountManager(store: AccountStore(storage: KeychainStorage(service: "as.ason.YoruMimizuku")), onEvent: SessionLog.record)
         let settings = NotificationSettingsStore()
         let unread = NotificationUnreadStore(service: LiveNotificationReadService(accountManager: manager))
         self.accountManager = manager

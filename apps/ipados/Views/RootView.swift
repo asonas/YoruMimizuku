@@ -31,7 +31,7 @@ struct RootView: View {
     /// Every scene (window) shares one manager, so their requests coalesce token
     /// refreshes and serialize account writes.
     private static let sharedAccountManager = AccountManager(
-        store: AccountStore(storage: KeychainStorage(service: "as.ason.YoruMimizukuPad"))
+        store: AccountStore(storage: KeychainStorage(service: "as.ason.YoruMimizukuPad")), onEvent: SessionLog.record
     )
 
     private static let sessionGuard = SessionGuard(gate: sharedAccountManager.refreshGate)
