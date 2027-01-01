@@ -242,6 +242,7 @@ final class ComposerDraftTests: XCTestCase {
         _ = await closing.value
         await posting.value
     }
+
     func testEditsDuringSuccessfulPostRemainOpen() async throws {
         let store = DraftTestStore()
         let submitter = DraftTestSubmitter()
@@ -260,6 +261,7 @@ final class ComposerDraftTests: XCTestCase {
         XCTAssertTrue(account.openIDs.contains(draft.id))
         draft.abandon()
     }
+
     func testFailedDiscardReschedulesAutosave() async throws {
         let store = DraftTestStore()
         let clock = DraftTestClock()
@@ -282,6 +284,7 @@ final class ComposerDraftTests: XCTestCase {
         XCTAssertEqual(snapshot[draft.id]?.text, "new")
         draft.abandon()
     }
+
     func testSettleDoesNotWaitForNetworkSubmission() async throws {
         let store = DraftTestStore()
         let submitter = DraftTestSubmitter()
@@ -300,6 +303,7 @@ final class ComposerDraftTests: XCTestCase {
         await posting.value
         await settling.value
     }
+
     func testUntouchedEmptyRecoveredDraftIsNotDeleted() async throws {
         let store = DraftTestStore()
         let saved = SavedDraft(account: "a", savedAt: .distantPast)
@@ -322,6 +326,7 @@ final class ComposerDraftTests: XCTestCase {
         XCTAssertEqual(draft.status, .saved)
         draft.abandon()
     }
+
     func testFailedCloseCanRetryAndEmptyDeletes() async {
         let store = DraftTestStore()
         let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })

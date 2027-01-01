@@ -2,6 +2,29 @@ import XCTest
 @testable import YoruMimizukuKit
 
 final class DraftFileStoreTests: XCTestCase {
+    func testMissingAccountFolderListsAsEmpty() async throws {
+        let root = root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = DraftFileStore(root: root)
+        let listing = try await store.list(account: account)
+        XCTAssertEqual(listing, DraftListing())
+    }
+
+    func testMissingDraftJSONCanBeListedDeletedAndSavedAgain() async throws {
+        let root = root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = DraftFileStore(root: root)
+        let draft = SavedDraft(account: account, savedAt: .distantPast, text: "Restored")
+        try await store.save(draft)
+        try FileManager.default.removeItem(at: directory(root, draft.id).appendingPathComponent("draft.json"))
+        let listing = try await store.list(account: account)
+        XCTAssertEqual(listing, DraftListing())
+        try await store.delete(draft.id, account: account)
+        try await store.save(draft)
+        let restored = try await store.read(draft.id, account: account)
+        XCTAssertEqual(restored.draft, draft)
+    }
+
     func testDeleteRemovesDirectoryAndAttachmentsButCleanupFailureIsCommitted() async throws {
         for cleanupFails in [false, true] {
             let root = root()
@@ -24,6 +47,7 @@ final class DraftFileStoreTests: XCTestCase {
             if !cleanupFails { XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path)) }
         }
     }
+
     func testInaccessibleAccountListingThrows() async throws {
         let root = root()
         let store = DraftFileStore(root: root)
@@ -37,6 +61,7 @@ final class DraftFileStoreTests: XCTestCase {
         }
         do { _ = try await store.list(account: account); XCTFail("Unreadable account appeared empty") } catch {}
     }
+
     func testInaccessibleDraftIsNotMissing() async throws {
         let root = root()
         let store = DraftFileStore(root: root)
@@ -53,6 +78,7 @@ final class DraftFileStoreTests: XCTestCase {
         do { try await store.save(draft); XCTFail("Saved unreadable draft") } catch {}
         do { try await store.delete(draft.id, account: account); XCTFail("Deleted unreadable draft") } catch {}
     }
+
     func testCompleteVersionOneWireFixtures() async throws {
         let root = root()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -100,6 +126,7 @@ final class DraftFileStoreTests: XCTestCase {
             XCTAssertEqual(actual, original)
         }
     }
+
     func testTruncatedExistingAttachmentIsRepaired() async throws {
         let root = root()
         defer { try? FileManager.default.removeItem(at: root) }

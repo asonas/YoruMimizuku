@@ -29,6 +29,7 @@ final class ComposerDraftSnapshotTests: XCTestCase {
                            named: "earlier" + (appearance == .darkAqua ? "-dark" : ""))
         }
     }
+
     func testSavedAndFailed() async throws {
         let url = CatalogFixtures.imageURL("sample-wide")
         let data = try Data(contentsOf: url)

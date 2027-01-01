@@ -38,8 +38,7 @@ public actor DraftFileStore: DraftStoring {
 
     private func isMissing(_ error: Error) -> Bool {
         let error = error as NSError
-        return (error.domain == NSCocoaErrorDomain && error.code == CocoaError.fileReadNoSuchFile.rawValue)
-            || (error.domain == NSPOSIXErrorDomain && error.code == 2)
+        return error.domain == NSCocoaErrorDomain && error.code == CocoaError.fileReadNoSuchFile.rawValue
     }
 
     private func exists(_ url: URL) throws -> Bool {

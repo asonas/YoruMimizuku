@@ -3,6 +3,42 @@ import XCTest
 
 @MainActor
 final class AccountDraftsTests: XCTestCase {
+    func testDiscardProtectsOnlyTheMatchingStrandedDraft() async throws {
+        let store = DraftTestStore()
+        let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
+        let account = center.drafts(for: "a")
+        let recovery = account.compose(text: "saved recovery")
+        _ = await recovery.save()
+        let other = account.compose(text: "other")
+        _ = await other.close()
+        let summaries = try await store.list(account: "a").drafts
+        let recoverySummary = try XCTUnwrap(summaries.first { $0.id == recovery.id })
+        let otherSummary = try XCTUnwrap(summaries.first { $0.id == other.id })
+        recovery.composer.text = "pending recovery"
+        await store.setBroken(true)
+        await recovery.leave()
+        await store.setBroken(false)
+        XCTAssertFalse(account.openIDs.contains(recovery.id))
+        XCTAssertFalse(account.openIDs.contains(other.id))
+        XCTAssertTrue(account.stranded === recovery)
+
+        let rejected = try await account.discard(recoverySummary)
+        XCTAssertFalse(rejected)
+        let retained = await store.snapshot()
+        XCTAssertEqual(retained[recovery.id]?.text, "saved recovery")
+        XCTAssertTrue(account.stranded === recovery)
+
+        // A different recovery must not block deleting a closed, unrelated editor.
+        let deleted = try await account.discard(otherSummary)
+        XCTAssertTrue(deleted)
+        let remaining = await store.snapshot()
+        XCTAssertNil(remaining[other.id])
+        XCTAssertNotNil(remaining[recovery.id])
+        XCTAssertTrue(account.takeStranded() === recovery)
+        XCTAssertNil(account.takeStranded())
+        _ = await recovery.close()
+    }
+
     func testDiscardKeepsNewerSavedVersion() async throws {
         let store = DraftTestStore()
         let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
@@ -17,6 +53,7 @@ final class AccountDraftsTests: XCTestCase {
         let records = await store.snapshot()
         XCTAssertEqual(records[saved.id]?.text, "new")
     }
+
     func testFailureStillSettlesOtherLateEdits() async throws {
         let store = DraftTestStore()
         let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
@@ -40,6 +77,7 @@ final class AccountDraftsTests: XCTestCase {
         XCTAssertEqual(failures.map(\.id), [bad.id])
         good.abandon(); bad.abandon()
     }
+
     func testFailedListingDeletionDoesNotBecomeFailedSave() async throws {
         let store = DraftTestStore()
         let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
@@ -58,6 +96,7 @@ final class AccountDraftsTests: XCTestCase {
         let snapshot = await store.snapshot()
         XCTAssertNotNil(snapshot[draft.id])
     }
+
     func testSettleReportsFailedModelsAndExposesPendingState() async {
         let store = DraftTestStore()
         let center = DraftCenter(store: store, wait: { _ in throw CancellationError() }, makeSubmitter: { _ in DraftTestSubmitter() })
@@ -67,6 +106,7 @@ final class AccountDraftsTests: XCTestCase {
         let failures = await center.settle()
         XCTAssertEqual(failures.map(\.id), [draft.id])
     }
+
     func testSameAccountIdentityAndDuplicateOpenReservation() async throws {
         let store = DraftTestStore()
         let center = DraftCenter(store: store, makeSubmitter: { _ in DraftTestSubmitter() })
