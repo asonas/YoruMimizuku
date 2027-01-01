@@ -124,7 +124,6 @@ private struct DraftPopoverRow: View {
                 }.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(summary.kindLabel)、\(summary.preview ?? "本文なし")、\(isOpen ? "別のウィンドウで編集中" : summary.detail(now: now))")
             Button(action: onDiscard) {
                 Icon(.trash, size: 16).foregroundStyle(theme.secondaryText)
