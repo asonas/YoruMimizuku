@@ -1,0 +1,664 @@
+import "tokens/colors.elyx" as c
+import "tokens/dark.elyx" as d
+import "blocks/thread.elyx" as chat
+import "resources/assets/p47.jpg" as mio
+import "resources/assets/lake.jpg" as lake
+import "resources/assets/corner-up-left.svg" as back
+import "resources/assets/quote.svg" as quoteIcon
+import "resources/assets/square-pen.svg" as pen
+import "resources/assets/trash.svg" as trash
+import "resources/assets/circle-x.svg" as remove
+import "resources/assets/mist.jpg" as mist
+
+@variants(nightRow)
+export row = frame {
+  doc: "本文は2行まで。行を押すと続きを書く画面が開く。ごみ箱は確かめてから破棄する。",
+  left: 0px,
+  top: 0px,
+  width: 392px,
+  layout: {stack: {align-items: .center, item-gap: 12px}},
+  border: {color: c.night.edge, sides: .bottom},
+  padding: [12px, 16px],
+  children: [main, photo, bin],
+
+  main = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 3px}},
+    children: [kind, body, meta],
+
+    kind = frame {
+      width: 100%,
+      layout: {stack: {align-items: .center, item-gap: 6px}},
+      children: [glyph, label],
+
+      glyph = asset {
+        width: 14px,
+        height: 14px,
+        fill: c.night.blue,
+        contents: back
+      }
+
+      label = text {
+        width: 100%,
+        fill: c.night.blue,
+        contents: "@mio.photo への返信",
+        font-size: 12
+      }
+    }
+
+    body = text {
+      width: 100%,
+      fill: c.night.body,
+      contents: "水面が鏡みたい。何時ごろに撮ったんですか？ 来月そちらへ行くので…",
+      font-size: 14,
+      line-height: 1.45
+    }
+
+    meta = text {
+      width: 100%,
+      fill: c.night.muted,
+      contents: "3分前 ・ 画像 1枚",
+      font-size: 12
+    }
+  }
+
+  photo = frame {
+    width: 44px,
+    height: 44px,
+    fill: {image: {ref: lake}},
+    corner-radius: 8px
+  }
+
+  bin = asset {
+    width: 16px,
+    height: 16px,
+    fill: c.night.muted,
+    contents: trash
+  }
+}
+
+@context(appearance="dark")
+export nightRow = frame : row {
+  left: 1500px,
+  top: 0px,
+  border[0].color: d.dark.edge,
+
+  main {
+    kind {
+      glyph {
+        fill[0].color: d.dark.blue
+      }
+
+      label {
+        fill[0].color: d.dark.blue
+      }
+    }
+
+    body {
+      fill[0].color: d.dark.body
+    }
+
+    meta {
+      fill[0].color: d.dark.muted
+    }
+  }
+
+  bin {
+    fill[0].color: d.dark.muted
+  }
+}
+
+@variants(nightPopover, popoverEmpty, popoverUnreadable)
+export popover = frame {
+  doc: "サイドバーの「下書き」を押すと、行の右に出る。新しい順に並べ、5件ほどを超えたら中をスクロールする。",
+  left: 500px,
+  top: 0px,
+  width: 392px,
+  layout: {stack: {direction: .column}},
+  fill: c.night.raised,
+  border: c.night.edge,
+  shadow: {
+    drop-shadow: {
+      color: rgb(0%, 0%, 0%, 25.098%),
+      offset: point(0px, 8px),
+      blur-radius: 28px
+    }
+  },
+  corner-radius: 12px,
+  children: [head, reply, quoting, fresh],
+
+  head = frame {
+    width: 100%,
+    height: 40px,
+    layout: {stack: {align-items: .center}},
+    padding: [0px, 16px],
+    children: title,
+
+    title = text {
+      width: 100%,
+      fill: c.night.ink,
+      contents: "下書き",
+      font-size: 14,
+      font-style: "Bold"
+    }
+  }
+
+  reply = frame : row {
+    width: 100%
+  }
+
+  quoting = frame : row {
+    width: 100%,
+
+    photo {
+      display: .none
+    }
+
+    main {
+      kind {
+        glyph {
+          contents: quoteIcon
+        }
+
+        label {
+          contents: "@nao.dev の投稿を引用"
+        }
+      }
+
+      body {
+        contents: "このフィード、写真の並びがとても良い。"
+      }
+
+      meta {
+        contents: "昨日 21:40"
+      }
+    }
+  }
+
+  fresh = frame : row {
+    width: 100%,
+    border[0]: .nil,
+
+    photo {
+      fill[0].image.ref: mist
+    }
+
+    main {
+      kind {
+        glyph {
+          contents: pen
+        }
+
+        label {
+          contents: "新規投稿"
+        }
+      }
+
+      body {
+        contents: "週末の写真を整理中。霧の朝がいちばん良かった。"
+      }
+
+      meta {
+        contents: "12月29日 ・ 画像 2枚"
+      }
+    }
+  }
+}
+
+@context(appearance="dark")
+export nightPopover = frame : popover {
+  left: 2000px,
+  top: 0px,
+  border[0].color: d.dark.edge,
+  fill[0].color: d.dark.raised,
+
+  @with-variant(nightRow)
+  fresh {}
+
+  @with-variant(nightRow)
+  quoting {}
+
+  @with-variant(nightRow)
+  reply {}
+
+  head {
+    title {
+      fill[0].color: d.dark.ink
+    }
+  }
+}
+
+export popoverEmpty = frame : popover {
+  doc: "1件も無い時。サイドバーの行は、件数を出さずに残す。",
+  left: 960px,
+  top: 0px,
+  overrides: [insert(none, after = popover.head)],
+
+  reply {
+    display: .none
+  }
+
+  quoting {
+    display: .none
+  }
+
+  fresh {
+    display: .none
+  }
+}
+
+export popoverUnreadable = frame : popover {
+  doc: "壊れているか、新しい版のアプリが書いた下書きは、件数だけ知らせて触らない。別のウィンドウで開いている下書きは薄くし、開く事も破棄もできない。",
+  left: 960px,
+  top: 200px,
+  overrides: [insert(unreadable, after = popover.reply)],
+
+  quoting {
+    display: .none
+  }
+
+  fresh {
+    display: .none
+  }
+
+  reply {
+    opacity: 0.5,
+
+    main {
+      meta {
+        contents: "別のウィンドウで編集中"
+      }
+    }
+  }
+}
+
+none = frame {
+  left: 960px,
+  top: 600px,
+  width: 100%,
+  height: 72px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  children: words,
+
+  words = text {
+    fill: c.night.muted,
+    contents: "下書きはありません",
+    font-size: 13
+  }
+}
+
+unreadable = frame {
+  left: 960px,
+  top: 700px,
+  width: 100%,
+  layout: {stack: {direction: .column, item-gap: 8px}},
+  padding: 16px,
+  children: [words, show],
+
+  words = text {
+    width: 100%,
+    fill: c.night.muted,
+    contents: "読めない下書きが 2 件あります。ファイルは消していません。",
+    font-size: 12
+  }
+
+  show = frame {
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: c.night.selected,
+    corner-radius: 6px,
+    padding: [4px, 12px],
+    children: label,
+
+    label = text {
+      fill: c.night.body,
+      contents: "Finder で表示",
+      font-size: 12
+    }
+  }
+}
+
+bin = asset {
+  left: 0px,
+  top: 700px,
+  width: 16px,
+  height: 16px,
+  fill: c.night.muted,
+  contents: trash
+}
+
+parent = frame {
+  left: 100px,
+  top: 700px,
+  width: 100%,
+  layout: {stack: {item-gap: 8px}},
+  fill: c.night.side,
+  border: c.night.edge,
+  corner-radius: 12px,
+  padding: 8px,
+  children: [face, words],
+
+  face = frame {
+    width: 28px,
+    height: 28px,
+    fill: {image: {ref: mio}},
+    corner-radius: 14px
+  }
+
+  words = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 3px}},
+    children: [name, said],
+
+    name = text {
+      width: 100%,
+      fill: c.night.ink,
+      contents: "澪 / Mio  @mio.photo",
+      font-size: 12,
+      font-style: "Bold"
+    }
+
+    said = text {
+      width: 100%,
+      fill: c.night.muted,
+      contents: "朝のブライエス湖。霧が晴れるまで、桟橋でコーヒーを一杯。",
+      font-size: 12
+    }
+  }
+}
+
+picture = frame {
+  left: 100px,
+  top: 800px,
+  width: 100%,
+  layout: {stack: {align-items: .center, item-gap: 8px}},
+  children: [photo, alt, drop],
+
+  photo = frame {
+    width: 56px,
+    height: 56px,
+    fill: {image: {ref: lake}},
+    corner-radius: 6px
+  }
+
+  alt = frame {
+    width: 100%,
+    height: 24px,
+    layout: {stack: {align-items: .center}},
+    fill: c.night.base,
+    border: c.night.edge,
+    corner-radius: 6px,
+    padding: [0px, 8px],
+    children: words,
+
+    words = text {
+      width: 100%,
+      fill: c.night.body,
+      contents: "去年の秋に撮った湖",
+      font-size: 13
+    }
+  }
+
+  drop = asset {
+    width: 16px,
+    height: 16px,
+    fill: c.night.muted,
+    contents: remove
+  }
+}
+
+status = text {
+  left: 100px,
+  top: 900px,
+  width: 100%,
+  fill: c.night.muted,
+  contents: "下書きを保存しました",
+  font-size: 12
+}
+
+@variants(nightSheet, sheetFailed)
+export sheet = frame : chat.compose {
+  doc: "macOS の投稿の画面。× と esc は、下書きに残して、聞かずに閉じる。ごみ箱は、書いた物が無い時は出さない。",
+  left: 0px,
+  top: 1100px,
+  width: 460px,
+  corner-radius: 14px,
+  border[0]: .nil,
+  overrides: [
+    insert(parent, after = chat.compose.field),
+    insert(picture, after = parent)
+  ],
+  shadow[0].drop-shadow.blur-radius: 40px,
+  shadow[0].drop-shadow.color: rgb(0%, 0%, 0%, 30.1961%),
+  shadow[0].drop-shadow.offset: [0px, 12px],
+
+  tools {
+    overrides: [insert(status, after = chat.compose.tools.video)],
+
+    remaining {
+      width: .auto,
+      contents: "252"
+    }
+  }
+
+  field {
+    height: 104px,
+
+    body {
+      contents: "水面が鏡みたい。何時ごろに撮ったんですか？ 来月そちらへ行くので、同じ場所から見てみたいです。"
+    }
+  }
+
+  to {
+    overrides: [insert(bin, after = chat.compose.to.label)]
+  }
+}
+
+@context(appearance="dark")
+export nightSheet = frame : sheet {
+  left: 1500px,
+  top: 1100px,
+  fill[0].color: d.dark.raised,
+
+  to {
+    glyph {
+      fill[0].color: d.dark.blue
+    }
+
+    label {
+      fill[0].color: d.dark.blue
+    }
+
+    bin {
+      fill[0].color: d.dark.muted
+    }
+
+    cancel {
+      fill[0].color: d.dark.muted
+    }
+  }
+
+  field {
+    body {
+      fill[0].color: d.dark.ink
+    }
+  }
+
+  parent {
+    fill[0].color: d.dark.side,
+    border[0].color: d.dark.edge,
+
+    words {
+      name {
+        fill[0].color: d.dark.ink
+      }
+
+      said {
+        fill[0].color: d.dark.muted
+      }
+    }
+  }
+
+  picture {
+    alt {
+      fill[0].color: d.dark.base,
+      border[0].color: d.dark.edge,
+
+      words {
+        fill[0].color: d.dark.body
+      }
+    }
+
+    drop {
+      fill[0].color: d.dark.muted
+    }
+  }
+
+  tools {
+    image {
+      fill[0].color: d.dark.blue
+    }
+
+    video {
+      fill[0].color: d.dark.blue
+    }
+
+    status {
+      fill[0].color: d.dark.muted
+    }
+
+    remaining {
+      fill[0].color: d.dark.muted
+    }
+
+    send {
+      fill[0].color: d.dark.action,
+
+      label {
+        fill[0].color: d.dark.base
+      }
+    }
+  }
+}
+
+export sheetFailed = frame : sheet {
+  doc: "保存に失敗している間。×、esc、アプリの終了は、下の確認を挟む。",
+  left: 700px,
+  top: 1100px,
+
+  tools {
+    status {
+      fill[0].color: c.night.warningText,
+      contents: "下書きを保存できませんでした"
+    }
+  }
+}
+
+@variants(closeFailed, quitFailed)
+export discard = frame {
+  doc: "OS 標準の確認。一覧のごみ箱でも、投稿の画面のごみ箱でも同じ。",
+  left: 0px,
+  top: 1700px,
+  width: 280px,
+  layout: {stack: {direction: .column, align-items: .center, item-gap: 8px}},
+  fill: c.night.raised,
+  border: c.night.edge,
+  shadow: {
+    drop-shadow: {
+      color: rgb(0%, 0%, 0%, 34.902%),
+      offset: point(0px, 10px),
+      blur-radius: 36px
+    }
+  },
+  corner-radius: 16px,
+  padding: [20px, 16px, 16px],
+  children: [title, message, stay, leave],
+
+  title = text {
+    width: 100%,
+    fill: c.night.ink,
+    contents: "下書きを破棄しますか？",
+    font-size: 14,
+    font-style: "Bold",
+    line-height: 1.4,
+    align: .center
+  }
+
+  message = text {
+    width: 100%,
+    fill: c.night.body,
+    contents: "本文と添付を、この Mac から削除します。",
+    font-size: 12,
+    line-height: 1.5,
+    align: .center
+  }
+
+  stay = frame {
+    width: 100%,
+    height: 30px,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: c.night.action,
+    corner-radius: 8px,
+    children: label,
+
+    label = text {
+      fill: c.night.base,
+      contents: "編集を続ける",
+      font-size: 13
+    }
+  }
+
+  leave = frame {
+    width: 100%,
+    height: 30px,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: c.night.selected,
+    corner-radius: 8px,
+    children: label,
+
+    label = text {
+      fill: c.night.warningText,
+      contents: "破棄する",
+      font-size: 13
+    }
+  }
+}
+
+export closeFailed = frame : discard {
+  doc: "保存に失敗したまま閉じる時。前に保存できた版があれば「閉じると、最後に保存した後の変更は残りません。」にする。",
+  left: 700px,
+  top: 1700px,
+
+  title {
+    contents: "下書きを保存できませんでした"
+  }
+
+  message {
+    contents: "閉じると、書きかけの投稿は残りません。"
+  }
+
+  leave {
+    label {
+      contents: "保存せずに閉じる"
+    }
+  }
+}
+
+export quitFailed = frame : discard {
+  doc: "保存に失敗したままアプリを終える時。終了を止めて知らせる。保存できていれば、聞かずに終わる。",
+  left: 1400px,
+  top: 1700px,
+
+  title {
+    contents: "下書きを保存できませんでした"
+  }
+
+  message {
+    contents: "終了すると、書きかけの投稿は残りません。"
+  }
+
+  leave {
+    label {
+      contents: "保存せずに終了"
+    }
+  }
+}

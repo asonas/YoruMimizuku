@@ -1,0 +1,67 @@
+import "tokens/colors.elyx" as c
+import "tokens/dark.elyx" as d
+import "blocks/drafts.elyx" as dr
+import "blocks/thread.elyx" as chat
+import "blocks/feed.elyx" as tl
+import "blocks/sidebar.elyx" as nav
+
+open = frame : dr.popover {
+  left: 230px,
+  top: 168px,
+  ignore-stack: .true
+}
+
+@variants(listDark)
+list = frame {
+  doc: "macOS。「下書き」の行を押した所。読んでいる一覧はそのまま残る。",
+  left: 0px,
+  top: 0px,
+  width: 1264px,
+  height: 900px,
+  layout: {stack: {}},
+  fill: c.night.side,
+  corner-radius: 14px,
+  overflow: .clip,
+  children: [side, feed, talk, open],
+
+  side = frame : nav.sidebar {
+    padding-top: 52px,
+
+    drafts {
+      fill[0].color: c.night.shortcut,
+
+      key {
+        contents: "3"
+      }
+    }
+  }
+
+  feed = frame : tl.feed {}
+
+  talk = frame : chat.thread {}
+}
+
+@with-context(appearance="dark")
+listDark = frame : list {
+  left: 0px,
+  top: 1120px,
+  fill[0].color: d.dark.side,
+
+  @with-variant(dr.nightPopover)
+  open {}
+
+  @with-variant(chat.nightThread)
+  talk {}
+
+  @with-variant(tl.nightFeed)
+  feed {
+    left: .nil
+  }
+
+  @with-variant(nav.nightSidebar)
+  side {
+    drafts {
+      fill[0].color: d.dark.shortcut
+    }
+  }
+}

@@ -80,11 +80,7 @@ macOS = frame {
     children: [sidebar, timeline, conversation],
 
     sidebar = frame : nav.sidebar {
-      padding-top: 52px,
-
-      drafts {
-        display: .none
-      }
+      padding-top: 52px
     }
 
     timeline = frame : tl.feed {}
