@@ -41,15 +41,18 @@ on the Mac, per account, and lists them from the sidebar.
 - **What cannot be read is left alone.** A broken `draft.json`, a newer
   version, a file the app may not open, or a draft whose ID or account does not
   match its folder is counted in the list, with a button that shows it in
-  Finder. The app never rewrites or deletes it. Only an error that says the file
-  does not exist counts as missing. A missing or truncated attachment is left out, and the composer
-  says how many were.
+  Finder. The app never rewrites or deletes it. Only an error that says the
+  file does not exist counts as missing. A missing or truncated attachment is
+  left out, and the composer says how many were. An attachment the app may not
+  read stops the draft from opening, because the next save would drop it.
 - **No limit on size or number.** Refusing to save would lose the work the
   feature exists to keep. A full disk is a failed save, which the app reports.
   The list is read again after each save; 500 drafts took about 0.17 s off the
   main thread.
 - **Only what was posted is deleted.** Text or attachments changed while a post
   is being sent stay in the composer after it succeeds, and so does their draft.
+  Emptying the composer meanwhile deletes nothing: if the post fails, what was
+  sent comes back.
 
 ## Not encrypted
 
