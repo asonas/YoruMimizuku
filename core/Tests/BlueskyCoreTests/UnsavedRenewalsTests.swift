@@ -10,6 +10,8 @@ final class UnsavedRenewalsTests: XCTestCase {
         try await world.clock.tick()
         try await eventually { world.manager.unsavedRenewals.isEmpty }
         XCTAssertEqual(try world.store.account(did: UnsavedWorld.did)?.refreshToken, "R1")
+        XCTAssertEqual(try world.store.account(did: UnsavedWorld.did)?.accessToken, "AR1")
+        XCTAssertEqual(try world.store.account(did: UnsavedWorld.did)?.scope, "SR1")
         XCTAssertEqual(world.clock.durations.first, .seconds(30))
         XCTAssertEqual(world.requests.value, 1)
         try await eventually { world.events.events.count == 2 }
@@ -64,7 +66,11 @@ final class UnsavedRenewalsTests: XCTestCase {
         defer { world.finish() }
         try await world.failRenewal()
         XCTAssertEqual(try world.manager.account(did: UnsavedWorld.did)?.refreshToken, "R1")
+        XCTAssertEqual(try world.manager.account(did: UnsavedWorld.did)?.accessToken, "AR1")
+        XCTAssertEqual(try world.manager.account(did: UnsavedWorld.did)?.scope, "SR1")
         XCTAssertEqual(try world.manager.current()?.refreshToken, "R1")
+        XCTAssertEqual(try world.manager.current()?.accessToken, "AR1")
+        XCTAssertEqual(try world.manager.current()?.scope, "SR1")
         world.storage.failWrites(false)
         try world.manager.remove(did: UnsavedWorld.did)
         XCTAssertNil(try world.manager.account(did: UnsavedWorld.did))

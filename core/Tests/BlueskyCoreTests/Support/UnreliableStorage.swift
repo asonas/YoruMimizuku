@@ -135,6 +135,7 @@ final class UnsavedWorld: @unchecked Sendable {
 
     static func tokens(_ refresh: String?, did: String = did, access: String? = nil) -> TokenResponse {
         var object = ["access_token": access ?? "A\(refresh ?? "nil")", "token_type": "DPoP", "sub": did]
+        object["scope"] = "S\(refresh ?? "nil")"
         object["refresh_token"] = refresh
         return try! JSONDecoder().decode(TokenResponse.self, from: JSONSerialization.data(withJSONObject: object))
     }
