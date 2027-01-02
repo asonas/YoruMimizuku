@@ -76,6 +76,7 @@ final class UnsavedRenewalsTests: XCTestCase {
         try await world.failRenewal()
         world.storage.failWrites(false)
         try world.manager.remove(did: UnsavedWorld.did)
+        XCTAssertTrue(world.manager.unsavedRenewals.isEmpty)
         let before = world.storage.writeAttempts
         try await world.clock.tick()
         XCTAssertTrue(world.manager.unsavedRenewals.retry(upTo: 10))
@@ -133,8 +134,100 @@ final class UnsavedRenewalsTests: XCTestCase {
         try await world.renew("R1", to: "R2")
         world.storage.failWrites(false)
         try world.signIn(token: "new-session")
+        XCTAssertTrue(world.manager.unsavedRenewals.isEmpty)
         XCTAssertTrue(world.manager.unsavedRenewals.retry(upTo: 10))
         XCTAssertEqual(try world.manager.current()?.refreshToken, "new-session")
+    }
+
+    func testAccountChangesWaitForARetryThatIsWriting() async throws {
+        for change in ["remove", "removeAndAdvance", "signIn", "updateTokens"] {
+            let world = try UnsavedWorld()
+            defer { world.finish() }
+            try world.signIn(did: "did:plc:y", token: "Y0")
+            try await world.failRenewal()
+            world.storage.failWrites(false)
+            let entered = RenewalSignal()
+            let release = RenewalSignal()
+            defer { release.signal() }
+            world.storage.blockNextWrite(until: release, entered: entered)
+            world.manager.unsavedRenewals.retry()
+            XCTAssertTrue(entered.wait(upTo: 10), change)
+            let started = RenewalSignal()
+            let finished = RenewalSignal()
+            DispatchQueue.global().async {
+                defer { finished.signal() }
+                started.signal()
+                do {
+                    switch change {
+                    case "remove": try world.manager.remove(did: UnsavedWorld.did)
+                    case "removeAndAdvance": _ = try world.manager.removeAndAdvance(did: UnsavedWorld.did)
+                    case "signIn": try world.signIn(token: "new-session")
+                    default:
+                        try world.manager.updateTokens(did: UnsavedWorld.did, session: Data([1]),
+                            accessToken: "AX", refreshToken: "RX", scope: nil)
+                    }
+                } catch { XCTFail("\(change): \(error)") }
+            }
+            XCTAssertTrue(started.wait(upTo: 10), change)
+            XCTAssertFalse(finished.wait(upTo: 0.2), change)
+            // Release even if an index-lock regression blocks this test's thread.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 10) { release.signal() }
+            let start = Date()
+            try world.manager.switchTo(did: "did:plc:y")
+            XCTAssertEqual(try world.manager.account(did: UnsavedWorld.did)?.refreshToken, "R1", change)
+            XCTAssertEqual(try world.manager.account(did: "did:plc:y")?.refreshToken, "Y0")
+            XCTAssertLessThan(Date().timeIntervalSince(start), 5, change)
+            release.signal()
+            XCTAssertTrue(finished.wait(upTo: 10), change)
+            if change == "remove" || change == "removeAndAdvance" {
+                XCTAssertNil(try world.store.account(did: UnsavedWorld.did), change)
+                XCTAssertTrue(world.manager.unsavedRenewals.retry(upTo: 10), change)
+                XCTAssertNil(try world.store.account(did: UnsavedWorld.did), change)
+            } else {
+                let account = try XCTUnwrap(world.store.account(did: UnsavedWorld.did))
+                XCTAssertEqual(account.refreshToken, change == "signIn" ? "new-session" : "RX", change)
+                XCTAssertEqual(account.accessToken, change == "signIn" ? "Anew-session" : "AX", change)
+            }
+            XCTAssertEqual(try world.store.account(did: "did:plc:y")?.refreshToken, "Y0")
+        }
+    }
+
+    func testOtherAccountsKeepTheirUnsavedRenewals() async throws {
+        for change in ["remove", "signIn", "thirdAccount"] {
+            let world = try UnsavedWorld()
+            defer { world.finish() }
+            try world.signIn(did: "did:plc:y", token: "Y0")
+            try await world.failRenewal()
+            world.storage.failWrites(false)
+            switch change {
+            case "remove": try world.manager.remove(did: "did:plc:y")
+            case "signIn": try world.signIn(did: "did:plc:y", token: "Y1")
+            default: try world.signIn(did: "did:plc:z", token: "Z0")
+            }
+            XCTAssertFalse(world.manager.unsavedRenewals.isEmpty, change)
+            XCTAssertEqual(try world.manager.account(did: UnsavedWorld.did)?.refreshToken, "R1", change)
+            XCTAssertEqual(try world.store.account(did: UnsavedWorld.did)?.refreshToken, "R0", change)
+            XCTAssertTrue(world.manager.unsavedRenewals.retry(upTo: 10), change)
+            XCTAssertEqual(try world.store.account(did: UnsavedWorld.did)?.refreshToken, "R1", change)
+        }
+    }
+
+    func testOnlyOneRetryClockRuns() async throws {
+        let world = try UnsavedWorld()
+        defer { world.finish() }
+        try world.signIn(did: "did:plc:y", token: "Y0")
+        try await world.failRenewal()
+        try await world.renew("R1", to: "R2")
+        try await world.renew("Y0", to: "Y1", did: "did:plc:y")
+        try await eventually { world.clock.pending > 0 }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(world.clock.pending, 1)
+        XCTAssertEqual(world.clock.durations.count, 1)
+        try await world.clock.tick()
+        try await eventually { world.clock.pending > 0 }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(world.clock.pending, 1)
+        XCTAssertEqual(world.clock.durations.count, 2)
     }
 
     func testAlreadySavedOrNewerStoredTokensNeedNoRetryWrite() async throws {

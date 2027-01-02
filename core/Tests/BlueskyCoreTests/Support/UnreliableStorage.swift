@@ -11,6 +11,7 @@ final class UnreliableStorage: SecureStorage, @unchecked Sendable {
     private var badReads: Set<String> = []
     private var blocked: RenewalSignal?
     private var entered: RenewalSignal?
+    private var nextWriteOnly = false
     private var attempts = 0
     private var records: [PersistedAccount] = []
 
@@ -24,12 +25,22 @@ final class UnreliableStorage: SecureStorage, @unchecked Sendable {
         }
     }
     func blockWrites(until release: RenewalSignal, entered: RenewalSignal) {
-        lock.withLock { blocked = release; self.entered = entered }
+        lock.withLock { blocked = release; self.entered = entered; nextWriteOnly = false }
+    }
+    func blockNextWrite(until release: RenewalSignal, entered: RenewalSignal) {
+        lock.withLock { blocked = release; self.entered = entered; nextWriteOnly = true }
     }
     func set(_ data: Data, for key: String) throws {
         let block = lock.withLock { () -> (RenewalSignal?, RenewalSignal?) in
             attempts += 1
-            return key.hasPrefix("account.") ? (blocked, entered) : (nil, nil)
+            guard key.hasPrefix("account.") else { return (nil, nil) }
+            let block = (blocked, entered)
+            if nextWriteOnly {
+                blocked = nil
+                entered = nil
+                nextWriteOnly = false
+            }
+            return block
         }
         block.1?.signal()
         if let release = block.0, !release.wait(upTo: 30) { throw Failure.unavailable }
