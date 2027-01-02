@@ -9,8 +9,8 @@ import PlatformApple
 /// AppKit cancels that event, and ignores `terminate`, while any window has a
 /// sheet. Ending the sheets first does not help: SwiftUI attaches them again
 /// before the next run-loop turn. So the windows are told not to block
-/// termination, and `applicationShouldTerminate` waits for token answers while
-/// windows remain editable, then settles drafts immediately before replying.
+/// termination, and `applicationShouldTerminate` waits for unanswered or unsaved
+/// tokens while windows remain editable, then settles drafts before replying.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var quitGuard: QuitGuard?
@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !terminationPending else { return .terminateLater }
-        guard sessionGuard.awaitsAnswer || quitGuard?.needsSettling == true else { return .terminateNow }
+        guard sessionGuard.wouldLoseTokens || quitGuard?.needsSettling == true else { return .terminateNow }
         terminationPending = true
         Task {
             await sessionGuard.prepareToQuit()
