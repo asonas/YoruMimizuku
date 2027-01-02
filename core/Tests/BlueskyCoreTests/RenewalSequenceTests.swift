@@ -1,4 +1,5 @@
 import Foundation
+import Crypto
 import XCTest
 @testable import BlueskyCore
 
@@ -10,13 +11,89 @@ final class RenewalSequenceTests: XCTestCase {
         for depth in 0...length {
             var next: [[RenewalEvent]] = []
             for order in frontier {
-                let applicable = try await run(order, seed: 0)
+                let applicable = try await run(order, seed: 0).filter { Self.original.contains($0) }
                 count += 1
                 if depth < length { next.append(contentsOf: applicable.map { order + [$0] }) }
             }
             frontier = next
         }
         print("RenewalSequenceTests exhaustive length=\(length) sequences=\(count)")
+    }
+
+    private static let original: [RenewalEvent] = [.renew, .answer, .lose, .quit, .quitAtLimit, .sleep, .wake, .networkDown, .networkUp]
+
+    func testEveryExtendedShortOrder() async throws {
+        try await exhaustive(prefix: [], events: RenewalEvent.allCases, shorterBy: 1)
+    }
+
+    func testEveryUnsavedOrder() async throws {
+        try await exhaustive(prefix: [.storageFails, .renew, .answer], events:
+            [.renew, .answer, .storageFails, .storageWorks, .expire, .tick, .logout, .stuckLogout, .signIn, .quit])
+    }
+
+    private func exhaustive(prefix: [RenewalEvent], events: [RenewalEvent], shorterBy: Int = 0) async throws {
+        let length = (ProcessInfo.processInfo.environment["YM_SEQUENCE_LENGTH"].flatMap(Int.init) ?? 4) - shorterBy
+        var frontier = [prefix]
+        var count = 0
+        for depth in 0...length {
+            var next: [[RenewalEvent]] = []
+            for order in frontier {
+                let children = try await run(order, seed: 0)
+                count += 1
+                if depth < length { next += children.filter { events.contains($0) }.map { order + [$0] } }
+            }
+            frontier = next
+        }
+        print("RenewalSequenceTests extended prefix=\(prefix) length=\(length) sequences=\(count)")
+    }
+
+    func testStorageRecovery() async throws {
+        try await run([.storageFails, .renew, .answer, .storageWorks, .tick], seed: 10)
+    }
+    func testExpiredUnsavedRecovery() async throws {
+        try await run([.storageFails, .renew, .answer, .expire, .storageWorks, .tick, .renew, .answer], seed: 11)
+    }
+    func testLogoutDiscardsUnsaved() async throws {
+        try await run([.storageFails, .renew, .answer, .logout, .storageWorks, .tick], seed: 12)
+    }
+    func testStuckLogoutPreservesRecord() async throws {
+        try await run([.storageFails, .renew, .answer, .stuckLogout, .storageWorks, .tick], seed: 13)
+    }
+    func testSignInReplacesUnsaved() async throws {
+        try await run([.storageFails, .renew, .answer, .storageWorks, .signIn, .tick], seed: 14)
+    }
+    func testRequestsOfTwoSignInsReachTheServerBeforeTheNextEvent() async throws {
+        try await run([.tick, .renew, .signIn, .tick, .sleep, .wake, .tick], seed: 21)
+        try await run([.storageFails, .renew, .answer, .storageWorks, .renew, .signIn, .renew, .quit], seed: 22)
+    }
+    func testQuitSavesRecovery() async throws {
+        try await run([.storageFails, .renew, .answer, .storageWorks, .quit, .renew], seed: 15, expectReplay: false)
+    }
+    func testQuitLosesUnsaved() async throws {
+        try await run([.storageFails, .renew, .answer, .quit, .storageWorks, .renew], seed: 16, expectReplay: true)
+    }
+    func testRecoveryWithoutCallerReportingTokens() async throws {
+        try await run([.storageFails, .renew, .answer, .storageWorks, .renew, .answer], seed: 17,
+                      reportRenewals: false)
+    }
+    func testTwoUnsavedRotationsStoreOnlyNewest() async throws {
+        try await run([.storageFails, .renew, .answer, .renew, .answer, .storageWorks, .tick], seed: 18,
+                      neverWritten: "rtk1")
+    }
+    func testFailedSignInKeepsUnsavedRenewal() async throws {
+        let world = try RenewalSequenceDriver(seed: 19)
+        do {
+            for event in [RenewalEvent.storageFails, .renew, .answer] { try await world.apply(event) }
+            try world.failedSignIn()
+            world.shared.fail(false)
+            try await world.apply(.signIn)
+            try await world.finish()
+            try await world.cleanup()
+        } catch {
+            XCTFail("\(world.trace): \(error)")
+            try await world.cleanup()
+            throw error
+        }
     }
 
     func testLongOrders() async throws {
@@ -51,17 +128,38 @@ final class RenewalSequenceTests: XCTestCase {
                           everyCallerSucceeds: true)
     }
 
+    func testRequestOfEarlierSessionAfterWakeLeavesNewSignInAlone() async throws {
+        for storageFails in [false, true] {
+            let world = try RenewalSequenceDriver(seed: 20)
+            do {
+                var order: [RenewalEvent] = [.sleep, .renew, .signIn]
+                if storageFails { order.append(.storageFails) }
+                order.append(.wake)
+                for event in order { try await world.apply(event) }
+                try await world.finish()
+                XCTAssertEqual(world.server.read().earlierRequests, 1, world.trace)
+                try await world.cleanup()
+            } catch {
+                XCTFail("\(world.trace): \(error)")
+                try await world.cleanup()
+                throw error
+            }
+        }
+    }
+
     @discardableResult
     private func run(_ order: [RenewalEvent], seed: UInt64, randomLength: Int? = nil,
                      expectReplay: Bool? = nil, everyCallerSucceeds: Bool = false,
+                     reportRenewals: Bool = true, neverWritten: String? = nil,
                      applied: (Int) -> Void = { _ in }) async throws -> [RenewalEvent] {
         let world = try RenewalSequenceDriver(seed: seed)
+        world.reportRenewals = reportRenewals
         do {
             var random = RenewalSplitMix64(state: seed)
             if let randomLength {
                 for _ in 0..<randomLength {
                     // A lost answer soon ends the session and the sequence with it, so half the seeds lose none.
-                    let choices = world.applicable.filter { seed % 2 == 1 || ($0 != .lose && $0 != .quitAtLimit) }
+                    let choices = world.applicable.filter { seed % 2 == 1 || !world.excuses($0) }
                     guard !choices.isEmpty else { break }
                     try await world.apply(choices[Int(random.next() % UInt64(choices.count))])
                 }
@@ -77,11 +175,11 @@ final class RenewalSequenceTests: XCTestCase {
                 }
             }
             let children = world.applicable
+            if let neverWritten { XCTAssertFalse(world.shared.writtenTokens.contains(neverWritten), world.trace) }
             applied(world.order.count)
             try await world.finish()
             if let expectReplay {
                 XCTAssertEqual(world.server.read().replayed, expectReplay, world.trace)
-                if !expectReplay { XCTAssertTrue(world.events.events.isEmpty, world.trace) }
             }
             if everyCallerSucceeds { world.checkAllJobsSucceeded() }
             try await world.cleanup()
@@ -108,13 +206,20 @@ private struct RenewalSplitMix64 {
 private final class RenewalSequenceDriver {
     enum Failure: Error { case timeout(String) }
     let server = RenewalAuthServer()
-    let shared = SessionEventStorage()
+    let shared = RenewalSequenceStorage()
     let events = SessionEventRecorder()
     private let seed: UInt64
     private(set) var order: [RenewalEvent] = []
     private var launches: [RenewalAppProcess] = []
     private var process: RenewalAppProcess { launches.last! }
-    private var wakeCheck: Int?
+    private var signedIn = true
+    private var deleted = false
+    private var frozen: Data?
+    private var sessionKey = RenewalAppProcess.initialKey
+    var reportRenewals = true
+    private var failedSaves = 0
+    private var recoveredSaves = 0
+    private var recoveryAvailable = false
     var trace: String { "seed=\(seed) events=\(order.map(\.rawValue).joined(separator: " "))" }
 
     init(seed: UInt64) throws {
@@ -135,33 +240,97 @@ private final class RenewalSequenceDriver {
     var applicable: [RenewalEvent] {
         let state = server.read()
         guard state.alive else { return [] }
-        var choices: [RenewalEvent] = [.renew, .quit]
+        var choices: [RenewalEvent] = [.quit, .tick, .expire, .storageFails, .storageWorks]
+        if signedIn { choices += [.renew, .logout, .stuckLogout] }
+        if !shared.fails { choices.append(.signIn) }
         if !state.pending.isEmpty { choices += [.answer, .lose, .quitAtLimit] }
         choices.append(state.asleep ? .wake : .sleep)
         choices.append(state.networkUp ? .networkDown : .networkUp)
         return choices
     }
 
+    func excuses(_ event: RenewalEvent) -> Bool {
+        event == .lose || event == .quitAtLimit || event == .stuckLogout || (event == .quit && shared.fails)
+    }
+
+    func failedSignIn() throws {
+        let account = try XCTUnwrap(process.manager.account(did: "did:plc:sequence"))
+        server.change {
+            $0.generation += 1; $0.session += 1; $0.accepted = true
+            $0.sessionStartGeneration = $0.generation
+        }
+        let state = server.read()
+        let tokens = try JSONDecoder().decode(TokenResponse.self, from: Data("""
+        {"access_token":"\(state.accessToken)","refresh_token":"\(state.refreshToken)","token_type":"DPoP","sub":"did:plc:sequence"}
+        """.utf8))
+        XCTAssertThrowsError(try process.manager.add(loginResult: OAuthLoginResult(did: account.did,
+            pds: account.pds, authorizationServerIssuer: RenewalAppProcess.issuer.absoluteString, tokens: tokens),
+            handle: nil, dpopPrivateKeyRaw: P256.Signing.PrivateKey().rawRepresentation), trace)
+        XCTAssertEqual(try process.manager.account(did: account.did)?.refreshToken, account.refreshToken, trace)
+    }
+
     func apply(_ event: RenewalEvent) async throws {
         order.append(event)
         let before = server.read()
         switch event {
+        case .storageFails: shared.fail(true)
+        case .storageWorks: shared.fail(false)
+        case .expire: server.change { $0.accepted = false }
+        case .tick:
+            if !process.manager.unsavedRenewals.isEmpty {
+                let deadline = Date().addingTimeInterval(10)
+                while !process.clock.waiting {
+                    guard Date() < deadline else { throw Failure.timeout(trace) }
+                    await Task.yield()
+                }
+                process.clock.fire()
+                let attemptDeadline = Date().addingTimeInterval(10)
+                while !process.clock.waiting {
+                    guard Date() < attemptDeadline else { throw Failure.timeout(trace) }
+                    await Task.yield()
+                }
+            }
+        case .logout, .stuckLogout:
+            shared.refusesRemoval = event == .stuckLogout
+            do { try process.manager.removeAndAdvance(did: "did:plc:sequence") }
+            catch { if event == .stuckLogout || shared.fails {} else { throw error } }
+            shared.refusesRemoval = false
+            signedIn = false
+            deleted = event == .logout
+            frozen = try shared.data(for: "account.did:plc:sequence")
+            if event == .stuckLogout, let token = try storedToken(), server.read().used.contains(token) {
+                server.change { $0.excused.insert(token) }
+            }
+        case .signIn:
+            server.change {
+                $0.generation += 1; $0.session += 1; $0.accepted = true
+                $0.sessionStartGeneration = $0.generation
+            }
+            let state = server.read()
+            let tokens = try JSONDecoder().decode(TokenResponse.self, from: Data("""
+            {"access_token":"\(state.accessToken)","refresh_token":"\(state.refreshToken)","token_type":"DPoP","sub":"did:plc:sequence"}
+            """.utf8))
+            sessionKey = P256.Signing.PrivateKey().rawRepresentation
+            try process.manager.add(loginResult: OAuthLoginResult(did: "did:plc:sequence", pds: RenewalAppProcess.issuer,
+                authorizationServerIssuer: RenewalAppProcess.issuer.absoluteString, tokens: tokens),
+                handle: nil, dpopPrivateKeyRaw: sessionKey)
+            signedIn = true
+            deleted = false
+            frozen = nil
         case .renew:
             server.change { $0.accepted = false }
-            try process.start(timeline: true)
+            try process.start(timeline: true, report: reportRenewals)
         case .answer, .lose:
             server.resolve(lost: event == .lose)
         case .sleep:
             process.manager.refreshGate.hold(.sleep)
             server.change { $0.asleep = true }
-            _ = process.manager.refreshGate.waitForAnswers(upTo: 0)
+            process.manager.refreshGate.settle(upTo: 0, saving: process.manager.unsavedRenewals)
         case .wake:
             server.change { $0.asleep = false; $0.accepted = false }
             process.manager.refreshGate.release(.sleep)
-            if before.networkUp && before.pending.isEmpty {
-                wakeCheck = before.tokenRequests
-            }
-            try process.start(timeline: false)
+            process.manager.unsavedRenewals.retry()
+            if signedIn { try process.start(timeline: false) }
         case .networkDown:
             server.change { $0.networkUp = false }
         case .networkUp:
@@ -173,19 +342,35 @@ private final class RenewalSequenceDriver {
                 let server = self.server
                 // The notification thread blocks while another thread delivers the answer.
                 if !before.pending.isEmpty { DispatchQueue.global().async { server.resolve(lost: false) } }
-                XCTAssertTrue(process.manager.refreshGate.waitForAnswers(upTo: 5), trace)
-                if server.read().excused.isEmpty {
+                process.manager.refreshGate.settle(upTo: 10, saving: process.manager.unsavedRenewals)
+                if signedIn && !shared.fails && server.read().excused.isEmpty {
                     XCTAssertEqual(try storedToken(), server.read().refreshToken, trace)
                 }
             } else {
                 XCTAssertFalse(process.manager.refreshGate.waitForAnswers(upTo: 0), trace)
             }
+            if shared.fails, let token = try storedToken(), server.read().used.contains(token) {
+                server.change { $0.excused.insert(token) }
+            }
             process.kill(server: server)
             server.change { $0.asleep = false; $0.quitting = false }
-            wakeCheck = nil
             launch()
         }
         try await settle()
+        if [.tick, .wake, .quit].contains(event), signedIn, !shared.fails,
+           server.read().pending.isEmpty, server.read().excused.isEmpty {
+            let deadline = Date().addingTimeInterval(10)
+            while !process.manager.unsavedRenewals.isEmpty && Date() < deadline { await Task.yield() }
+            XCTAssertEqual(try storedToken(), server.read().refreshToken, trace)
+            XCTAssertTrue(process.manager.unsavedRenewals.isEmpty, trace)
+        }
+        if [.tick, .storageWorks, .storageFails, .logout].contains(event) {
+            XCTAssertEqual(server.read().tokenRequests, before.tokenRequests, trace)
+        }
+        if event == .wake, signedIn, before.networkUp, before.pending.isEmpty,
+           server.read().excused.isEmpty {
+            XCTAssertEqual(server.read().tokenRequests - before.tokenRequests, 1, trace)
+        }
         try check()
     }
 
@@ -196,19 +381,40 @@ private final class RenewalSequenceDriver {
     private func check() throws {
         let state = server.read()
         XCTAssertTrue(state.violations.isEmpty, "\(trace): \(state.violations)")
-        XCTAssertLessThanOrEqual(state.pending.count, 1, trace)
-        if state.pending.isEmpty && state.excused.isEmpty {
-            XCTAssertEqual(try storedToken(), state.refreshToken, trace)
+        XCTAssertLessThanOrEqual(state.pending.filter { $0.session == state.session }.count, 1, trace)
+        let logged = events.events
+        let failures = logged.filter { $0 == .renewalNotSaved }.count
+        let recoveries = logged.filter { $0 == .renewalSaved }.count
+        if failures > failedSaves {
+            XCTAssertTrue(shared.fails, trace)
+            XCTAssertEqual(failures - failedSaves, 1, trace)
+            recoveryAvailable = true
         }
-        if let wakeCheck, state.pending.isEmpty,
-           process.snapshot().allSatisfy({ $0.result != nil }) {
-            // After a lost answer, each later caller sends the same token again.
-            if state.excused.isEmpty { XCTAssertEqual(state.tokenRequests - wakeCheck, 1, trace) }
-            self.wakeCheck = nil
+        if recoveries > recoveredSaves {
+            XCTAssertTrue(recoveryAvailable, trace)
+            XCTAssertEqual(recoveries - recoveredSaves, 1, trace)
+            recoveryAvailable = false
+        }
+        failedSaves = failures
+        recoveredSaves = recoveries
+        if process.manager.unsavedRenewals.isEmpty { recoveryAvailable = false }
+        if logged.contains(where: { if case .ended(.refreshTokenReplayed, _) = $0 { return true }; return false }) {
+            XCTAssertFalse(state.excused.isEmpty, trace)
+        }
+        if deleted { XCTAssertNil(try storedToken(), trace) }
+        if let frozen {
+            XCTAssertEqual(try shared.data(for: "account.did:plc:sequence"), frozen, trace)
+            XCTAssertEqual(try AccountManager(store: AccountStore(storage: shared)).account(did: "did:plc:sequence")?.dpopPrivateKeyRaw, sessionKey, trace)
+        }
+        if signedIn { XCTAssertEqual(try AccountStore(storage: shared).account(did: "did:plc:sequence")?.dpopPrivateKeyRaw, sessionKey, trace) }
+        if signedIn && state.pending.isEmpty {
+            let effective = try process.manager.account(did: "did:plc:sequence")?.refreshToken
+            if effective != state.refreshToken {
+                XCTAssertTrue(effective.map { state.excused.contains($0) } ?? false, trace)
+            }
         }
         if state.replayed {
-            XCTAssertEqual(events.events.first, .ended(.refreshTokenReplayed, daysSinceSignIn: nil), trace)
-            XCTAssertEqual(events.events.count, 1, trace)
+            XCTAssertTrue(events.events.contains { if case .ended(.refreshTokenReplayed, _) = $0 { return true }; return false }, trace)
         }
     }
 
@@ -220,11 +426,13 @@ private final class RenewalSequenceDriver {
             let state = server.read()
             let jobs = process.snapshot()
             if jobs.allSatisfy({ $0.result != nil }) { return }
-            // Held/coalesced tasks have no public suspension hook. Require a quiet
-            // scheduling window as well as the observable gate/server boundary.
             let fingerprint = "\(state.tokenRequests)/\(state.challenges)/\(jobs.filter { $0.result != nil }.count)/\(state.pending.count)"
             let heldAndAnswered = state.asleep && process.manager.refreshGate.waitForAnswers(upTo: 0)
-            if !requireFinished && (heldAndAnswered || !state.pending.isEmpty) {
+            // An earlier sign-in's pending request cannot account for a newer job.
+            let allJobsAccountedFor = jobs.allSatisfy { job in
+                job.result != nil || state.asleep || state.pending.contains { $0.session == job.session }
+            }
+            if !requireFinished && allJobsAccountedFor && (heldAndAnswered || !state.pending.isEmpty) {
                 quiet = fingerprint == previous ? quiet + 1 : 0
                 if quiet >= 128 { return }
             } else { quiet = 0 }
@@ -235,6 +443,7 @@ private final class RenewalSequenceDriver {
     }
 
     func finish() async throws {
+        shared.fail(false)
         if !server.read().alive {
             try await settle(requireFinished: true)
             try check()
@@ -243,7 +452,8 @@ private final class RenewalSequenceDriver {
         if server.read().asleep { try await apply(.wake) }
         if !server.read().networkUp { try await apply(.networkUp) }
         try await drain()
-        if server.read().alive {
+        try await apply(.tick)
+        if server.read().alive && signedIn {
             try await apply(.renew)
             let finalJob = process.snapshot().last!.id
             try await drain()
@@ -252,6 +462,15 @@ private final class RenewalSequenceDriver {
                     return XCTFail("final timeline failed: \(trace)")
                 }
                 XCTAssertTrue(server.read().alive, trace)
+            }
+            if server.read().alive && server.read().excused.isEmpty {
+                try await apply(.quit)
+                try await apply(.renew)
+                let relaunchedJob = process.snapshot().last!.id
+                try await drain()
+                guard case .success? = process.snapshot()[relaunchedJob].result else {
+                    return XCTFail("relaunched timeline failed: \(trace)")
+                }
             }
         }
         XCTAssertTrue(process.snapshot().allSatisfy { $0.result != nil }, trace)

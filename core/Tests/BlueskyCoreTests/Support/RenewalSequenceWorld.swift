@@ -5,17 +5,21 @@ import XCTest
 
 enum RenewalEvent: String, CaseIterable, Sendable {
     case renew, answer, lose, quit, quitAtLimit, sleep, wake, networkDown, networkUp
+    case storageFails, storageWorks, expire, tick, logout, stuckLogout, signIn
 }
 
 final class RenewalAuthServer: @unchecked Sendable {
     struct Pending {
         let process: Int
+        let session: Int
         let token: String
         let continuation: CheckedContinuation<HTTPResponse, Error>
         let answer: HTTPResponse
     }
     struct State {
         var generation = 0
+        var sessionStartGeneration = 0
+        var session = 0
         var accepted = true
         var alive = true
         var networkUp = true
@@ -26,6 +30,7 @@ final class RenewalAuthServer: @unchecked Sendable {
         var excused: Set<String> = []
         var violations: [String] = []
         var tokenRequests = 0
+        var earlierRequests = 0
         var challenges = 0
         var replayed = false
         var refreshToken: String { "rtk\(generation)" }
@@ -68,9 +73,17 @@ final class RenewalAuthServer: @unchecked Sendable {
                 var components = URLComponents()
                 components.percentEncodedQuery = body
                 let token = components.queryItems?.first { $0.name == "refresh_token" }?.value ?? "missing"
-                state.tokenRequests += 1
                 if state.asleep || state.quitting { state.violations.append("token request during lifecycle hold") }
-                if !state.pending.isEmpty { state.violations.append("overlapping token requests") }
+                if token.hasPrefix("rtk"), let generation = Int(token.dropFirst(3)),
+                   generation < state.sessionStartGeneration {
+                    state.earlierRequests += 1
+                    if state.used.contains(token) && !state.excused.contains(token) {
+                        state.violations.append("unexcused replay: \(token)")
+                    }
+                    return .success(Self.response(400, "{\"error\":\"invalid_grant\",\"error_description\":\"Invalid refresh token\"}"))
+                }
+                state.tokenRequests += 1
+                if state.pending.contains(where: { $0.session == state.session }) { state.violations.append("overlapping token requests") }
                 if state.used.contains(token) {
                     if !state.excused.contains(token) { state.violations.append("unexcused replay: \(token)") }
                     state.alive = false
@@ -87,7 +100,7 @@ final class RenewalAuthServer: @unchecked Sendable {
                 let answer = Self.response(200, """
                 {"access_token":"\(state.accessToken)","refresh_token":"\(state.refreshToken)","token_type":"DPoP","sub":"did:plc:sequence"}
                 """)
-                state.pending.append(Pending(process: process, token: token, continuation: continuation, answer: answer))
+                state.pending.append(Pending(process: process, session: state.session, token: token, continuation: continuation, answer: answer))
                 return nil
             }
             if let immediate { continuation.resume(with: immediate) }
@@ -128,8 +141,8 @@ final class RenewalAuthServer: @unchecked Sendable {
 final class RenewalProcessStorage: SecureStorage, @unchecked Sendable {
     private let lock = NSLock()
     private var dead = false
-    private let shared: SessionEventStorage
-    init(_ shared: SessionEventStorage) { self.shared = shared }
+    private let shared: RenewalSequenceStorage
+    init(_ shared: RenewalSequenceStorage) { self.shared = shared }
     func kill() { lock.withLock { dead = true } }
     func checkAlive() throws {
         try lock.withLock { if dead { throw URLError(.cancelled) } }
@@ -163,10 +176,12 @@ struct RenewalProcessHTTP: HTTPClient {
 final class RenewalAppProcess: @unchecked Sendable {
     struct Job: Sendable {
         let id: Int
+        let session: Int
         let timeline: Bool
         var result: Result<Void, Error>?
     }
     let manager: AccountManager
+    let clock = RenewalSequenceClock()
     let storage: RenewalProcessStorage
     let http: RenewalProcessHTTP
     let id: Int
@@ -176,22 +191,23 @@ final class RenewalAppProcess: @unchecked Sendable {
     static let issuer = URL(string: "https://sequence.example")!
     static let initialKey = P256.Signing.PrivateKey().rawRepresentation
 
-    init(id: Int, server: RenewalAuthServer, shared: SessionEventStorage, events: SessionEventRecorder) {
+    init(id: Int, server: RenewalAuthServer, shared: RenewalSequenceStorage, events: SessionEventRecorder) {
         self.id = id
         storage = RenewalProcessStorage(shared)
         http = RenewalProcessHTTP(server: server, storage: storage, id: id)
-        manager = AccountManager(store: AccountStore(storage: storage), onEvent: { events.record($0) })
+        manager = AccountManager(store: AccountStore(storage: storage), wait: clock.wait, onEvent: { events.record($0) })
     }
 
     func snapshot() -> [Job] { lock.withLock { jobs } }
 
     @discardableResult
-    func start(timeline: Bool) throws -> Int {
+    func start(timeline: Bool, report: Bool = true) throws -> Int {
         let account = try XCTUnwrap(manager.account(did: "did:plc:sequence"))
         let token = try XCTUnwrap(account.refreshToken)
+        let session = http.server.read().session
         let job = lock.withLock {
             let id = jobs.count
-            jobs.append(Job(id: id, timeline: timeline))
+            jobs.append(Job(id: id, session: session, timeline: timeline))
             return id
         }
         let task = Task { [self] in
@@ -210,7 +226,7 @@ final class RenewalAppProcess: @unchecked Sendable {
                     refreshed = try await SessionRefresher(sender: sender, metadataResolver: resolver,
                         config: .yoruMimizuku, refreshGate: manager.refreshGate).refresh(issuer: Self.issuer, refreshToken: token)
                 }
-                if let refreshed {
+                if let refreshed, report {
                     try manager.updateTokens(did: account.did, session: account.dpopPrivateKeyRaw,
                         accessToken: refreshed.accessToken, refreshToken: refreshed.refreshToken, scope: refreshed.scope)
                 }
@@ -223,6 +239,8 @@ final class RenewalAppProcess: @unchecked Sendable {
     }
 
     func kill(server: RenewalAuthServer) {
+        manager.unsavedRenewals.logOut("did:plc:sequence")
+        clock.finish()
         storage.kill()
         server.kill(process: id)
         manager.refreshGate.release(.sleep)
@@ -230,4 +248,53 @@ final class RenewalAppProcess: @unchecked Sendable {
         manager.refreshGate.release(.background)
         lock.withLock { for task in tasks { task.cancel() } }
     }
+}
+
+final class RenewalSequenceStorage: SecureStorage, @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [String: Data] = [:]
+    private var failing = false
+    var refusesRemoval = false
+    private(set) var records: [String] = []
+    var writtenTokens: [String] { lock.withLock { records } }
+    var fails: Bool { lock.withLock { failing } }
+    func fail(_ value: Bool) { lock.withLock { failing = value } }
+    func set(_ data: Data, for key: String) throws {
+        try lock.withLock {
+            if failing { throw URLError(.cannotWriteToFile) }
+            items[key] = data
+            if key.hasPrefix("account."), let record = try? JSONDecoder().decode(PersistedAccount.self, from: data),
+               let token = record.refreshToken { records.append(token) }
+        }
+    }
+    func data(for key: String) throws -> Data? { lock.withLock { items[key] } }
+    func remove(for key: String) throws {
+        try lock.withLock {
+            if refusesRemoval { throw URLError(.cannotRemoveFile) }
+            items.removeValue(forKey: key)
+        }
+    }
+}
+
+final class RenewalSequenceClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var ended = false
+    var waiting: Bool { lock.withLock { continuation != nil } }
+    func wait(_ duration: Duration) async {
+        XCTAssertEqual(duration, .seconds(30))
+        await withCheckedContinuation { next in
+            let done = lock.withLock {
+                if ended { return true }
+                continuation = next
+                return false
+            }
+            if done { next.resume() }
+        }
+    }
+    func fire() {
+        let next = lock.withLock { let next = continuation; continuation = nil; return next }
+        next?.resume()
+    }
+    func finish() { lock.withLock { ended = true }; fire() }
 }
