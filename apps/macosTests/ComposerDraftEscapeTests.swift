@@ -293,8 +293,11 @@ final class ComposerDraftEscapeTests: XCTestCase {
         let center = DraftFixtures.center(store)
         let draft = center.drafts(for: DraftFixtures.account).compose(text: "書きかけ")
         var closed = false
-        let (window, host) = DraftFixtures.window(ComposerView(draft: draft) { closed = true }, width: 460)
-        defer { window.close() }
+        let (window, host) = DraftFixtures.window(ComposerView(draft: draft) { closed = true }, width: 460, outsideDisplays: true)
+        defer {
+            for sheet in window.sheets { window.endSheet(sheet) }
+            window.close()
+        }
         let editor = try XCTUnwrap(DraftFixtures.descendants(host, of: AttachingTextView.self).first)
         window.makeFirstResponder(editor)
         editor.cancelOperation(nil)
@@ -303,8 +306,18 @@ final class ComposerDraftEscapeTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(closed, !fails)
+        if fails {
+            for _ in 0..<250 {
+                if !window.sheets.isEmpty { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertFalse(window.sheets.isEmpty)
+        }
         XCTAssertFalse(window.isKeyWindow)
         XCTAssertFalse(window.sheets.contains { $0.isKeyWindow })
+        for testWindow in [window] + window.sheets {
+            XCTAssertFalse(NSScreen.screens.contains { $0.frame.intersects(testWindow.frame) })
+        }
         if fails { XCTAssertEqual(draft.status, .failed) }
         else {
             let saves = await store.saveCount()

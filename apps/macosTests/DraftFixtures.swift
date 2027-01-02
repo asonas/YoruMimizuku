@@ -45,6 +45,14 @@ struct DraftFixtureSubmitter: PostSubmitting {
 }
 
 @MainActor
+private final class OutsideWindow: NSWindow {
+    override func setFrameOrigin(_ point: NSPoint) {
+        // AppKit moves offscreen windows onto a display when a sheet begins; keep the window and its real sheet outside instead.
+        super.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+    }
+}
+
+@MainActor
 enum DraftFixtures {
     static let now = Date(timeIntervalSince1970: 1_798_800_000)
     static let account = "did:plc:draft-fixture"
@@ -62,11 +70,17 @@ enum DraftFixtures {
         return theme
     }
 
-    static func window<V: View>(_ view: V, width: CGFloat, appearance: NSAppearance.Name = .aqua) -> (NSWindow, NSHostingView<AnyView>) {
+    static func window<V: View>(_ view: V, width: CGFloat, appearance: NSAppearance.Name = .aqua, outsideDisplays: Bool = false) -> (NSWindow, NSHostingView<AnyView>) {
         let host = NSHostingView(rootView: AnyView(view.environmentObject(theme())
             .fixedSize(horizontal: false, vertical: true).frame(width: width)))
         host.frame = NSRect(x: 0, y: 0, width: width, height: host.fittingSize.height)
-        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = outsideDisplays
+            ? OutsideWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            : NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        if outsideDisplays {
+            window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+            window.alphaValue = 0
+        }
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         window.contentView = host
