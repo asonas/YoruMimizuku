@@ -134,6 +134,59 @@ final class UnsavedRenewalGuardTests: XCTestCase {
         XCTAssertTrue(world.manager.unsavedRenewals.retry(upTo: 10))
     }
 
+    func testUnansweredRequestAndStuckSaveShareOneLimit() async throws {
+        let world = try UnsavedWorld()
+        defer { world.finish() }
+        try await world.failRenewal()
+        let release = RenewalSignal()
+        let entered = RenewalSignal()
+        defer { release.signal() }
+        world.storage.blockWrites(until: release, entered: entered)
+        world.manager.unsavedRenewals.retry()
+        XCTAssertTrue(entered.wait(upTo: 10))
+        let sent = RenewalSignal()
+        let (answer, continuation) = AsyncStream<Void>.makeStream()
+        defer { continuation.finish() }
+        _ = Task.detached { [manager = world.manager] in
+            try await manager.refreshGate.refresh(using: "Y0") {
+                sent.signal()
+                for await _ in answer {}
+                return UnsavedWorld.tokens("Y1", did: "did:plc:y")
+            }
+        }
+        XCTAssertTrue(sent.wait(upTo: 10))
+
+        for way in ["prepareToQuit", "willTerminate", "willSleep"] {
+            var passed = false
+            // Two full waits never end before twice the limit, but load can slow a correct one,
+            // so one quick try is proof and a slow try is repeated with a longer limit.
+            for limit in [0.2, 0.5, 1, 2] {
+                let app = NotificationCenter()
+                let workspace = NotificationCenter()
+                let guarder = SessionGuard(gate: world.manager.refreshGate, unsaved: world.manager.unsavedRenewals,
+                    workspace: workspace, app: app, sleepLimit: limit, quitLimit: limit)
+                defer {
+                    guarder.cancelQuit()
+                    workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+                }
+                let start = ProcessInfo.processInfo.systemUptime
+                switch way {
+                case "prepareToQuit": await guarder.prepareToQuit()
+                case "willTerminate": app.post(name: NSApplication.willTerminateNotification, object: nil)
+                default: workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
+                }
+                let elapsed = ProcessInfo.processInfo.systemUptime - start
+                XCTAssertTrue(guarder.awaitsAnswer, "\(way), limit \(limit)")
+                XCTAssertTrue(world.manager.unsavedRenewals.isWriting, "\(way), limit \(limit)")
+                if elapsed < limit * 1.8 {
+                    passed = true
+                    break
+                }
+            }
+            XCTAssertTrue(passed, "\(way) did not finish within one shared limit")
+        }
+    }
+
     func testAnswerDuringQuitRetriesItsFirstFailedSave() async throws {
         let world = try UnsavedWorld()
         defer { world.finish() }
