@@ -3,7 +3,8 @@ import BlueskyCore
 import YoruMimizukuKit
 
 /// Live `PostSubmitting`: builds a `LiveServiceContext`, runs `PostService.createPost`
-/// with the draft's text/images/reply parent, and persists any refreshed tokens.
+/// with the draft's text/images/reply parent. The shared gate saves renewed tokens
+/// or keeps them for retry without changing a successful post's outcome.
 /// When the draft carries a video, it first obtains a service-auth token, uploads
 /// the video to the Bluesky video service, and waits for processing — then embeds
 /// the resulting blob in the post.
@@ -12,17 +13,20 @@ struct LiveComposer: PostSubmitting {
     let config: OAuthClientConfig
     /// The account to post as. Nil uses the current account.
     let accountDID: String?
+    private let http: any HTTPClient
 
     enum ComposeError: Error { case cannotDeriveVideoAudience }
 
-    init(accountManager: AccountManager, config: OAuthClientConfig = .yoruMimizuku, accountDID: String? = nil) {
+    init(accountManager: AccountManager, config: OAuthClientConfig = .yoruMimizuku, accountDID: String? = nil,
+         http: any HTTPClient = URLSessionHTTPClient()) {
         self.accountManager = accountManager
         self.config = config
         self.accountDID = accountDID
+        self.http = http
     }
 
     func submit(_ draft: PostDraft) async throws -> PostResult {
-        let context = try LiveServiceContext(accountManager: accountManager, config: config, accountDID: accountDID)
+        let context = try LiveServiceContext(accountManager: accountManager, config: config, accountDID: accountDID, http: http)
         let service = PostService(
             sender: context.sender, metadataResolver: context.metadataResolver, config: context.config, refreshGate: context.refreshGate
         )
@@ -43,11 +47,10 @@ struct LiveComposer: PostSubmitting {
                 audience: audience, lxm: "com.atproto.repo.uploadBlob"
             )
             if let refreshedTokens = auth.refreshed {
-                try context.persist(refreshedTokens)
                 accessToken = refreshedTokens.accessToken
                 refreshToken = refreshedTokens.refreshToken ?? refreshToken
             }
-            let videoService = VideoUploadService(http: URLSessionHTTPClient())
+            let videoService = VideoUploadService(http: http)
             let job = try await videoService.uploadVideo(
                 serviceToken: auth.token, did: context.account.did,
                 name: video.filename, data: video.data, mimeType: video.mimeType
@@ -70,7 +73,6 @@ struct LiveComposer: PostSubmitting {
             quote: draft.quote,
             video: videoArg
         )
-        try context.persist(result.refreshed)
         return PostResult(uri: result.response.uri, cid: result.response.cid)
     }
 }

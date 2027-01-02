@@ -62,8 +62,8 @@ struct LiveServiceContext {
         try persist(tokens)
     }
 
-    /// Persist freshly issued tokens after a mid-request refresh; a nil argument
-    /// (no refresh happened) is a no-op.
+    /// Reconcile a loader's tokens with the account. Tokens already saved or kept
+    /// for retry return without writing; a nil argument is a no-op.
     func persist(_ refreshed: TokenResponse?) throws {
         guard let refreshed else { return }
         try accountManager.updateTokens(

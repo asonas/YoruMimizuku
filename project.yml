@@ -137,6 +137,7 @@ targets:
       - apps/macos/Media/RemoteImage.swift
       - apps/macos/Catalog/CatalogRegistry.swift
       - apps/macos/QuitGuard.swift
+      - apps/macos/Compose/LiveComposer.swift
       - apps/macos/AppDelegate.swift
       - apps/macos/Update/InstallerDiskImageCleaner.swift
       - apps/macos/Views/ComposerView.swift
