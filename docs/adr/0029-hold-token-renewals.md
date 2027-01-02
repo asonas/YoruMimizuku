@@ -63,9 +63,9 @@ If the server answers and the connection fails before the answer arrives, the
 app cannot tell that from a request that never arrived. It sends the same token
 again, and the session ends. Waiting does not help: unlike app password
 sessions, OAuth sessions have no grace period for a used token. The same holds
-when a limit above passes, the app crashes or is force-quit, or the Keychain
-refuses to save and the app is then restarted. Two copies of the app running at
-once do not know about each other's renewals.
+when a limit above passes, the app crashes or is force-quit, or the app ends
+while the Keychain still refuses to save (`0030-retry-unsaved-renewals.md`). Two
+copies of the app running at once do not know about each other's renewals.
 
 If macOS says that it will sleep and then sends neither the wake notice nor the
 one that the screens woke, loads and posts that need a renewal wait until the

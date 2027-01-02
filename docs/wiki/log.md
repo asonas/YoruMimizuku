@@ -9,6 +9,12 @@ Each entry is a `## YYYY-MM-DD <op>` heading followed by a short bullet body
 (`sources` / `updated` / `created` / `note` as appropriate).
 Recent activity: `grep "^## " log.md | head -5`.
 
+## 2027-01-02 update (renewed tokens that could not be saved)
+
+- sources: `docs/adr/0030-retry-unsaved-renewals.md`, `core/Sources/BlueskyCore/Account/UnsavedRenewals.swift`, `apps/macos/Compose/LiveComposer.swift`
+- updated: [[oauth-flow]], [[compose-post]], [[accounts]], [[macos]]
+- note: macOS no longer shows a post that the server accepted as failed when the Keychain refuses the renewed tokens. They are kept in memory and retried; iPadOS gets the 30-second retry through the shared core. Windows does not retry yet.
+
 ## 2027-01-02 update (metadata before a renewal, accounts of the apps)
 
 - sources: `docs/adr/0029-hold-token-renewals.md`, `core/Sources/BlueskyCore/OAuth/SessionRefresher.swift`, `core/Sources/PlatformApple/GuardedAccounts.swift`

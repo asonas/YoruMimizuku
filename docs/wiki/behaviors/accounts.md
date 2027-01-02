@@ -1,13 +1,14 @@
 ---
 title: Accounts (Multi-Account Persistence)
 type: behavior
-updated: 2027-01-01
+updated: 2027-01-02
 sources:
   - apps/macos/Timeline/LiveServiceContext.swift
   - docs/adr/0002-overall-design.md
   - docs/adr/0008-ipados.md
   - docs/adr/0018-session-reauth.md
   - docs/adr/0029-hold-token-renewals.md
+  - docs/adr/0030-retry-unsaved-renewals.md
   - core/Sources/BlueskyCore/Account/AccountManager.swift
   - apps/macos/Views/SidebarView.swift
   - apps/macos/Views/RootView.swift
@@ -41,7 +42,7 @@ Three pieces, from low to high level (plan `2026-06-04-yorumimizuku-account-pers
 
 - **`SecureStorage`** — the secure key/value port (opaque string keys, raw `Data` values). The Apple implementation `KeychainStorage` is a `SecItem` generic-password store namespaced by service (the app bundle id, `as.ason.YoruMimizuku`); tests inject an in-memory fake. This is one of the OS-touchpoint protocols described in [[architecture]].
 - **`AccountStore`** — pure logic over `SecureStorage`. Writes one `account.<did>` entry per account plus a single `accounts.index` (`AccountsIndex`: the DID list + the current DID). `save` adds the DID without duplicates; `setCurrent` rejects an unknown DID (`AccountError.unknownAccount`); `remove` deletes the account, drops the index entry, and clears `currentDID` if it pointed there.
-- **`AccountManager`** — the high-level surface: `add` (persist a fresh login and make it current), `current`, `allDIDs`, `switchTo`, `remove`. Token refresh and its scheduling are **not** in this layer — they belong to the OAuth client (see [[oauth-flow]]).
+- **`AccountManager`** — the high-level surface: `add` (persist a fresh login and make it current), `current`, `allDIDs`, `switchTo`, `remove`. Token refresh and its scheduling are **not** in this layer — they belong to the OAuth client (see [[oauth-flow]]). Renewed tokens that the Keychain refused are: `UnsavedRenewals` keeps them, and reading an account returns them until they are stored (`0030-retry-unsaved-renewals.md`).
 
 `KeychainStorage` is not unit-tested (headless `swift test` can fail on signing requirements); it is verified by building, while all account logic is tested against the in-memory fake.
 

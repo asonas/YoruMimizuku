@@ -1,7 +1,7 @@
 ---
 title: Composing Posts
 type: behavior
-updated: 2027-01-01
+updated: 2027-01-02
 sources:
   - https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/lexicons/app/bsky/feed/post.json
   - https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/lexicons/app/bsky/embed/images.json
@@ -25,6 +25,8 @@ sources:
   - docs/adr/0013-compose-image-paste-drop.md
   - docs/adr/0014-compose-video-upload.md
   - docs/adr/0028-macos-drafts.md
+  - docs/adr/0030-retry-unsaved-renewals.md
+  - apps/macos/Compose/LiveComposer.swift
   - core/Sources/YoruMimizukuKit/ComposerViewModel.swift
   - core/Sources/YoruMimizukuKit/Drafts/DraftFileStore.swift
   - core/Sources/YoruMimizukuKit/Drafts/ComposerDraft.swift
@@ -102,7 +104,7 @@ Excluded: external embeds (OGP link cards) on the *write* side — a posted URL 
 - `FacetDetector` (`BlueskyCore/RichText`, pure): takes a string and returns link / tag as completed facets, and mentions as candidates (the `@handle` byte range + the handle string). Network-independent and unit-tested.
 - `PostService` (`BlueskyCore/XRPC`, network): resolves candidate mention handles to DIDs via `getProfile` and converts only the resolved ones into mention facets. Combines with link/tag, sorts by byte start, assembles the record, and sends. If images exist, it `uploadBlob`s first. A quote target becomes a `StrongRef` (uri + cid) in the record's embed slot: `app.bsky.embed.record` alone, or `app.bsky.embed.recordWithMedia` when images are also attached (`PostWrite.swift` `PostEmbedWrite`).
 - `ComposerViewModel` (`YoruMimizukuKit`, VM): input state, character count, and submit-ability only. It holds no facet detection or networking and delegates to `PostSubmitting`. It optionally carries a `quotedPost`; a quote with no body text is still submittable (quoting alone is valid). At submission it trims trailing whitespace and blank lines from the body (interior line breaks are preserved) so a draft ending in stray newlines is never published verbatim (`ComposerViewModel.swift` `trimmingTrailingWhitespace(of:)`).
-- `LiveComposer` (`apps/macos/Compose`, wiring): assembles the sender / metadataResolver via `LiveServiceContext`, calls `PostService`, and persists refreshed tokens.
+- `LiveComposer` (`apps/macos/Compose`, wiring): assembles the sender / metadataResolver via `LiveServiceContext`, and calls `PostService`. On macOS it does not save refreshed tokens: the accounts did that at the renewal, or keep retrying ([[oauth-flow]]).
 
 ## Facet detection (key points)
 
@@ -115,7 +117,9 @@ Everything uses UTF-8 byte offsets (`byteStart` / `byteEnd`), symmetric with the
 
 ## Data flow and the common pattern
 
-On Apple platforms submission goes `ComposerViewModel.submit()` → `PostSubmitting.submit(_:)` → `LiveComposer` → `PostService.createPost(...)`. If images exist, each is `uploadBlob`ed (over DPoP) to obtain a `BlobRef`, then facets are assembled and `createRecord` is sent. On `401` (other than a nonce challenge) it refreshes and retries once, persisting the refreshed token. This 401 retry is the same common pattern as [[oauth-flow]].
+On Apple platforms submission goes `ComposerViewModel.submit()` → `PostSubmitting.submit(_:)` → `LiveComposer` → `PostService.createPost(...)`. If images exist, each is `uploadBlob`ed (over DPoP) to obtain a `BlobRef`, then facets are assembled and `createRecord` is sent. On `401` (other than a nonce challenge) it refreshes and retries once. This 401 retry is the same common pattern as [[oauth-flow]].
+
+On macOS the server's answer alone decides whether a post was sent. Once it accepts the post, the editor closes and the draft is deleted, even if renewed tokens could not be saved or the account was logged out in another window meanwhile (`0030-retry-unsaved-renewals.md`). A post without an answer still counts as failed and keeps its text, although it may have been published; [[windows]] checks the server instead (see "Interrupted writes").
 
 For replies, the Apple client resolves the parent URI before sending via `getRecord` to fill `reply.root` / `reply.parent`. If the parent is itself a reply, its `reply.root` is inherited; if top-level, the parent becomes the root (matching tempest's `fetch_reply_refs`).
 
