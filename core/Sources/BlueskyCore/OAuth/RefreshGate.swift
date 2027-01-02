@@ -182,6 +182,16 @@ public actor RefreshGate {
         requests.waitForAnswers(upTo: limit)
     }
 
+    /// Shares one deadline between answers and saving, without delaying other accounts behind an answer.
+    public nonisolated func settle(upTo limit: TimeInterval, saving unsaved: UnsavedRenewals?) {
+        let start = ProcessInfo.processInfo.systemUptime
+        if !waitForAnswers(upTo: 0) {
+            unsaved?.retry()
+            waitForAnswers(upTo: max(0, limit - (ProcessInfo.processInfo.systemUptime - start)))
+        }
+        unsaved?.retry(upTo: max(0, limit - (ProcessInfo.processInfo.systemUptime - start)))
+    }
+
     private func remember(_ key: String, _ value: TokenResponse) {
         if cache[key] == nil { order.append(key) }
         cache[key] = value

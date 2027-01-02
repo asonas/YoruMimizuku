@@ -11,7 +11,11 @@ public final class GuardedAccounts {
     public init(storage: any SecureStorage) {
         let manager = AccountManager(store: AccountStore(storage: storage), onEvent: SessionLog.record)
         self.manager = manager
+        #if os(macOS)
+        self.sessionGuard = SessionGuard(gate: manager.refreshGate, unsaved: manager.unsavedRenewals)
+        #else
         self.sessionGuard = SessionGuard(gate: manager.refreshGate)
+        #endif
     }
 }
 #endif
