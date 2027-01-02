@@ -67,6 +67,9 @@ final class SessionLogTests: XCTestCase {
             .refresh(issuer: URL(string: login.authorizationServerIssuer)!, refreshToken: refresh)
         XCTAssertEqual(result.refreshToken, next)
         expected.append("Renewed session could not be saved")
+        storage.allowWrites()
+        XCTAssertTrue(manager.unsavedRenewals.retry(upTo: 5))
+        expected.append("Renewed session saved after an earlier failure")
 
         let predicate = NSPredicate(format: "subsystem == %@ AND category == %@", PerfSignpost.subsystem, "Session")
         let deadline = Date().addingTimeInterval(3)

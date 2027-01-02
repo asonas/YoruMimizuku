@@ -8,10 +8,10 @@ public struct AccountManager: Sendable {
     /// Shared across every service so concurrent pollers coalesce their token
     /// refreshes instead of racing to consume the same single-use refresh token.
     public let refreshGate: RefreshGate
-    /// Serializes every write to stored accounts, so a token update's check and
-    /// save cannot interleave with another update, a re-login or a removal.
-    /// Recursive because `removeAndAdvance` calls `remove`.
-    private let writes: NSRecursiveLock
+    /// Keeps issued tokens until storage accepts them or their session is replaced.
+    public let unsavedRenewals: UnsavedRenewals
+    /// Switching accounts must not wait for a token write that never returns.
+    private let indexWrites = NSRecursiveLock()
     private let now: @Sendable () -> Date
 
     /// Without a `refreshGate`, the manager makes one that saves each renewal as
@@ -19,56 +19,29 @@ public struct AccountManager: Sendable {
     /// renewed fails afterwards.
     public init(store: AccountStore, refreshGate: RefreshGate? = nil,
                 now: @escaping @Sendable () -> Date = { Date() },
+                wait: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
                 onEvent: (@Sendable (SessionEvent) -> Void)? = nil) {
-        let writes = NSRecursiveLock()
+        let unsaved = UnsavedRenewals(store: store, wait: wait, onEvent: onEvent)
         self.store = store
-        self.writes = writes
+        self.unsavedRenewals = unsaved
         self.now = now
         self.refreshGate = refreshGate ?? RefreshGate(onRenewed: { used, issued in
-            Self.saveRenewal(store: store, writes: writes, used: used, issued: issued, onEvent: onEvent)
+            unsaved.save(using: used, issued: issued)
         }, onEnded: { token, reason in
-            let days: Int? = writes.withLock {
+            let days: Int? = {
+                let snapshot = unsaved.snapshot()
                 guard let dids = try? store.index().dids else { return nil }
                 for did in dids {
-                    guard let account = try? store.account(did: did), account.refreshToken == token else { continue }
+                    guard let account = snapshot.applying(to: try? store.account(did: did)), account.refreshToken == token else { continue }
                     guard let signedInAt = account.signedInAt else { return nil }
                     let elapsed = now().timeIntervalSince(signedInAt)
                     guard elapsed >= 0, elapsed < Double(Int.max) else { return nil }
                     return Int(elapsed) / 86400
                 }
                 return nil
-            }
+            }()
             onEvent?(.ended(reason, daysSinceSignIn: days))
         })
-    }
-
-    /// Store a renewal for the account whose refresh token is still `used`; an
-    /// account already past it (or none) is left alone.
-    private static func saveRenewal(store: AccountStore, writes: NSRecursiveLock, used: String, issued: TokenResponse,
-                                    onEvent: (@Sendable (SessionEvent) -> Void)?) {
-        let failed = writes.withLock {
-            do {
-                var unreadable = false
-                for did in try store.index().dids {
-                    let stored: PersistedAccount?
-                    do { stored = try store.account(did: did) }
-                    catch {
-                        unreadable = true
-                        continue
-                    }
-                    guard var account = stored, account.refreshToken == used else { continue }
-                    account.accessToken = issued.accessToken
-                    if let refreshToken = issued.refreshToken { account.refreshToken = refreshToken }
-                    if let scope = issued.scope { account.scope = scope }
-                    try store.save(account)
-                    return false
-                }
-                return unreadable
-            } catch {
-                return true
-            }
-        }
-        if failed { onEvent?(.renewalNotSaved) }
     }
 
     /// Persist a login result (with its DPoP key) and make it the current account.
@@ -78,13 +51,16 @@ public struct AccountManager: Sendable {
         handle: String?,
         dpopPrivateKeyRaw: Data
     ) throws -> PersistedAccount {
-        writes.lock()
-        defer { writes.unlock() }
+        unsavedRenewals.writes.lock()
+        defer { unsavedRenewals.writes.unlock() }
+        indexWrites.lock()
+        defer { indexWrites.unlock() }
         let account = PersistedAccount(
             loginResult: loginResult, handle: handle, dpopPrivateKeyRaw: dpopPrivateKeyRaw, signedInAt: now()
         )
         try store.save(account)
         try store.setCurrent(did: account.did)
+        unsavedRenewals.signedIn(account.did)
         return account
     }
 
@@ -94,7 +70,8 @@ public struct AccountManager: Sendable {
     /// shared `refreshGate` has already used is dropped too, so a request that
     /// renewed earlier but reports late cannot bring back a token the server has
     /// invalidated. A nil `refreshToken` or `scope` keeps the stored one.
-    /// Throws `unknownAccount` if the DID is not stored.
+    /// Tokens already saved or kept for retry return without waiting for a write.
+    /// Writes nothing for a logged-out account. Throws `unknownAccount` if the record is missing.
     @discardableResult
     public func updateTokens(
         did: String,
@@ -103,8 +80,22 @@ public struct AccountManager: Sendable {
         refreshToken: String?,
         scope: String?
     ) throws -> PersistedAccount {
-        writes.lock()
-        defer { writes.unlock() }
+        if unsavedRenewals.isLoggedOut(did) {
+            guard let account = try store.account(did: did) else { throw AccountError.unknownAccount(did) }
+            return account
+        }
+        if let account = try account(did: did), account.dpopPrivateKeyRaw == session,
+           account.accessToken == accessToken,
+           refreshToken == nil || account.refreshToken == refreshToken,
+           scope == nil || account.scope == scope {
+            return account
+        }
+        unsavedRenewals.writes.lock()
+        defer { unsavedRenewals.writes.unlock() }
+        if unsavedRenewals.isLoggedOut(did) {
+            guard let account = try store.account(did: did) else { throw AccountError.unknownAccount(did) }
+            return account
+        }
         guard var account = try store.account(did: did) else {
             throw AccountError.unknownAccount(did)
         }
@@ -119,13 +110,15 @@ public struct AccountManager: Sendable {
 
     /// The current account, or nil if none is selected.
     public func current() throws -> PersistedAccount? {
+        let snapshot = unsavedRenewals.snapshot()
         guard let did = try store.index().currentDID else { return nil }
-        return try store.account(did: did)
+        return snapshot.applying(to: try store.account(did: did))
     }
 
     /// Return the credentials for the account being displayed in a specific window.
     public func account(did: String) throws -> PersistedAccount? {
-        try store.account(did: did)
+        let snapshot = unsavedRenewals.snapshot()
+        return snapshot.applying(to: try store.account(did: did))
     }
 
     /// All known account DIDs, in insertion order.
@@ -143,15 +136,18 @@ public struct AccountManager: Sendable {
 
     /// Switch the current account. Throws `unknownAccount` if the DID is unknown.
     public func switchTo(did: String) throws {
-        writes.lock()
-        defer { writes.unlock() }
+        indexWrites.lock()
+        defer { indexWrites.unlock() }
         try store.setCurrent(did: did)
     }
 
     /// Remove an account; clears current if it pointed at the removed account.
     public func remove(did: String) throws {
-        writes.lock()
-        defer { writes.unlock() }
+        unsavedRenewals.writes.lock()
+        defer { unsavedRenewals.writes.unlock() }
+        indexWrites.lock()
+        defer { indexWrites.unlock() }
+        unsavedRenewals.logOut(did)
         try store.remove(did: did)
     }
 
@@ -161,8 +157,10 @@ public struct AccountManager: Sendable {
     /// handler share one implementation.
     @discardableResult
     public func removeAndAdvance(did: String) throws -> String? {
-        writes.lock()
-        defer { writes.unlock() }
+        unsavedRenewals.writes.lock()
+        defer { unsavedRenewals.writes.unlock() }
+        indexWrites.lock()
+        defer { indexWrites.unlock() }
         try remove(did: did)
         guard let next = try allDIDs().first else { return nil }
         try switchTo(did: next)

@@ -16,6 +16,7 @@ final class SessionEventStorage: SecureStorage, @unchecked Sendable {
     private var readFailure: String?
 
     func failWrites() { lock.withLock { writeFailure = true } }
+    func allowWrites() { lock.withLock { writeFailure = false } }
     func failReads(for key: String) { lock.withLock { readFailure = key } }
     func set(_ data: Data, for key: String) throws {
         try lock.withLock {

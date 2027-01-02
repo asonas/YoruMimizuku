@@ -2,6 +2,8 @@
 public enum SessionEvent: Equatable, Sendable {
     /// The server refused the refresh token. Counts whole days; nil when the sign-in date is unknown.
     case ended(SessionEndReason, daysSinceSignIn: Int?)
-    /// Renewed tokens could not be stored, so the next launch will send a used refresh token.
+    /// Unless a retry stores them before the app ends, the next launch will send a used refresh token.
     case renewalNotSaved
+    /// Tokens that could not be stored at first were stored later.
+    case renewalSaved
 }

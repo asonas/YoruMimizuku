@@ -13,6 +13,8 @@ public enum SessionLog {
             log.notice("Session ended: \(reason.rawValue, privacy: .public), days since sign-in: \(days, privacy: .public)")
         case .renewalNotSaved:
             log.error("Renewed session could not be saved")
+        case .renewalSaved:
+            log.notice("Renewed session saved after an earlier failure")
         }
     }
 }
