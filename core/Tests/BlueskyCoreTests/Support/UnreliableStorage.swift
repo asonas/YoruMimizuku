@@ -9,6 +9,7 @@ final class UnreliableStorage: SecureStorage, @unchecked Sendable {
     private var badWrites = false
     private var badRemoves = false
     private var badReads: Set<String> = []
+    private var beforeReads: [String: @Sendable () -> Void] = [:]
     private var blocked: RenewalSignal?
     private var entered: RenewalSignal?
     private var nextWriteOnly = false
@@ -19,6 +20,9 @@ final class UnreliableStorage: SecureStorage, @unchecked Sendable {
     var writtenRecords: [PersistedAccount] { lock.withLock { records } }
     func failWrites(_ fail: Bool = true) { lock.withLock { badWrites = fail } }
     func failRemoves(_ fail: Bool = true) { lock.withLock { badRemoves = fail } }
+    func beforeNextRead(of key: String, _ action: @escaping @Sendable () -> Void) {
+        lock.withLock { beforeReads[key] = action }
+    }
     func failReads(for key: String, _ fail: Bool = true) {
         lock.withLock {
             if fail { badReads.insert(key) } else { badReads.remove(key) }
@@ -53,7 +57,9 @@ final class UnreliableStorage: SecureStorage, @unchecked Sendable {
         }
     }
     func data(for key: String) throws -> Data? {
-        try lock.withLock {
+        let action = lock.withLock { beforeReads.removeValue(forKey: key) }
+        action?()
+        return try lock.withLock {
             if badReads.contains(key) { throw Failure.unavailable }
             return items[key]
         }

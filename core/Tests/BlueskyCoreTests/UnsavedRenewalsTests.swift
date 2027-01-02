@@ -112,6 +112,24 @@ final class UnsavedRenewalsTests: XCTestCase {
         XCTAssertEqual(try world.store.account(did: UnsavedWorld.did)?.refreshToken, "new-renewal")
     }
 
+    func testLogoutDuringTokenUpdateLeavesTheRemainingRecordAlone() throws {
+        let world = try UnsavedWorld()
+        defer { world.finish() }
+        let key = "account.\(UnsavedWorld.did)"
+        let before = try world.storage.data(for: key)
+        world.storage.failRemoves()
+        let removalFailed = RenewalSignal()
+        // The first read is after the first logout check and before the turn to write.
+        world.storage.beforeNextRead(of: key) {
+            do { try world.manager.remove(did: UnsavedWorld.did) } catch { removalFailed.signal() }
+        }
+        let account = try world.manager.updateTokens(did: UnsavedWorld.did, session: Data([1]),
+            accessToken: "AX", refreshToken: "RX", scope: "SX")
+        XCTAssertTrue(removalFailed.wait(upTo: 0))
+        XCTAssertEqual(try world.storage.data(for: key), before)
+        XCTAssertEqual(account, try world.store.account(did: UnsavedWorld.did))
+    }
+
     func testLateAnswerAfterLogoutIgnoresUnreadableOtherAccount() async throws {
         let world = try UnsavedWorld()
         try world.signIn(did: "did:plc:y", token: "Y0")
