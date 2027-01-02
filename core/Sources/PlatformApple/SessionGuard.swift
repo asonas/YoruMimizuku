@@ -91,11 +91,7 @@ public final class SessionGuard: NSObject {
 
     @objc private func becameActive(_ notification: Notification) {
         // Closing a Keychain password prompt must not immediately ask again.
-        if resignedWhileWriting {
-            resignedWhileWriting = false
-            return
-        }
-        unsaved?.retry()
+        if !resignedWhileWriting { unsaved?.retry() }
     }
 }
 #elseif os(iOS)
